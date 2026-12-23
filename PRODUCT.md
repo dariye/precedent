@@ -20,7 +20,10 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - A path listed there that doesn't exist is an error. `check` prints what it scanned (§8).
 - The CLI is one Rust binary (§2).
 - It names no user, employer or private project in its code, examples or output. Examples are made up (§3). **Proposed.**
-- It reports a finding only when it can point at a file and line, and says how to fix it. **Proposed** (precedent-6vi.5).
+- `check` fails on errors: a reference to a decision or RFC that doesn't exist, two entries with the same number, a listed path that doesn't exist, or a file it can't read (§10).
+- `check` passes with warnings: a decision with no choice or no date, an RFC missing from the index, or an accepted RFC that names no decision. With `--strict`, warnings fail too (§10).
+- This repo runs `check --strict` (§10).
+- Every finding points at a file, and a line where there is one, and says how to fix it. **Proposed.**
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
 - The CLI never edits a decision or a rule (§7).
 - A pass is never described as proof that code follows a decision (§7).

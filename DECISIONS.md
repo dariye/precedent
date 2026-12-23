@@ -43,3 +43,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.3. Nothing is guessed at check time
 
 Decided 2026-12-23. Reasoning: precedent-6vi.4. Existing code already cites this way, nearly always with a reason beside it. An RFC number with a leading zero, like `RFC 0012`, is the repo's own, and any other RFC number is ignored. `RFC 0012 §4` cites the RFC, not decision 4.
 **Refused:** a strict marker such as `@ref`, and reporting a citation that has no reason.
+
+## 10. Findings: **errors block, warnings don't**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.5. Errors are broken references, duplicate numbers, a listed path that doesn't exist, and files that can't be read. Warnings are missing details: a choice, a date, an RFC index row, or the decision an accepted RFC became. `check --strict` makes warnings block too, and this repo runs it from the start.
+**Refused:** a baseline file of old findings, and a full clean-up before a repo can start.
