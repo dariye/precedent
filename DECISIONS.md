@@ -38,3 +38,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.2. The same files always give the s
 
 Decided 2026-12-23. Reasoning: precedent-6vi.3. Nothing is guessed at check time, so a wrong guess can't skip a folder and still pass. A listed path that doesn't exist is an error, and `check` prints what it scanned.
 **Refused:** detection on every run, and unwritten defaults.
+
+## 9. Citations: **any `§N` in code or tests counts, no reason required**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.4. Existing code already cites this way, nearly always with a reason beside it. An RFC number with a leading zero, like `RFC 0012`, is the repo's own, and any other RFC number is ignored. `RFC 0012 §4` cites the RFC, not decision 4.
+**Refused:** a strict marker such as `@ref`, and reporting a citation that has no reason.

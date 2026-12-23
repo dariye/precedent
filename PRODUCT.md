@@ -14,6 +14,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - A decision is rewritten in place. A replaced decision is never reported just because it isn't marked superseded (§1).
 - A decision is a numbered entry, `## 7. Title: **choice**`, with a date. An em dash works in place of the colon, because existing files use one. Code, tests and rules cite it as `§7`. Its reason, refused options and bead link are optional, so leaving them out is never a finding (§6).
 - An RFC starts with a bullet-list header (§6).
+- Any `§7` in code or tests is a citation, wherever it sits in the line. The CLI never asks for a reason. The skill does (§9).
+- `RFC 0012`, with a leading zero, is the repo's own RFC. Other RFC numbers are ignored. `RFC 0012 §4` cites only the RFC (§9).
 - `precedent.toml` says where the decisions, RFCs, code and tests are, and what to ignore. `init` detects these and writes the file. Every other command reads only the file (§8).
 - A path listed there that doesn't exist is an error. `check` prints what it scanned (§8).
 - The CLI is one Rust binary (§2).
