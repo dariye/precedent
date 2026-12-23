@@ -250,6 +250,21 @@ pub fn rfc_header(text: &str) -> RfcHeader {
         if done {
             break;
         }
+        // An item's first line ends at a line break, or where a block inside the item starts.
+        let ends_line = matches!(
+            event,
+            Event::SoftBreak
+                | Event::HardBreak
+                | Event::Start(
+                    Tag::List(_) | Tag::Paragraph | Tag::CodeBlock(_) | Tag::BlockQuote(_)
+                )
+        );
+        if ends_line
+            && let Some((_, plain, first_line)) = item.as_mut()
+            && !plain.is_empty()
+        {
+            first_line.get_or_insert(plain.len());
+        }
         match event {
             Event::Start(Tag::List(_)) => {
                 depth += 1;
@@ -294,11 +309,6 @@ pub fn rfc_header(text: &str) -> RfcHeader {
             Event::Text(t) | Event::Code(t) => {
                 if let Some((_, plain, _)) = item.as_mut() {
                     plain.push_str(&t);
-                }
-            }
-            Event::SoftBreak | Event::HardBreak => {
-                if let Some((_, plain, first_line)) = item.as_mut() {
-                    first_line.get_or_insert(plain.len());
                 }
             }
             _ => {}

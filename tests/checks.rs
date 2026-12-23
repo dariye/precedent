@@ -179,7 +179,7 @@ fn a_zero_byte_in_the_rules_decisions_or_an_rfc_is_an_error() {
     let bad = b"## 1. Loan length: **two weeks**\0\n";
     let t = repo(&[
         ("PRODUCT.md", "# Rules\n"),
-        ("rfcs/README.md", "# RFCs\n"),
+        ("rfcs/README.md", "| RFC |\n| --- |\n| 0001 |\n"),
         ("rfcs/0001-a.md", "- **Status**: Draft\n"),
     ]);
     t.write(
@@ -190,13 +190,10 @@ fn a_zero_byte_in_the_rules_decisions_or_an_rfc_is_an_error() {
         let t2 = Temp::new("zero");
         copy_dir(t.path(), t2.path());
         t2.write(file, bad);
+        // One finding and no more: nothing is said about what couldn't be read.
         let found = findings(&t2);
-        let reported: Vec<_> = found
-            .iter()
-            .filter(|f| f.kind == "unreadable-file" && f.level == Level::Error)
-            .collect();
-        assert_eq!(reported.len(), 1, "{file}: {found:#?}");
-        assert_eq!(reported[0].file, file);
+        one(&found, "unreadable-file", file);
+        assert_eq!(found[0].level, Level::Error, "{file}");
     }
 }
 
@@ -920,4 +917,18 @@ fn a_listed_path_in_a_folder_that_cannot_be_entered_says_it_cannot_be_read() {
     );
     assert!(!found[0].problem.contains("doesn't exist"));
     assert_eq!(run(t.path(), &["check"]).code, 1);
+}
+
+// An accepted RFC names its decision (§13). On one line, what is wrong with the RFC comes before its citations.
+#[test]
+fn findings_on_one_line_keep_their_order() {
+    let t = repo_with_rfc(&format!("Accepted, after {}", rfc("0099")), "Text.");
+    let found: Vec<_> = findings(&t).iter().map(|f| (f.line, f.kind)).collect();
+    assert_eq!(
+        found,
+        [
+            (Some(3), "accepted-rfc-without-decision"),
+            (Some(3), "unknown-rfc")
+        ]
+    );
 }
