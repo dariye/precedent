@@ -50,7 +50,11 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `init` looks for `PRODUCT.md`, `DECISIONS.md` and an `rfcs` folder, in any case, at the root and then in `docs`. Every other top-level folder with a file git doesn't ignore is listed as code, or as tests when it is named `test`, `tests`, `spec` or `specs`. Hidden folders, `docs` and `examples` aren't listed, and `init` names what it left out (§23).
 - With no decisions file, `init` writes a `DECISIONS.md` with a title, one line on what goes in it, and no entry (§23).
 - `init` adds a marked block to the `pre-commit` hook, right after its first line. The block runs `precedent check` and stops the commit when that exits with anything but 0. When `precedent` isn't installed, or the branch has no `precedent.toml`, the block says nothing was checked and lets the commit through (§23).
-- When the hook isn't a shell script, or `core.hooksPath` points outside the repo, `init` leaves the hook alone and prints the lines to add (§23).
+- `init` leaves the hook alone and says what to do when the hook isn't a shell script, is a link, has Windows line endings, holds only part of the block, is one husky rewrites, or is in a folder outside the repo and its worktrees. It does the same in a subfolder of a git repo, because git runs hooks from the top (§23).
+- A hook that isn't executable gets the block and keeps its mode, and `init` says git won't run it (§23).
+- When `precedent.toml` is already there, `init` detects nothing and writes no decisions file (§23).
+- `init --beads` runs `bd` only in the main checkout of a git repo, with usage reporting off, and never changes the user's own `bd` settings (§14, §23).
+- `init` exits with code 0 when it finished, 1 when `bd` failed and 2 when it couldn't write (§23).
 - Until the first release, `init` prints the commands to run in CI. After it, `init` writes `.github/workflows/precedent.yml` for a repo with a `.github` folder or a GitHub remote, and never edits another workflow (§23).
 - `skill install` takes no flags. It writes the skill to `.claude/skills/precedent` in the home folder of whoever runs it. It never removes `storyboard`, and says when the old skill is still there and how to remove it (§24).
 - The skill's files are bundled in the binary and carry its version. Installing again replaces the files nobody edited. At an edited file it stops, changes nothing, names the file and says to move or delete it (§24).
