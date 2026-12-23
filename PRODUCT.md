@@ -22,7 +22,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `RFC 0012`, with a leading zero, is the repo's own RFC. Other RFC numbers are ignored. A `§N` right after any RFC number belongs to that RFC, even with a link between them, so `RFC 0012 §4` and `[RFC 0012](rfcs/0012-reminders.md) §4` cite only the RFC, and `RFC 6761 §4` cites nothing here. Any other `§N` on the line still counts, with all its digits (§9).
 - `precedent.toml` says where the rules, decisions, RFCs, code and tests are, and what to ignore. Its keys are `rules`, `decisions`, `rfcs`, `code`, `tests` and `ignore` (§8). `init` detects these and writes the file. Every other command reads only the file for the layout (§8).
 - Every file in a listed folder is read, hidden files too, except `.git`, the `ignore` paths and files named by the repo's own `.gitignore` files. Each file is read once, and the rules file, the decisions file and the `rfcs` folder never count as code or tests. [Reading files](docs/reading-files.md) has the detail (§8).
-- Text that isn't UTF-8 is an error, though one leading byte order mark is ignored. Anything that isn't a regular file, a folder or a link, such as a named pipe, is a file it can't read. A file with a zero byte is skipped, except in the rules file, the decisions file, an RFC file or the RFC index, where it is an error. Links to folders aren't followed. `check` counts what it leaves out (§8).
+- Text that isn't UTF-8 is an error, though one leading byte order mark is ignored. Anything that isn't a regular file, a folder or a link, such as a named pipe, is a file it can't read, and is never opened. A file with a zero byte is skipped, except in the rules file, the decisions file, an RFC file or the RFC index, where it is an error. Links to folders aren't followed. `check` counts what it leaves out (§8).
 - A path listed in `precedent.toml` that doesn't exist, an `ignore` path included, is an error. `check` prints what it scanned and what it left out (§8).
 - With no `precedent.toml`, broken TOML, an unknown key, no `decisions` key, or a listed path that is absolute or has a `..` part, `check` stops with exit code 2 and says why. The other keys may be left out, and the summary says which (§8).
 - The CLI is one Rust binary (§2).
@@ -33,6 +33,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - This repo runs `check --strict` (§10).
 - When a branch changes a decision, `impact` lists every place that cites it, with its file and line: code, tests, and the rules file, other decisions and accepted RFCs. That list is never an error or a warning (§11).
 - `impact` compares the working tree with the commit where the branch left main, and prints which commit that is. Main is the first of `origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists. It reads history with the `git` command and never fetches. When it finds no main, it stops with exit code 2 and says what to fetch (§11).
+- A base decisions file that is a link, or isn't readable text, stops `impact` with exit code 2 (§11).
+- With no numbered entry in the decisions file, `status`, `impact` and `coverage` say so and show how to add one (§22).
 - A decision changed when its entry's text differs, with runs of white space counted as one space, or when the entry is gone. A new entry is listed as added. The base's own `precedent.toml` says where its decisions file was, and a base without one has no decisions (§11).
 - CI prints the `impact` list in the job's log and on its summary page, which the PR links to. That step never fails the job (§11).
 - A decision that needs no test says so in its entry, at the start of a line: `**No test:** reason`. `coverage` lists those as deliberate and every other decision no test cites as a gap. A line with no reason is still a gap. When a test cites a decision that has the line, `coverage` says the line is out of date. `check` never reports a missing test (§12).
@@ -65,8 +67,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `status`: the paths in `precedent.toml`, how many decisions there are, each RFC with its status, the decision it names and its `Built:` line, the accepted RFCs not marked built, and how many errors and warnings `check` finds. `status --json` is what the skill reads (§7, §13, §22).
 - `impact`: every place citing each decision this branch changed. `impact §7`, also written `impact 7`, lists the places citing one decision, changed or not, and needs no git (§11).
 - `coverage`: decisions no test cites, split into deliberate and gaps (§12).
-- `init`: set up a repo. `init --beads` sets up beads too (§8, §14).
-- `skill install`: install the matching skill, `precedent`. It replaces `storyboard` (§17).
+- `init`: set up a repo. `init --beads` sets up beads too (§8, §14, §23).
+- `skill install`: install the matching skill, `precedent`. It takes over from `storyboard` (§17, §24).
 
 ## Sharing
 

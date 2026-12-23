@@ -31,6 +31,6 @@ Anything that isn't a regular file, a folder or a link, such as a named pipe, is
 
 ## What `check` counts
 
-`check` prints the files it read under each listed path, and what it ignored. It counts what it left out: files named by `.gitignore`, files that aren't text, links to folders, and, when an `rfcs` folder is listed, files left out because they are in it.
+`check` prints how many files it read under each listed path, and what it ignored. It counts what it left out: files named by `.gitignore`, files that aren't text, links to folders, and, when an `rfcs` folder is listed, files left out because they are in it.
 
-Beside each path it scanned, `check` prints how many citations it found there, 0 included. Every citation counts, two on one line as two. Draft and refused RFCs add none, and a file that couldn't be read has no count.
+Beside each path it scanned, `check` prints how many citations it found there, 0 included. Every citation counts, two on one line as two. Draft and refused RFCs, and those with an unknown status, add none, and a file that couldn't be read has no count.
