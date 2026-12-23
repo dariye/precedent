@@ -1,7 +1,7 @@
 //! What git says about the folder `init` runs in.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 pub enum Git {
@@ -12,7 +12,50 @@ pub enum Git {
     Repo(Repo),
 }
 
-pub struct Repo {}
+pub struct Repo {
+    /// The top of the working files this folder is in.
+    pub top: PathBuf,
+    /// The git folder that all worktrees share.
+    pub common: PathBuf,
+    /// Where git looks for hooks, following `core.hooksPath`.
+    pub hooks: PathBuf,
+}
+
+/// The lines git prints for `args`, run in `root`.
+fn lines(root: &Path, args: &[&str]) -> Result<Vec<String>, String> {
+    let out = run(root, args).map_err(|e| format!("git couldn't be run: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    match String::from_utf8(out.stdout) {
+        Ok(text) => Ok(text.lines().map(str::to_string).collect()),
+        Err(_) => Err("a path in this repo isn't UTF-8".to_string()),
+    }
+}
+
+impl Repo {
+    fn look(root: &Path) -> Result<Repo, String> {
+        let absolute = "--path-format=absolute";
+        let folders = lines(
+            root,
+            &["rev-parse", absolute, "--show-toplevel", "--git-common-dir"],
+        )?;
+        let [top, common] = folders.as_slice() else {
+            return Err("git didn't say where this repo is".to_string());
+        };
+        let top = PathBuf::from(top);
+        // From the top, because that is where a relative `core.hooksPath` starts.
+        let hooks = lines(&top, &["rev-parse", absolute, "--git-path", "hooks"])?;
+        let [hooks] = hooks.as_slice() else {
+            return Err("git didn't say where its hooks are".to_string());
+        };
+        Ok(Repo {
+            common: PathBuf::from(common),
+            hooks: PathBuf::from(hooks),
+            top,
+        })
+    }
+}
 
 /// Runs git in `root`, without the variables a hook sets, which would point it at another repo.
 pub fn run(root: &Path, args: &[&str]) -> io::Result<Output> {
@@ -34,7 +77,7 @@ impl Git {
             Err(e) => return Git::Failed(format!("git couldn't be run: {e}")),
         };
         if inside.status.success() && inside.stdout.starts_with(b"true") {
-            return Git::Repo(Repo {});
+            return Repo::look(root).map_or_else(Git::Failed, Git::Repo);
         }
         // Git answers "not a repo" and "I won't read this repo" with the same exit code.
         if !inside.status.success()

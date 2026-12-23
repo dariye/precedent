@@ -4,6 +4,8 @@
 
 mod git;
 mod guess;
+mod hook;
+mod write;
 
 use crate::config;
 use git::Git;
@@ -56,8 +58,14 @@ fn setup(root: &Path, said: &mut Said) {
             Err(why) => return said.fail(2, format!("precedent: {why}")),
         }
     };
+    let hook = match &git {
+        Git::Repo(repo) => match hook::plan(root, repo) {
+            Ok(plan) => Some(plan),
+            Err(why) => return said.fail(2, format!("precedent: {why}")),
+        },
+        _ => None,
+    };
 
-    let mut wrote = false;
     match &guess {
         None => {
             said.line("precedent.toml is already here, so it was left as it is.");
@@ -67,33 +75,53 @@ fn setup(root: &Path, said: &mut Said) {
         }
         Some(guess) => {
             if guess.write_decisions {
-                if let Err(e) = create(&root.join("DECISIONS.md"), guess::DECISIONS.as_bytes()) {
+                let path = root.join("DECISIONS.md");
+                if let Err(e) = write::create(&path, guess::DECISIONS.as_bytes(), 0o666) {
                     return cannot_write(said, "DECISIONS.md", &e);
                 }
                 said.line("Wrote DECISIONS.md, an empty file for your decisions.");
             }
-            if let Err(e) = create(&root.join("precedent.toml"), guess.toml.as_bytes()) {
+            let path = root.join("precedent.toml");
+            if let Err(e) = write::create(&path, guess.toml.as_bytes(), 0o666) {
                 return cannot_write(said, "precedent.toml", &e);
             }
-            wrote = true;
             for line in &guess.report {
                 said.line(line);
             }
         }
     }
 
-    if !matches!(git, Git::Repo(_)) {
-        said.line("This isn't a git repo, so no hook was added.");
+    match (&git, &hook) {
+        (_, Some(hook)) => {
+            if let Err(e) = hook.apply() {
+                return cannot_write(said, &hook.path().display().to_string(), &e);
+            }
+            for line in &hook.says {
+                said.line(line);
+            }
+        }
+        (Git::Failed(why), _) => {
+            said.line(why);
+            said.line("The hook was left alone because git couldn't read this repo.");
+        }
+        _ => said.line("This isn't a git repo, so no hook was added."),
     }
 
-    if wrote {
+    if guess.is_some() {
         said.line("");
-        said.line("Next: read precedent.toml and correct anything it got wrong, then run precedent check.");
-        said.line("In CI, run precedent check. On pull requests, also run precedent impact, with full git history.");
-        said.line("precedent isn't released yet, so CI has to build it from source first.");
+        said.line(
+            "Next: read precedent.toml and correct anything it got wrong, then run precedent check.",
+        );
+    } else if hook.as_ref().is_some_and(hook::Plan::writes) {
+        said.line("");
+        said.line("Next: run precedent check.");
     } else {
-        said.line("Nothing changed.");
+        return said.line("Nothing changed.");
     }
+    said.line(
+        "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.",
+    );
+    said.line("precedent isn't released yet, so CI has to build it from source first.");
 }
 
 fn cannot_write(said: &mut Said, path: &str, e: &io::Error) {
@@ -103,38 +131,4 @@ fn cannot_write(said: &mut Said, path: &str, e: &io::Error) {
         e.to_string()
     };
     said.fail(2, format!("precedent: couldn't write {path}: {why}."));
-}
-
-/// Writes a new file. One that is already there is never replaced, even if it appeared just now.
-fn create(path: &Path, content: &[u8]) -> io::Result<()> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)?;
-    let written = file.write_all(content);
-    if written.is_err() {
-        // The file is the one made just above, so removing it takes nothing away.
-        let _ = fs::remove_file(path);
-    }
-    written
-}
-
-#[cfg(test)]
-mod tests {
-    use super::create;
-    use std::fs;
-
-    // What stands between planning a write and making it is only this.
-    #[test]
-    fn a_file_that_appeared_in_between_is_not_replaced() {
-        let dir = std::env::temp_dir().join(format!("precedent-create-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("precedent.toml");
-        fs::write(&path, "theirs\n").unwrap();
-        let result = create(&path, b"ours\n");
-        let kept = fs::read_to_string(&path).unwrap();
-        fs::remove_dir_all(&dir).unwrap();
-        assert!(result.is_err());
-        assert_eq!(kept, "theirs\n");
-    }
 }
