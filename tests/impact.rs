@@ -142,3 +142,18 @@ fn a_number_with_no_entry_stops_impact_with_exit_code_2() {
         "precedent: DECISIONS.md has no numbered entries yet. Add one as ## 1. Title: **choice**.\n"
     );
 }
+
+// Two RFCs with one number both bring in its index row, which is still one place to check (§11).
+#[test]
+fn an_index_row_shared_by_two_rfcs_is_listed_once() {
+    let t = repo();
+    t.write("rfcs/0001-again.md", "# Again\n\n- **Status**: Accepted\n");
+    let out = run(t.path(), &["impact", "1"]);
+    assert_eq!(out.code, 0, "{}", out.err);
+    assert_eq!(
+        out.out.matches("rfcs/README.md:3\n").count(),
+        1,
+        "{}",
+        out.out
+    );
+}

@@ -256,7 +256,12 @@ pub fn rfc_header(text: &str) -> RfcHeader {
             Event::SoftBreak
                 | Event::HardBreak
                 | Event::Start(
-                    Tag::List(_) | Tag::Paragraph | Tag::CodeBlock(_) | Tag::BlockQuote(_)
+                    Tag::List(_)
+                        | Tag::Paragraph
+                        | Tag::CodeBlock(_)
+                        | Tag::BlockQuote(_)
+                        | Tag::Heading { .. }
+                        | Tag::Table(_)
                 )
         );
         if ends_line
