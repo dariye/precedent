@@ -526,6 +526,22 @@ fn a_decisions_file_that_moved_is_read_where_it_was() {
     assert!(text(t.path()).contains("No decision changed."));
 }
 
+// The base's copy is read from however far down it sits.
+#[test]
+fn a_changed_entry_in_a_decisions_file_two_folders_down_is_seen() {
+    let t = repo();
+    let at = "docs/decisions/log.md";
+    base_with(&t, || {
+        t.write(at, log(&[entry(1, "Loan length", "Two weeks.")]));
+        t.write("precedent.toml", CONFIG.replace("DECISIONS.md", at));
+        std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    });
+    t.write(at, log(&[entry(1, "Loan length", "Three weeks.")]));
+    let out = text(t.path());
+    assert!(out.contains("changed: Loan length"), "{out}");
+    assert!(!out.contains("That commit"), "{out}");
+}
+
 #[test]
 fn a_byte_order_mark_on_the_base_is_not_a_change() {
     let t = repo();
