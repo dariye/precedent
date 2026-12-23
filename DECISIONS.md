@@ -73,3 +73,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.9. Beads holds the working record b
 
 Decided 2026-12-23. Reasoning: precedent-6vi.10. Draft PRs and CI both need a remote, and nobody else needs to see an unfinished tool. The user makes it public once it passes on their own repos. Commits here use a GitHub no-reply address, because a public repo shows the author's email in every commit.
 **Refused:** public from the start, and staying local.
+
+## 16. Where it fits: **it checks a product constitution**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.11. A product constitution is the rules, decisions and RFCs a repo already keeps in markdown. statute does the same job for how agents behave, and LLP is a fuller way of writing linked docs. Neither reads the user's files as they are, shows what a changed decision touches, or lists decisions no test cites. The README says so plainly.
+**Refused:** adding `impact` and `coverage` to LLP instead, and supporting LLP's format as well.

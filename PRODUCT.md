@@ -6,7 +6,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 - **Problem:** agents change code without seeing the decision behind it, and nothing notices when the two stop agreeing. **Proposed** wording.
 - **For:** the user first, then other people who build with coding agents (§3).
-- **What it is:** a command-line tool that checks whether rules, decisions, RFCs, code and tests still agree, with a skill beside it for judgement: interviewing, writing decisions, classifying RFCs and review (§7).
+- **What it is:** a command-line tool that checks a product constitution, meaning whether rules, decisions, RFCs, code and tests still agree (§16), with a skill beside it for judgement: interviewing, writing decisions, classifying RFCs and review (§7).
 - **Done when:** every rule has an example that fails without its check, this repo passes its own check in CI, three of the user's own repos pass with no known false alarms, and a clean machine can install it from the README alone. **Proposed.**
 
 ## Rules
