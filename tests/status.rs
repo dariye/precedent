@@ -157,9 +157,21 @@ fn status_says_when_there_is_no_numbered_entry() {
 #[test]
 fn a_decisions_file_that_cannot_be_read_stops_status_with_exit_code_2() {
     let cases: [(&str, Option<&[u8]>, &str); 3] = [
-        ("missing", None, "there is no such file"),
-        ("not UTF-8", Some(b"# caf\xe9\n"), "UTF-8"),
-        ("a zero byte", Some(b"a\0b"), "zero byte"),
+        (
+            "missing",
+            None,
+            "precedent.toml lists DECISIONS.md as the decisions file, but there is no such file. Create it, or point decisions at your file of numbered entries.",
+        ),
+        (
+            "not UTF-8",
+            Some(b"# caf\xe9\n"),
+            "DECISIONS.md isn't valid UTF-8, so it can't be read. Save it as UTF-8 text, then run this again.",
+        ),
+        (
+            "a zero byte",
+            Some(b"a\0b"),
+            "DECISIONS.md has a zero byte, so it isn't text. Save it as plain text, then run this again.",
+        ),
     ];
     for (what, content, mention) in cases {
         for args in [&["status"][..], &["status", "--json"]] {
@@ -171,8 +183,7 @@ fn a_decisions_file_that_cannot_be_read_stops_status_with_exit_code_2() {
             let out = run(t.path(), args);
             assert_eq!(out.code, 2, "{what}: {}{}", out.out, out.err);
             assert_eq!(out.out, "", "{what}");
-            assert!(out.err.contains("DECISIONS.md"), "{what}: {}", out.err);
-            assert!(out.err.contains(mention), "{what}: {}", out.err);
+            assert_eq!(out.err, format!("precedent: {mention}\n"), "{what}");
         }
     }
 }

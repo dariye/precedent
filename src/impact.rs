@@ -103,9 +103,9 @@ fn none_because(why: &str) -> Before {
 
 fn linked(path: &str, base: &git::Base) -> String {
     format!(
-        "{path} is a link at {}, so the text it held then can't be read. Put the real file at that path on {}, then run this again.",
+        "{path} is a link at {}, so the text it held then can't be read. Put the real file at that path on {main}, merge {main} into this branch, then run this again.",
         base.short(),
-        base.main
+        main = base.main
     )
 }
 
@@ -140,9 +140,9 @@ fn before(root: &Path, base: &git::Base) -> Result<Before, String> {
         },
     };
     Err(format!(
-        "can't read {path} as it was at {}: {why}. Fix the file on {}, then run this again.",
+        "can't read {path} as it was at {}: {why}. Fix the file on {main}, merge {main} into this branch, then run this again.",
         base.short(),
-        base.main
+        main = base.main
     ))
 }
 

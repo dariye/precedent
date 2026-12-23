@@ -551,7 +551,13 @@ fn a_base_file_that_cannot_be_read_stops_impact() {
         t.write("docs/log.md", &entries);
         std::os::unix::fs::symlink("docs/log.md", t.path().join("DECISIONS.md")).unwrap();
     });
-    stops(t.path(), &["DECISIONS.md is a link"]);
+    stops(
+        t.path(),
+        &[
+            "DECISIONS.md is a link",
+            "on main, merge main into this branch, then run this again.",
+        ],
+    );
 
     // A folder above it is a link.
     let t = repo();
@@ -577,7 +583,14 @@ fn a_base_file_that_cannot_be_read_stops_impact() {
     let t = repo();
     base_with(&t, || t.write("DECISIONS.md", b"# caf\xe9\n"));
     t.write("DECISIONS.md", &entries);
-    stops(t.path(), &["DECISIONS.md", "UTF-8"]);
+    stops(
+        t.path(),
+        &[
+            "DECISIONS.md",
+            "UTF-8",
+            "Fix the file on main, merge main into this branch, then run this again.",
+        ],
+    );
 
     // Git can't hand it over.
     let t = repo();

@@ -14,11 +14,20 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
         return Ok(repo);
     }
     let path = &repo.decisions_path;
+    // `check`'s own advice includes taking the file out of precedent.toml, which decisions can't be.
     if let Some(problem) = repo.problems.iter().find(|p| p.file == *path) {
-        return Err(format!(
-            "{path}: {} Fix the file, then run this again.",
-            problem.problem
-        ));
+        let why = &problem.problem;
+        return Err(if why.contains("zero byte") {
+            format!(
+                "{path} has a zero byte, so it isn't text. Save it as plain text, then run this again."
+            )
+        } else if why.contains("UTF-8") {
+            format!(
+                "{path} isn't valid UTF-8, so it can't be read. Save it as UTF-8 text, then run this again."
+            )
+        } else {
+            format!("{path}: {why} Fix the file, then run this again.")
+        });
     }
     let listed = repo
         .problems
