@@ -1,6 +1,6 @@
 # Decisions
 
-_Outcomes only. Each entry is rewritten to stay true; git and the named bead keep the history. Where anything else disagrees, this file wins. The layout is provisional until precedent-6vi.1 is settled._
+_Outcomes only. Each entry is rewritten to stay true; git and the named bead keep the history. Where anything else disagrees, this file wins._
 
 ## 1. Changing a decision: **rewritten in place**
 
@@ -23,3 +23,8 @@ Decided 2026-12-23. Reasoning: precedent-996. The whole plan in `docs/build-plan
 ## 5. Name: **precedent, as a working name**
 
 Decided 2026-12-23. Reasoning: precedent-wlf. A precedent is a past decision that binds later ones until it is overruled. No package name is reserved yet.
+
+## 6. File format: **numbered entries, cited as §N**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.1. It suits rewriting in place (§1), and the user's repos already cite decisions this way. An entry needs a number, a title, a choice and a date. The reason, refused options and bead link are optional. RFCs start with a bullet-list header.
+**Refused:** `D-007` entries with status fields, and supporting two formats.

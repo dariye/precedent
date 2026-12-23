@@ -12,6 +12,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 ## Rules
 
 - A decision is rewritten in place. A replaced decision is never reported just because it isn't marked superseded (§1).
+- A decision is a numbered entry, `## 7. Title: **choice**`, with a date. An em dash works in place of the colon, because existing files use one. Code, tests and rules cite it as `§7`. Its reason, refused options and bead link are optional, so leaving them out is never a finding (§6).
+- An RFC starts with a bullet-list header (§6).
 - The CLI is one Rust binary (§2).
 - It names no user, employer or private project in its code, examples or output. Examples are made up (§3). **Proposed.**
 - It reports a finding only when it can point at a file and line, and says how to fix it. **Proposed** (precedent-6vi.5).
