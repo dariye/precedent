@@ -719,6 +719,11 @@ fn rfcs_unreadable_gives_one_error(t: &Temp, why: &str) {
             found[0].problem
         );
         assert!(!found[0].fix.trim().is_empty());
+        assert_eq!(found[0].level, Level::Error);
+        // The summary must not claim the folder holds no RFCs when it could not be read.
+        let out = run(t.path(), &["check"]);
+        assert_eq!(out.code, 1, "{}{}", out.out, out.err);
+        assert!(!out.out.contains("0 RFC"), "{}", out.out);
     }
 }
 
