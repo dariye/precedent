@@ -23,7 +23,7 @@ pub fn walk(
     listed: &[PathBuf],
     ignored: &[PathBuf],
     use_gitignore: bool,
-) -> Vec<Result<PathBuf, String>> {
+) -> Vec<Result<PathBuf, Unreadable>> {
     let walker = WalkBuilder::new(root)
         .hidden(false)
         .parents(false)
@@ -57,16 +57,42 @@ pub fn walk(
                     .to_path_buf()));
             }
             Ok(_) => {}
-            Err(e) => out.push(Err(e.to_string())),
+            Err(e) => out.push(Err(unreadable(root, &e))),
         }
     }
     out
 }
 
+/// A folder the walk couldn't enter: its path from the root, and why, with no machine path in it.
+pub struct Unreadable {
+    pub path: PathBuf,
+    pub why: String,
+}
+
+fn unreadable(root: &Path, error: &ignore::Error) -> Unreadable {
+    fn path_of(e: &ignore::Error) -> Option<&Path> {
+        match e {
+            ignore::Error::WithPath { path, .. } => Some(path),
+            ignore::Error::WithDepth { err, .. } | ignore::Error::WithLineNumber { err, .. } => {
+                path_of(err)
+            }
+            ignore::Error::Partial(errors) => errors.iter().find_map(path_of),
+            _ => None,
+        }
+    }
+    let path = path_of(error).map_or(PathBuf::new(), |p| {
+        p.strip_prefix(root).unwrap_or(p).to_path_buf()
+    });
+    let why = error
+        .io_error()
+        .map_or("unknown error".to_string(), |e| e.kind().to_string());
+    Unreadable { path, why }
+}
+
 /// The files that are read, and how many the repo's `.gitignore` files left out.
 pub struct Scan {
     pub files: BTreeSet<PathBuf>,
-    pub errors: Vec<String>,
+    pub errors: Vec<Unreadable>,
     pub left_out: usize,
 }
 

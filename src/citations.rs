@@ -40,9 +40,3 @@ pub fn find(text: &str) -> Vec<Found> {
     }
     found
 }
-
-/// A decision number with its leading zeros removed, so a citation and a heading can be compared.
-pub fn number_key(digits: &str) -> String {
-    let trimmed = digits.trim_start_matches('0');
-    if trimmed.is_empty() { "0" } else { trimmed }.to_string()
-}

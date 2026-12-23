@@ -85,7 +85,7 @@ pub fn decisions(text: &str) -> Vec<Decision> {
                                 .find([':', '\u{2014}'])
                                 .map(|i| plain[..i].chars().count() + 1);
                             let chosen = split.is_some_and(|s| bold.iter().skip(s).any(|&b| b));
-                            (citations::number_key(&c[1]), chosen)
+                            (c[1].to_string(), chosen)
                         });
                     headings.push((range, entry));
                 }

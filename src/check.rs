@@ -111,20 +111,31 @@ enum Loaded {
 }
 
 fn load(path: &Path) -> Loaded {
-    if let Err(e) = fs::metadata(path) {
-        return match fs::read_link(path) {
-            Ok(target) => Loaded::Failed(format!(
-                "it is a link to {}, which doesn't exist",
-                target.display()
-            )),
-            Err(_) => Loaded::Failed(e.to_string()),
-        };
+    let meta = match fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) => {
+            return match fs::read_link(path) {
+                Ok(target) => Loaded::Failed(format!(
+                    "it is a link to {}, which doesn't exist",
+                    target.display()
+                )),
+                Err(_) => Loaded::Failed(e.to_string()),
+            };
+        }
+    };
+    // A named pipe or a device would block or never end, so nothing but a regular file is opened.
+    if !meta.is_file() {
+        return Loaded::Failed("it isn't a regular file".to_string());
     }
     match fs::read(path) {
         Err(e) => Loaded::Failed(e.to_string()),
         Ok(bytes) if bytes.contains(&0) => Loaded::NotText,
         Ok(bytes) => match String::from_utf8(bytes) {
-            Ok(text) => Loaded::Text(text),
+            // One leading byte order mark is ignored, so it can't hide a heading on the first line.
+            Ok(text) => match text.strip_prefix('\u{feff}') {
+                Some(rest) => Loaded::Text(rest.to_string()),
+                None => Loaded::Text(text),
+            },
             Err(_) => Loaded::Failed(
                 "it isn't valid UTF-8, so a citation in it can't be read".to_string(),
             ),
@@ -205,7 +216,7 @@ impl Run<'_> {
                     let Some(decisions) = &known.decisions else {
                         continue;
                     };
-                    if !decisions.contains(&citations::number_key(&n)) {
+                    if !decisions.contains(&n) {
                         let dl = &known.decisions_label;
                         let problem = format!("§{n} is cited but {dl} has no entry {n}.");
                         self.add(
@@ -228,7 +239,11 @@ impl Run<'_> {
                             file,
                             line,
                             problem,
-                            &format!("Cite an existing RFC, or add RFC {n} to {rl}."),
+                            &if n.len() == 4 {
+                                format!("Cite an existing RFC, or add RFC {n} to {rl}.")
+                            } else {
+                                format!("RFC numbers have four digits, so pad the number with zeros to four digits, or cite an RFC that exists in {rl}.")
+                            },
                         );
                     }
                     Rfcs::NotListed => {
@@ -476,14 +491,15 @@ pub fn check(root: &Path) -> Result<Report, String> {
         run.add(
             "unreadable-file",
             Level::Error,
-            ".",
+            &label(&e.path),
             None,
-            format!("A folder can't be read: {e}."),
+            format!("The folder can't be read: {}.", e.why),
             "Fix its permissions, or take it out of precedent.toml.",
         );
     }
     let mut read: BTreeSet<PathBuf> = BTreeSet::new();
     let mut not_text = 0;
+    let mut folder_links = 0;
     for path in &scan.files {
         let full = root.join(path);
         let file = label(path);
@@ -491,6 +507,7 @@ pub fn check(root: &Path) -> Result<Report, String> {
         if fs::symlink_metadata(&full).is_ok_and(|m| m.is_symlink())
             && fs::metadata(&full).is_ok_and(|m| m.is_dir())
         {
+            folder_links += 1;
             continue;
         }
         match load(&full) {
@@ -525,7 +542,7 @@ pub fn check(root: &Path) -> Result<Report, String> {
     let ignore_list = ignored.iter().map(|p| label(p)).collect::<Vec<_>>();
     let are = if not_text == 1 { "isn't" } else { "aren't" };
     summary.push(format!(
-        "{} Left out {} named by .gitignore and {} that {are} text.",
+        "{} Left out {} named by .gitignore, {} that {are} text and {}.",
         if ignore_list.is_empty() {
             "Ignored nothing.".to_string()
         } else {
@@ -533,6 +550,11 @@ pub fn check(root: &Path) -> Result<Report, String> {
         },
         count(scan.left_out, "file"),
         count(not_text, "file"),
+        if folder_links == 1 {
+            "1 link to a folder".to_string()
+        } else {
+            format!("{folder_links} links to folders")
+        },
     ));
     let missing: Vec<&str> = [
         ("rules", cfg.rules.is_none()),

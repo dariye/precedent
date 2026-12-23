@@ -246,8 +246,9 @@ fn clean_variations_passes_outside_any_git_repo_and_counts_what_it_left_out() {
     let out = run(t.path(), &["check", "--strict"]);
     assert_eq!(out.code, 0, "{}{}", out.out, out.err);
     assert!(
-        out.out
-            .contains("Left out 1 file named by .gitignore and 1 file that isn't text."),
+        out.out.contains(
+            "Left out 1 file named by .gitignore, 1 file that isn't text and 1 link to a folder."
+        ),
         "{}",
         out.out
     );
@@ -470,4 +471,149 @@ fn a_reader_that_stops_early_does_not_change_the_exit_code() {
         "{}",
         String::from_utf8_lossy(&done.stderr)
     );
+}
+
+fn config_with_code() -> &'static str {
+    "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n"
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_is_reported_at_the_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    let t = repo(&[("src/secret/x.py", "x = 1\n")]);
+    let dir = t.path().join("src/secret");
+    let _restore = Restore(dir.clone());
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&dir).is_ok() {
+        return; // running as root, where nothing is unreadable
+    }
+    let found = findings(&t);
+    one(&found, "unreadable-file", "src/secret");
+    assert!(
+        !found[0].problem.contains(t.path().to_str().unwrap()),
+        "{}",
+        found[0].problem
+    );
+}
+
+#[test]
+fn a_named_pipe_is_an_error_and_is_never_opened() {
+    let t = repo(&[]);
+    let made = std::process::Command::new("mkfifo")
+        .arg(t.path().join("src/pipe"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_precedent"))
+        .arg("check")
+        .current_dir(t.path())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > std::time::Duration::from_secs(10) {
+            child.kill().unwrap();
+            panic!("check hung on a named pipe");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("src/pipe: error:"));
+}
+
+#[test]
+fn one_leading_byte_order_mark_is_ignored_in_every_kind_of_file() {
+    let bom = "\u{feff}";
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    t.write(
+        "PRODUCT.md",
+        format!(
+            "{bom}# Rules\n\n- Loans last two weeks, see {}.\n",
+            decision(1)
+        ),
+    );
+    t.write(
+        "DECISIONS.md",
+        format!("{bom}## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n"),
+    );
+    t.write("rfcs/README.md", format!("{bom}| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | A | Accepted | |\n"));
+    t.write(
+        "rfcs/0001-a.md",
+        format!(
+            "{bom}- **Status**: Accepted\n- **Decision**: {}\n",
+            decision(1)
+        ),
+    );
+    t.write("src/a.py", format!("{bom}# {}\n", decision(1)));
+    assert!(findings(&t).is_empty(), "{:#?}", findings(&t));
+    assert!(
+        run(t.path(), &["check"])
+            .out
+            .contains("DECISIONS.md (1 decision)")
+    );
+}
+
+#[test]
+fn a_leading_zero_in_a_decision_number_is_part_of_the_number() {
+    let t = repo(&[]);
+    t.write(
+        "DECISIONS.md",
+        "# Decisions\n\n## 07. Loan length: **two weeks**\n\nDecided 2025-01-15.\n",
+    );
+    t.write("src/a.py", format!("# {}\n", decision(7)));
+    one(&findings(&t), "unknown-decision", "src/a.py");
+    t.write("src/a.py", format!("# §{}\n", "07"));
+    assert!(findings(&t).is_empty());
+}
+
+#[test]
+fn a_rfc_number_that_is_not_four_digits_says_so_in_the_fix() {
+    let t = repo_with_rfc("Draft", "Text.");
+    t.write("precedent.toml", config_with_code());
+    t.write("src/a.py", format!("# {}\n", rfc("012")));
+    let found = findings(&t);
+    one(&found, "unknown-rfc", "src/a.py");
+    assert!(found[0].fix.contains("four digits"), "{}", found[0].fix);
+}
+
+#[test]
+fn the_index_decision_is_read_from_the_decision_column_only() {
+    let t = repo_with_rfc("Accepted", "Text.");
+    t.write("rfcs/README.md", format!("| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | Loans, see {} | Accepted | |\n", decision(1)));
+    one(
+        &findings(&t),
+        "accepted-rfc-without-decision",
+        "rfcs/0001-a.md",
+    );
+}
+
+#[test]
+fn a_level_three_heading_is_not_a_decision() {
+    let t = repo(&[("src/b.py", &format!("# {}\n", decision(6)))]);
+    t.write("DECISIONS.md", "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n\n### 6. Step: **x**\n\nDecided 2025-01-16.\n");
+    one(&findings(&t), "unknown-decision", "src/b.py");
+}
+
+#[test]
+fn an_unnumbered_heading_ends_the_entry_before_it() {
+    let t = repo(&[]);
+    t.write(
+        "DECISIONS.md",
+        "# Decisions\n\n## 1. Loan length: **two weeks**\n\n## Notes\n\nDecided 2025-01-15.\n",
+    );
+    let found = findings(&t);
+    one(&found, "decision-without-date", "DECISIONS.md");
+    assert_eq!(found[0].line, Some(3));
 }
