@@ -76,7 +76,7 @@ fn check_shows_the_citations_found_under_each_path() {
     let t = repo();
     assert_eq!(
         scanned(&t),
-        "Scanned PRODUCT.md (1 citation), DECISIONS.md (2 decisions, 1 citation), rfcs (2 RFCs, 3 citations), src (1 file, 0 citations), tests (1 file, 3 citations)."
+        "Scanned PRODUCT.md (1 citation), DECISIONS.md (2 decisions, 1 citation in the file), rfcs (2 RFCs, 3 citations), src (1 file, 0 citations), tests (1 file, 3 citations)."
     );
 }
 

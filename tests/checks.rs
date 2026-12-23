@@ -386,7 +386,7 @@ fn the_git_folder_and_a_git_file_are_never_read() {
     assert!(
         run(t.path(), &["check"])
             .out
-            .contains("Scanned DECISIONS.md (1 decision, 0 citations), . (")
+            .contains("Scanned DECISIONS.md (1 decision, 0 citations in the file), . (")
     );
     let t = repo(&[(".git", &format!("gitdir: {}\n", decision(99)))]);
     t.write(
@@ -586,7 +586,7 @@ fn one_leading_byte_order_mark_is_ignored_in_every_kind_of_file() {
     assert!(
         run(t.path(), &["check"])
             .out
-            .contains("DECISIONS.md (1 decision, 0 citations)")
+            .contains("DECISIONS.md (1 decision, 0 citations in the file)")
     );
 }
 
