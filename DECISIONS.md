@@ -53,3 +53,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.5. Errors are broken references, du
 
 Decided 2026-12-23. Reasoning: precedent-6vi.6. The CLI can't tell a wording fix from a real change, and one decision can be cited in 50 places. `impact` compares the branch with main and lists every place citing a decision that changed. CI prints the list on the PR, and the skill has the builder and reviewer go through it.
 **Refused:** warning until each place is edited or acknowledged, and blocking until every citing file is edited.
+
+## 12. Decisions with no test: **a `**No test:**` line, shown only by `coverage`**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.7. A missing test is normal between deciding and building, and a warning there would push people to write a throwaway reason. `coverage` lists a decision with the line as deliberate, with its reason, and any other decision no test cites as a gap. The skill runs it during review.
+**Refused:** a `check` warning when both the line and a test are missing, and a list of exceptions in `precedent.toml`.
