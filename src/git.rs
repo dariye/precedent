@@ -30,7 +30,19 @@ impl Base {
 
 /// Runs git in `root`. An `Err` means it couldn't be started at all.
 fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
-    Command::new("git")
+    let mut command = Command::new("git");
+    // A hook sets these. In a worktree they would make git count paths from the top of the
+    // repository instead of from `root`.
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_INDEX_FILE",
+    ] {
+        command.env_remove(name);
+    }
+    command
         .args(args)
         .current_dir(root)
         // A partial clone would otherwise download a missing file.

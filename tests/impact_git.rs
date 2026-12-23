@@ -702,3 +702,58 @@ fn a_decisions_file_that_cannot_be_read_stops_impact_before_git() {
     t.write("precedent.toml", "decisions = \"DECISIONS.md\"\n");
     stops(t.path(), &["there is no such file"]);
 }
+
+// Git sets variables for a hook that point it at the repo, and in a worktree they would make it
+// read from the top instead of this folder. Run from a real hook, so they are the real ones.
+#[test]
+fn impact_in_a_hook_reads_the_folder_it_runs_in() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = Temp::new("impact-hook");
+    let main = t.path().join("repo");
+    std::fs::create_dir(&main).unwrap();
+    init(&main, "main");
+    // One product at the top and one in lib/.
+    files(&t, "repo/");
+    files(&t, "repo/lib/");
+    t.write(
+        "repo/lib/DECISIONS.md",
+        log(&[entry(1, "Another product", "Yes.")]),
+    );
+    commit(&main, "start");
+    let seen = t.path().join("seen.txt");
+    let vars = t.path().join("vars.txt");
+    let hook = main.join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(
+        &hook,
+        format!(
+            "#!/bin/sh\nenv | grep '^GIT_' >> '{}'\ncd lib && '{}' impact > '{}' 2>&1\n",
+            vars.display(),
+            env!("CARGO_BIN_EXE_precedent"),
+            seen.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let linked = t.path().join("linked");
+    let path = linked.to_str().unwrap();
+    git(&main, &["worktree", "add", "-q", "-b", "work", path]);
+
+    // Only the top product's decision changes, so lib/ has nothing to list.
+    let changed = log(&[
+        entry(1, "Loan length", "Three weeks."),
+        entry(2, "Late fees", "None."),
+    ]);
+    let unchanged = format!(
+        "Compared with {}, where this branch left main.\n\nNo decision changed.\n",
+        short(&main, "main")
+    );
+    std::fs::write(linked.join("DECISIONS.md"), changed).unwrap();
+    // `-a` makes git hand the hook a temporary index as well.
+    git(&linked, &["commit", "-q", "-a", "-m", "longer loans"]);
+    assert!(
+        std::fs::read_to_string(&vars).unwrap().contains("GIT_DIR="),
+        "the hook should be given GIT_DIR"
+    );
+    assert_eq!(std::fs::read_to_string(&seen).unwrap(), unchanged);
+}
