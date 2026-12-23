@@ -288,6 +288,34 @@ fn one_place_is_counted_as_one() {
     );
 }
 
+// The last line counts places to check, so a line citing two changed decisions is one.
+#[test]
+fn a_line_citing_two_changed_decisions_is_one_place() {
+    let t = repo();
+    t.write(
+        "src/a.py",
+        format!("# {} and {}\n", decision(1), decision(2)),
+    );
+    std::fs::remove_file(t.path().join("tests/test_a.py")).unwrap();
+    std::fs::remove_file(t.path().join("PRODUCT.md")).unwrap();
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    t.write(
+        "DECISIONS.md",
+        log(&[
+            entry(1, "Loan length", "Three weeks."),
+            entry(2, "Late fees", "A krone a day."),
+        ]),
+    );
+    let out = text(t.path());
+    assert!(
+        out.ends_with("\n2 decisions changed, cited in 1 place. Check that it still holds.\n"),
+        "{out}"
+    );
+}
+
 // Where the branch left main, not main as it is now (§11).
 #[test]
 fn main_moving_on_does_not_change_what_is_compared() {
