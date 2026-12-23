@@ -60,7 +60,7 @@ fn a_repo_with_nothing_wrong_passes() {
 
 #[test]
 fn a_config_that_cannot_be_used_stops_with_exit_code_2() {
-    let cases: [(&str, Option<&str>, &str); 6] = [
+    let cases: [(&str, Option<&str>, &str); 9] = [
         ("no precedent.toml", None, "precedent.toml"),
         ("broken toml", Some("decisions = "), "precedent.toml"),
         (
@@ -73,6 +73,21 @@ fn a_config_that_cannot_be_used_stops_with_exit_code_2() {
             "a list where a path goes",
             Some("decisions = [\"DECISIONS.md\"]\n"),
             "decisions",
+        ),
+        (
+            "an absolute path",
+            Some("decisions = \"/etc/hosts\"\n"),
+            "decisions lists /etc/hosts, which is absolute",
+        ),
+        (
+            "a path that goes up",
+            Some("decisions = \"DECISIONS.md\"\ncode = [\"src\", \"../outside\"]\n"),
+            "code lists ../outside",
+        ),
+        (
+            "a path that goes up in the middle",
+            Some("decisions = \"DECISIONS.md\"\nignore = [\"src/../src\"]\n"),
+            "ignore lists src/../src",
         ),
         (
             "a path where a list goes",

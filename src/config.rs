@@ -1,7 +1,7 @@
 //! `precedent.toml`: where the rules, decisions, RFCs, code and tests are.
 
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Component, Path};
 use toml::Spanned;
 
 /// A path as written in `precedent.toml`, with its line there.
@@ -46,12 +46,38 @@ pub fn load(root: &Path) -> Result<Config, String> {
     let decisions = raw
         .decisions
         .ok_or("precedent.toml has no decisions key. Add decisions = \"DECISIONS.md\", the file of numbered entries.")?;
-    Ok(Config {
+    let config = Config {
         rules: raw.rules.map(at),
         decisions: at(decisions),
         rfcs: raw.rfcs.map(at),
         code: raw.code.map(|v| v.into_iter().map(at).collect()),
         tests: raw.tests.map(|v| v.into_iter().map(at).collect()),
         ignore: raw.ignore.map(|v| v.into_iter().map(at).collect()),
-    })
+    };
+    // Paths are relative to the repo root. One that leaves it would be read by nothing and still pass.
+    let all = [
+        ("rules", config.rules.iter().collect::<Vec<_>>()),
+        ("decisions", vec![&config.decisions]),
+        ("rfcs", config.rfcs.iter().collect()),
+        ("code", config.code.iter().flatten().collect()),
+        ("tests", config.tests.iter().flatten().collect()),
+        ("ignore", config.ignore.iter().flatten().collect()),
+    ];
+    for (key, listed) in all {
+        for l in listed {
+            let path = Path::new(&l.path);
+            let why = if path.is_absolute() {
+                "absolute"
+            } else if path.components().any(|c| c == Component::ParentDir) {
+                "going up with .."
+            } else {
+                continue;
+            };
+            return Err(format!(
+                "precedent.toml line {}: {key} lists {}, which is {why}. Paths are relative to the repo root and stay inside it.",
+                l.line, l.path
+            ));
+        }
+    }
+    Ok(config)
 }
