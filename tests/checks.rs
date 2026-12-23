@@ -412,6 +412,10 @@ fn a_section_after_a_link_counts_unless_the_link_is_an_rfc() {
     let rfc_link = format!("[{}](x.md) {}", rfc("0001"), decision(99));
     let other_link = format!("[the log](x.md) {}", decision(99));
     let t = repo_with_rfc("Draft", "Text.");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
     t.write("src/a.py", format!("# {rfc_link}\n"));
     assert!(
         findings(&t).is_empty(),
