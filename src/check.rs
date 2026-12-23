@@ -493,6 +493,16 @@ pub fn check(root: &Path) -> Result<Report, String> {
         .map(|l| files::normal(&l.path))
         .collect();
     let skipped: Vec<PathBuf> = ignored.iter().chain(&records).cloned().collect();
+    let without_rfcs: Vec<PathBuf> = ignored
+        .iter()
+        .cloned()
+        .chain(
+            [rules, Some(&cfg.decisions)]
+                .into_iter()
+                .flatten()
+                .map(|l| files::normal(&l.path)),
+        )
+        .collect();
     let scan = files::scan(root, &all, &skipped);
     for e in &scan.errors {
         run.add(
@@ -548,20 +558,33 @@ pub fn check(root: &Path) -> Result<Report, String> {
     let mut summary = vec![format!("Scanned {}.", summary_parts.join(", "))];
     let ignore_list = ignored.iter().map(|p| label(p)).collect::<Vec<_>>();
     let are = if not_text == 1 { "isn't" } else { "aren't" };
-    summary.push(format!(
-        "{} Left out {} named by .gitignore, {} that {are} text and {}.",
-        if ignore_list.is_empty() {
-            "Ignored nothing.".to_string()
-        } else {
-            format!("Ignored {}.", ignore_list.join(", "))
-        },
-        count(scan.left_out, "file"),
-        count(not_text, "file"),
+    let mut left_out = vec![
+        format!("{} named by .gitignore", count(scan.left_out, "file")),
+        format!("{} that {are} text", count(not_text, "file")),
         if folder_links == 1 {
             "1 link to a folder".to_string()
         } else {
             format!("{folder_links} links to folders")
         },
+    ];
+    // Files in a listed code or tests folder that are read as RFC files instead.
+    if rfcs.is_some() {
+        let kept_out = files::scan(root, &all, &without_rfcs).files.len() - scan.files.len();
+        left_out.push(format!(
+            "{} in the {} folder",
+            count(kept_out, "file"),
+            known.rfcs_label
+        ));
+    }
+    let last = left_out.pop().unwrap_or_default();
+    summary.push(format!(
+        "{} Left out {} and {last}.",
+        if ignore_list.is_empty() {
+            "Ignored nothing.".to_string()
+        } else {
+            format!("Ignored {}.", ignore_list.join(", "))
+        },
+        left_out.join(", "),
     ));
     let missing: Vec<&str> = [
         ("rules", cfg.rules.is_none()),

@@ -247,7 +247,7 @@ fn clean_variations_passes_outside_any_git_repo_and_counts_what_it_left_out() {
     assert_eq!(out.code, 0, "{}{}", out.out, out.err);
     assert!(
         out.out.contains(
-            "Left out 1 file named by .gitignore, 1 file that isn't text and 1 link to a folder."
+            "Left out 1 file named by .gitignore, 1 file that isn't text, 1 link to a folder and 0 files in the docs/proposals folder."
         ),
         "{}",
         out.out
@@ -654,4 +654,49 @@ fn a_record_file_inside_a_listed_code_folder_is_read_once_as_a_record() {
     t.write("DECISIONS.md", DECISIONS);
     t.write("notes.txt", format!("see {}\n", decision(99)));
     one(&findings(&t), "unknown-decision", "notes.txt");
+}
+
+#[test]
+fn files_kept_out_because_they_are_rfc_files_are_counted_in_the_summary() {
+    // The whole repo is the rfcs folder, so the file in src is left out and counted.
+    let t = repo(&[("src/a.py", &format!("# {}\n", decision(99)))]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \".\"\ncode = [\"src\"]\n",
+    );
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+    assert!(
+        out.out.contains("and 1 file in the . folder."),
+        "{}",
+        out.out
+    );
+    // A code folder listed inside the rfcs folder.
+    let t = repo(&[
+        ("rfcs/tools/a.py", &format!("# {}\n", decision(99))),
+        ("rfcs/tools/b.py", "x = 1\n"),
+    ]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"rfcs/tools\"]\n",
+    );
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+    assert!(
+        out.out.contains("and 2 files in the rfcs folder."),
+        "{}",
+        out.out
+    );
+}
+
+#[test]
+fn a_citation_with_a_leading_zero_is_not_the_decision_without_one() {
+    // Only decision 7 exists, and the citation has a leading zero.
+    let t = repo(&[]);
+    t.write(
+        "DECISIONS.md",
+        "# Decisions\n\n## 7. Loan length: **two weeks**\n\nDecided 2025-01-15.\n",
+    );
+    t.write("src/a.py", format!("# §{}\n", "07"));
+    one(&findings(&t), "unknown-decision", "src/a.py");
 }
