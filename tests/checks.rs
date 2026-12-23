@@ -1,5 +1,5 @@
 //! Cases that need their own folder: bad config, missing and unreadable files, which files are read.
-//! Citations are built as the tests run, so this file never holds one that `check` would read.
+//! Fixture citations are built as the tests run, so the only literal ones here name the decision a test pins.
 
 mod common;
 
@@ -45,6 +45,7 @@ fn one(found: &[Finding], kind: &str, file: &str) {
     assert_eq!(found[0].file, file);
 }
 
+// A pass is never called proof that the code follows a decision (§7).
 #[test]
 fn a_repo_with_nothing_wrong_passes() {
     let t = repo(&[]);
@@ -58,6 +59,7 @@ fn a_repo_with_nothing_wrong_passes() {
     );
 }
 
+// A config that can't be used stops `check` (§8).
 #[test]
 fn a_config_that_cannot_be_used_stops_with_exit_code_2() {
     let cases: [(&str, Option<&str>, &str); 9] = [
@@ -114,6 +116,7 @@ fn a_config_that_cannot_be_used_stops_with_exit_code_2() {
     }
 }
 
+// A missing record path is one error (§10).
 #[test]
 fn a_missing_decisions_file_is_one_error_and_hides_what_depends_on_it() {
     let t = repo(&[("src/b.py", &format!("# {}\n", decision(99)))]);
@@ -121,6 +124,7 @@ fn a_missing_decisions_file_is_one_error_and_hides_what_depends_on_it() {
     one(&findings(&t), "missing-path", "precedent.toml");
 }
 
+// A missing record path is one error (§10).
 #[test]
 fn a_missing_rfcs_folder_is_one_error_and_hides_what_depends_on_it() {
     let t = repo(&[("src/b.py", &format!("# {}\n", rfc("0099")))]);
@@ -131,6 +135,7 @@ fn a_missing_rfcs_folder_is_one_error_and_hides_what_depends_on_it() {
     one(&findings(&t), "missing-path", "precedent.toml");
 }
 
+// A missing record path is one error (§10).
 #[test]
 fn a_missing_rules_file_is_one_error() {
     let t = repo(&[]);
@@ -141,6 +146,7 @@ fn a_missing_rules_file_is_one_error() {
     one(&findings(&t), "missing-path", "precedent.toml");
 }
 
+// With no `rfcs` key, citing an RFC is an error (§10).
 #[test]
 fn citing_an_rfc_with_no_rfcs_key_is_an_error_that_says_so() {
     let t = repo(&[("src/b.py", &format!("# {}\n", rfc("0012")))]);
@@ -154,6 +160,7 @@ fn citing_an_rfc_with_no_rfcs_key_is_an_error_that_says_so() {
     assert_eq!(found[0].line, Some(1));
 }
 
+// The summary says which keys were left out (§8).
 #[test]
 fn keys_left_out_are_named_in_the_summary() {
     let t = repo(&[]);
@@ -166,6 +173,7 @@ fn keys_left_out_are_named_in_the_summary() {
     );
 }
 
+// A record that isn't text is an error (§8).
 #[test]
 fn a_zero_byte_in_the_rules_decisions_or_an_rfc_is_an_error() {
     let bad = b"## 1. Loan length: **two weeks**\0\n";
@@ -192,6 +200,7 @@ fn a_zero_byte_in_the_rules_decisions_or_an_rfc_is_an_error() {
     }
 }
 
+// A code file that isn't text is skipped and counted (§8).
 #[test]
 fn a_zero_byte_in_code_is_skipped_and_counted_not_an_error() {
     let t = repo(&[]);
@@ -201,6 +210,7 @@ fn a_zero_byte_in_code_is_skipped_and_counted_not_an_error() {
     assert!(out.out.contains("1 file that isn't text"), "{}", out.out);
 }
 
+// Text that isn't UTF-8 is an error (§8).
 #[test]
 fn text_that_is_not_utf8_is_an_error_wherever_it_sits() {
     let t = repo(&[]);
@@ -215,6 +225,7 @@ fn text_that_is_not_utf8_is_an_error_wherever_it_sits() {
     one(&findings(&t), "unreadable-file", "PRODUCT.md");
 }
 
+// Each file is read once (§8).
 #[test]
 fn a_file_under_both_code_and_tests_is_read_once() {
     let t = repo(&[("src/b.py", &format!("# {}\n", decision(99)))]);
@@ -225,6 +236,7 @@ fn a_file_under_both_code_and_tests_is_read_once() {
     one(&findings(&t), "unknown-decision", "src/b.py");
 }
 
+// The same files always give the same result (§7).
 #[test]
 fn the_same_files_always_give_the_same_output() {
     let repo = examples_dir().join("two-unknown-decisions").join("repo");
@@ -236,6 +248,7 @@ fn the_same_files_always_give_the_same_output() {
     assert_eq!(first.code, 1);
 }
 
+// `check` counts what it left out (§8).
 #[test]
 fn clean_variations_passes_outside_any_git_repo_and_counts_what_it_left_out() {
     let t = Temp::new("variations");
@@ -269,6 +282,7 @@ fn assert_still_read(t: &Temp, home: &std::path::Path) {
     assert!(out.out.contains("src/a.py:1: error:"), "{}", out.out);
 }
 
+// Only the repo's own `.gitignore` files leave a file out (§8).
 #[test]
 fn a_file_named_only_in_git_info_exclude_is_still_read() {
     let t = repo_with_bad_file();
@@ -276,6 +290,7 @@ fn a_file_named_only_in_git_info_exclude_is_still_read() {
     assert_still_read(&t, &std::env::temp_dir().join("precedent-no-home"));
 }
 
+// Only the repo's own `.gitignore` files leave a file out (§8).
 #[test]
 fn a_file_named_only_in_a_dot_ignore_file_is_still_read() {
     let t = repo_with_bad_file();
@@ -283,6 +298,7 @@ fn a_file_named_only_in_a_dot_ignore_file_is_still_read() {
     assert_still_read(&t, &std::env::temp_dir().join("precedent-no-home"));
 }
 
+// Only the repo's own `.gitignore` files leave a file out (§8).
 #[test]
 fn a_file_named_only_in_the_global_ignore_file_is_still_read() {
     let t = repo_with_bad_file();
@@ -291,6 +307,7 @@ fn a_file_named_only_in_the_global_ignore_file_is_still_read() {
     assert_still_read(&t, home.path());
 }
 
+// Only the repo's own `.gitignore` files leave a file out (§8).
 #[test]
 fn a_file_named_only_by_a_parent_folders_gitignore_is_still_read() {
     let parent = Temp::new("parent");
@@ -302,6 +319,7 @@ fn a_file_named_only_by_a_parent_folders_gitignore_is_still_read() {
     assert_eq!(out.code, 1, "{}{}", out.out, out.err);
 }
 
+// What the repo's own `.gitignore` names is left out and counted (§8).
 #[test]
 fn a_file_named_by_the_repos_own_gitignore_is_left_out_and_counted() {
     let t = repo_with_bad_file();
@@ -315,6 +333,7 @@ fn a_file_named_by_the_repos_own_gitignore_is_left_out_and_counted() {
     );
 }
 
+// Links to folders aren't followed (§8).
 #[test]
 fn a_link_to_a_folder_is_not_followed() {
     let t = repo(&[("elsewhere/b.py", &format!("# {}\n", decision(99)))]);
@@ -322,6 +341,7 @@ fn a_link_to_a_folder_is_not_followed() {
     assert!(findings(&t).is_empty());
 }
 
+// Every file in a listed folder is read (§8).
 #[test]
 fn a_hidden_folder_and_a_file_with_no_extension_are_read() {
     let t = repo(&[("src/.jobs/run", &format!("# {}\n", decision(99)))]);
@@ -355,6 +375,7 @@ fn findings_come_out_sorted_by_file_then_line() {
     assert_eq!(order, want.map(|(f, l)| (f.to_string(), l)));
 }
 
+// `.git` is never read (§8).
 #[test]
 fn the_git_folder_and_a_git_file_are_never_read() {
     let t = repo(&[]);
@@ -368,7 +389,7 @@ fn the_git_folder_and_a_git_file_are_never_read() {
     assert!(
         run(t.path(), &["check"])
             .out
-            .contains("Scanned DECISIONS.md (1 decision), . (")
+            .contains("Scanned DECISIONS.md (1 decision, 0 citations), . (")
     );
     let t = repo(&[(".git", &format!("gitdir: {}\n", decision(99)))]);
     t.write(
@@ -393,12 +414,14 @@ fn repo_with_rfc(status: &str, body: &str) -> Temp {
     t
 }
 
+// An unknown status is a warning, and the RFC's citations wait (§10).
 #[test]
 fn citations_in_an_rfc_with_an_unknown_status_are_not_checked() {
     let t = repo_with_rfc("Parked", &format!("This leans on {}.", decision(99)));
     one(&findings(&t), "rfc-unknown-status", "rfcs/0001-a.md");
 }
 
+// The first status word wins (§13).
 #[test]
 fn a_status_with_both_draft_and_accepted_counts_as_the_first() {
     let t = repo_with_rfc(
@@ -408,6 +431,7 @@ fn a_status_with_both_draft_and_accepted_counts_as_the_first() {
     assert!(findings(&t).is_empty());
 }
 
+// The choice is the bold text after the colon (§6).
 #[test]
 fn bold_before_the_colon_is_a_title_not_a_choice() {
     // No colon at all, and bold only before the colon.
@@ -423,6 +447,7 @@ fn bold_before_the_colon_is_a_title_not_a_choice() {
     }
 }
 
+// A section right after an RFC number belongs to the RFC (§9).
 #[test]
 fn a_section_after_a_link_counts_unless_the_link_is_an_rfc() {
     let rfc_link = format!("[{}](x.md) {}", rfc("0001"), decision(99));
@@ -477,6 +502,7 @@ fn config_with_code() -> &'static str {
     "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n"
 }
 
+// A folder that can't be read is an error (§10).
 #[test]
 fn a_folder_that_cannot_be_read_is_reported_at_the_folder() {
     use std::os::unix::fs::PermissionsExt;
@@ -502,6 +528,7 @@ fn a_folder_that_cannot_be_read_is_reported_at_the_folder() {
     );
 }
 
+// A special file is one that can't be read (§8).
 #[test]
 fn a_named_pipe_is_an_error_and_is_never_opened() {
     let t = repo(&[]);
@@ -529,6 +556,7 @@ fn a_named_pipe_is_an_error_and_is_never_opened() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("src/pipe: error:"));
 }
 
+// One leading byte order mark is ignored (§8).
 #[test]
 fn one_leading_byte_order_mark_is_ignored_in_every_kind_of_file() {
     let bom = "\u{feff}";
@@ -561,7 +589,7 @@ fn one_leading_byte_order_mark_is_ignored_in_every_kind_of_file() {
     assert!(
         run(t.path(), &["check"])
             .out
-            .contains("DECISIONS.md (1 decision)")
+            .contains("DECISIONS.md (1 decision, 0 citations)")
     );
 }
 
@@ -578,6 +606,7 @@ fn a_leading_zero_in_a_decision_number_is_part_of_the_number() {
     assert!(findings(&t).is_empty());
 }
 
+// The fix says how to mend the finding (§18).
 #[test]
 fn a_rfc_number_that_is_not_four_digits_says_so_in_the_fix() {
     let t = repo_with_rfc("Draft", "Text.");
@@ -588,6 +617,7 @@ fn a_rfc_number_that_is_not_four_digits_says_so_in_the_fix() {
     assert!(found[0].fix.contains("four digits"), "{}", found[0].fix);
 }
 
+// An accepted RFC names its decision in the Decision column (§13).
 #[test]
 fn the_index_decision_is_read_from_the_decision_column_only() {
     let t = repo_with_rfc("Accepted", "Text.");
@@ -599,6 +629,7 @@ fn the_index_decision_is_read_from_the_decision_column_only() {
     );
 }
 
+// A decision is a level 2 numbered heading (§6).
 #[test]
 fn a_level_three_heading_is_not_a_decision() {
     let t = repo(&[("src/b.py", &format!("# {}\n", decision(6)))]);
@@ -606,6 +637,7 @@ fn a_level_three_heading_is_not_a_decision() {
     one(&findings(&t), "unknown-decision", "src/b.py");
 }
 
+// A decision is a numbered entry with a date (§6).
 #[test]
 fn an_unnumbered_heading_ends_the_entry_before_it() {
     let t = repo(&[]);
@@ -640,6 +672,7 @@ fn repo_listing_everything_as_code() -> Temp {
     t
 }
 
+// Each file is read once, a record as a record (§8).
 #[test]
 fn a_record_file_inside_a_listed_code_folder_is_read_once_as_a_record() {
     let t = repo_listing_everything_as_code();
@@ -656,6 +689,7 @@ fn a_record_file_inside_a_listed_code_folder_is_read_once_as_a_record() {
     one(&findings(&t), "unknown-decision", "notes.txt");
 }
 
+// Files left out as RFC files are counted (§8).
 #[test]
 fn files_kept_out_because_they_are_rfc_files_are_counted_in_the_summary() {
     // The whole repo is the rfcs folder, so the file in src is left out and counted.
@@ -727,6 +761,7 @@ fn rfcs_unreadable_gives_one_error(t: &Temp, why: &str) {
     }
 }
 
+// What can't be read is an error (§10).
 #[test]
 fn an_rfcs_path_that_is_a_file_is_one_unreadable_error() {
     let t = repo(&[("rfcs", "not a folder\n")]);
@@ -734,6 +769,7 @@ fn an_rfcs_path_that_is_a_file_is_one_unreadable_error() {
     rfcs_unreadable_gives_one_error(&t, "not a directory");
 }
 
+// What can't be read is an error (§10).
 #[test]
 fn an_rfcs_folder_that_cannot_be_opened_is_one_unreadable_error() {
     use std::os::unix::fs::PermissionsExt;
@@ -754,6 +790,7 @@ fn an_rfcs_folder_that_cannot_be_opened_is_one_unreadable_error() {
     rfcs_unreadable_gives_one_error(&t, "permission denied");
 }
 
+// With `--strict`, warnings fail too (§10).
 #[test]
 fn a_strict_failure_from_warnings_alone_says_so() {
     let warn = examples_dir().join("decision-without-date").join("repo");
@@ -773,6 +810,7 @@ fn a_strict_failure_from_warnings_alone_says_so() {
     );
 }
 
+// The error says what to do next (§21).
 #[test]
 fn a_missing_precedent_toml_says_to_run_from_the_repo_root() {
     let t = Temp::new("empty");
@@ -780,6 +818,7 @@ fn a_missing_precedent_toml_says_to_run_from_the_repo_root() {
     assert!(err.contains("repo root"), "{err}");
 }
 
+// The error says what to do next (§21).
 #[test]
 fn a_key_with_the_wrong_shape_says_which_shape_it_takes() {
     let cases = [
@@ -822,6 +861,7 @@ fn a_key_with_the_wrong_shape_says_which_shape_it_takes() {
     );
 }
 
+// A path that leaves the repo stops `check` (§8).
 #[test]
 fn a_path_that_goes_up_is_worded_so_it_does_not_run_into_the_full_stop() {
     let t = repo(&[]);
@@ -837,6 +877,7 @@ fn a_path_that_goes_up_is_worded_so_it_does_not_run_into_the_full_stop() {
     assert!(!err.contains("... "), "{err}");
 }
 
+// A broken link is reported at the link (§10).
 #[test]
 fn an_rfc_index_that_is_a_broken_link_is_one_error_at_the_link() {
     // Accepted, with no decision in its header: the index may name it, and the index can't be read.
@@ -849,6 +890,7 @@ fn an_rfc_index_that_is_a_broken_link_is_one_error_at_the_link() {
     assert_eq!(run(t.path(), &["check"]).code, 1);
 }
 
+// What can't be read is an error (§10).
 #[test]
 fn a_listed_path_in_a_folder_that_cannot_be_entered_says_it_cannot_be_read() {
     use std::os::unix::fs::PermissionsExt;

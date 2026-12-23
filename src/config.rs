@@ -37,9 +37,14 @@ pub fn load(root: &Path) -> Result<Config, String> {
     let text = std::fs::read_to_string(root.join("precedent.toml")).map_err(|e| {
         format!("can't read precedent.toml in {}: {e}. Run check from the repo root, or create a precedent.toml there that lists decisions and the other keys you use.", root.display())
     })?;
-    shapes(&text)?;
+    parse(&text)
+}
+
+/// Reads the text of a `precedent.toml`, wherever it came from.
+pub fn parse(text: &str) -> Result<Config, String> {
+    shapes(text)?;
     let raw: Raw =
-        toml::from_str(&text).map_err(|e| format!("precedent.toml can't be used: {e}"))?;
+        toml::from_str(text).map_err(|e| format!("precedent.toml can't be used: {e}"))?;
     let at = |s: Spanned<String>| Listed {
         line: 1 + text[..s.span().start].matches('\n').count(),
         path: s.into_inner(),

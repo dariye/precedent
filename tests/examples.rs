@@ -70,6 +70,7 @@ fn examples_are_found_by_listing() {
     }
 }
 
+// Each rule has an example that fails without its check (§20).
 #[test]
 fn every_example_gives_exactly_its_findings() {
     for (name, dir) in examples() {
@@ -116,6 +117,7 @@ fn every_example_gives_exactly_its_findings() {
     }
 }
 
+// Errors fail, warnings fail only with `--strict`, and each finding has a fix (§10, §18).
 #[test]
 fn every_example_gives_the_same_result_through_the_binary() {
     for (name, dir) in examples() {
