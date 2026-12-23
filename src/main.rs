@@ -29,6 +29,12 @@ enum Command {
     },
     /// List the decisions no test cites.
     Coverage,
+    /// List every place citing a decision.
+    Impact {
+        /// The decision's number, such as 7.
+        #[arg(value_name = "NUMBER")]
+        decision: String,
+    },
 }
 
 /// What to print, and the exit code. An `Err` means the command couldn't run, and says why.
@@ -40,6 +46,7 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
         }
         Command::Status { json } => (precedent::status(root, json)?, 0),
         Command::Coverage => (precedent::coverage(root)?, 0),
+        Command::Impact { decision } => (precedent::impact(root, &decision)?, 0),
     })
 }
 
