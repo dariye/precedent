@@ -131,6 +131,8 @@ struct Folders {
     code: Vec<String>,
     tests: Vec<String>,
     texts: Vec<String>,
+    /// Where the skill keeps its logs and hand-over page.
+    skill: Vec<String>,
     hidden: Vec<String>,
 }
 
@@ -167,6 +169,8 @@ fn folders(
             &mut found.hidden
         } else if is("docs") || is("examples") {
             &mut found.texts
+        } else if is("precedent") || is("storyboard") {
+            &mut found.skill
         } else if ["test", "tests", "spec", "specs"].iter().any(|t| is(t)) {
             &mut found.tests
         } else {
@@ -310,12 +314,23 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         }
     }
     report.extend(notes);
-    let (texts, hidden) = (&folders.texts, &folders.hidden);
+    let (texts, skill, hidden) = (&folders.texts, &folders.skill, &folders.hidden);
     if !texts.is_empty() {
         let their = if texts.len() == 1 { "its" } else { "their" };
         report.push(format!(
             "Left out {}, because {their} text often shows citations as examples.",
             and(texts)
+        ));
+    }
+    if !skill.is_empty() {
+        let they = if skill.len() == 1 {
+            "it holds"
+        } else {
+            "they hold"
+        };
+        report.push(format!(
+            "Left out {}, because {they} the skill's notes, not code.",
+            and(skill)
         ));
     }
     if !hidden.is_empty() {
@@ -324,7 +339,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
             and(hidden)
         ));
     }
-    match texts.len() + hidden.len() {
+    match texts.len() + skill.len() + hidden.len() {
         0 => {}
         1 => report.push("Add it to precedent.toml if you want it checked.".to_string()),
         _ => report.push("Add any of these to precedent.toml if you want them checked.".to_string()),

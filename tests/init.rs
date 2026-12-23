@@ -88,6 +88,24 @@ Add any of these to precedent.toml if you want them checked.
     check_passes(&w);
 }
 
+// The skill keeps its logs and hand-over page in these, so they aren't code.
+#[test]
+fn the_skills_own_folders_are_left_out_and_named() {
+    let w = World::new("skill");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w.write("precedent/log.md", "notes\n");
+    w.write("StoryBoard/page.html", "<p>\n");
+    w.write("precedents/a.py", "x = 1\n");
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, "Left out StoryBoard and precedent, because they hold the skill's notes, not code.\n");
+    says(&ran, "Add any of these to precedent.toml if you want them checked.\n");
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("\ncode = [\"precedents\", \"src\"]\n"), "{toml}");
+}
+
 #[test]
 fn a_new_folder_gets_an_empty_decisions_file_and_is_told_what_is_missing() {
     let w = World::new("new");
