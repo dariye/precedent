@@ -1,7 +1,10 @@
 //! `impact`: every place citing a decision, so someone can check that it still holds (§11).
 
 use crate::citations::Cited;
-use crate::repo::{Kind, Repo};
+use crate::config;
+use crate::git::{self, Then};
+use crate::records::{self, Decision};
+use crate::repo::{self, Decoded, Kind, Repo};
 use crate::report::{self, Numbered};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -83,11 +86,179 @@ fn one(repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Vec<String>, St
     Ok(out)
 }
 
-/// The text of `impact` for one decision.
-pub fn impact(root: &Path, asked: &str) -> Result<String, String> {
+/// The decisions at the base. A note says why there are none, when that isn't plain.
+struct Before {
+    entries: Vec<Decision>,
+    note: Option<String>,
+}
+
+fn none_because(why: &str) -> Before {
+    Before {
+        entries: Vec::new(),
+        note: Some(format!(
+            "That commit {why}, so every decision is listed as added."
+        )),
+    }
+}
+
+fn linked(path: &str, base: &git::Base) -> String {
+    format!(
+        "{path} is a link at {}, so the text it held then can't be read. Put the real file at that path on {}, then run this again.",
+        base.short(),
+        base.main
+    )
+}
+
+/// Reads the base's decisions, from where the base's own `precedent.toml` says they were. A base
+/// without them counts as having none. A base that can't be read is an `Err`, not the same thing.
+fn before(root: &Path, base: &git::Base) -> Result<Before, String> {
+    let unusable = "has a precedent.toml that can't be used";
+    let config = match git::read(root, &base.commit, "precedent.toml")? {
+        Then::Missing => return Ok(none_because("has no precedent.toml")),
+        Then::Link(path) => return Err(linked(&path, base)),
+        Then::File(bytes) => match repo::decode(bytes) {
+            Decoded::Text(text) => config::parse(&text).ok(),
+            _ => None,
+        },
+    };
+    let Some(config) = config else {
+        return Ok(none_because(unusable));
+    };
+    let path = repo::shown(&config.decisions);
+    let why = match git::read(root, &base.commit, &path)? {
+        Then::Missing => return Ok(none_because("has no decisions file")),
+        Then::Link(path) => return Err(linked(&path, base)),
+        Then::File(bytes) => match repo::decode(bytes) {
+            Decoded::Text(text) => {
+                return Ok(Before {
+                    entries: records::decisions(&text),
+                    note: None,
+                });
+            }
+            Decoded::NotText => "it has a zero byte, so it isn't text".to_string(),
+            Decoded::Failed(why) => why,
+        },
+    };
+    Err(format!(
+        "can't read {path} as it was at {}: {why}. Fix the file on {}, then run this again.",
+        base.short(),
+        base.main
+    ))
+}
+
+/// An entry's text with each run of white space as one space, so only other changes count (§11).
+fn words(decision: &Numbered) -> String {
+    let words: Vec<&str> = decision
+        .entries
+        .iter()
+        .flat_map(|d| d.text.split_whitespace())
+        .collect();
+    words.join(" ")
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Changed,
+    Added,
+    Gone,
+}
+
+/// The decisions that differ, in the order of the decisions file, with those that are gone last.
+fn changes<'a>(
+    now: &'a [Numbered<'a>],
+    before: &'a [Numbered<'a>],
+) -> Vec<(Change, &'a Numbered<'a>)> {
+    let find = |list: &'a [Numbered<'a>], number: &str| list.iter().find(|n| n.number == number);
+    let mut out: Vec<_> = now
+        .iter()
+        .filter_map(|n| match find(before, n.number) {
+            None => Some((Change::Added, n)),
+            Some(old) => (words(old) != words(n)).then_some((Change::Changed, n)),
+        })
+        .collect();
+    out.extend(
+        before
+            .iter()
+            .filter(|old| find(now, old.number).is_none())
+            .map(|old| (Change::Gone, old)),
+    );
+    out
+}
+
+/// How many decisions, in how many places, and what to do about them.
+fn total(changes: &[(Change, &Numbered)], places: usize) -> String {
+    let verb = if changes.iter().all(|(c, _)| *c == Change::Added) {
+        "added"
+    } else {
+        "changed"
+    };
+    let found = format!("{} {verb}", report::count(changes.len(), "decision"));
+    match places {
+        0 => format!("{found}, cited nowhere yet."),
+        1 => format!("{found}, cited in 1 place. Check that it still holds."),
+        _ => format!("{found}, cited in {places} places. Check that each place still holds."),
+    }
+}
+
+/// The places citing each decision this branch changed.
+fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>, String> {
+    let base = git::base(root)?;
+    let before = before(root, &base)?;
+    let old = report::numbered(&before.entries);
+    let changes = changes(entries, &old);
+
+    let mut out = vec![format!(
+        "Compared with {}, where this branch left {}.",
+        base.short(),
+        base.main
+    )];
+    out.extend(before.note.clone());
+    // Distinct across decisions: one line citing two of them is one place to check.
+    let mut all: BTreeSet<Place> = BTreeSet::new();
+    for (change, decision) in &changes {
+        let number = decision.number;
+        let what = match change {
+            Change::Changed => " changed:",
+            Change::Added => " added:",
+            Change::Gone => " is gone:",
+        };
+        out.push(String::new());
+        out.push(format!("§{number}{what} {}", decision.title));
+        let places = places(repo, number, entries);
+        out.extend(listed(&places));
+        if places.is_empty() {
+            out.push("  Nothing cites it yet.".to_string());
+        } else if *change == Change::Gone {
+            out.push(if places.len() == 1 {
+                "  Point it at another decision.".to_string()
+            } else {
+                "  Point these at another decision.".to_string()
+            });
+        }
+        all.extend(places);
+    }
+    if !changes.is_empty() {
+        out.push(String::new());
+        out.push(total(&changes, all.len()));
+    }
+    if entries.is_empty() {
+        out.push(String::new());
+        out.push(report::no_entries(&repo.decisions_path));
+    } else if changes.is_empty() {
+        out.push(String::new());
+        out.push("No decision changed.".to_string());
+    }
+    Ok(out)
+}
+
+/// The text of `impact`: for one decision when it is named, or else for each one the branch changed.
+pub fn impact(root: &Path, asked: Option<&str>) -> Result<String, String> {
     let repo = report::open(root)?;
     let entries = report::numbered(repo.decisions.as_deref().unwrap_or_default());
-    let mut out = one(&repo, &entries, asked)?;
+    let mut out = match asked {
+        Some(asked) => one(&repo, &entries, asked)?,
+        None => branch(root, &repo, &entries)?,
+    };
     out.extend(report::incomplete(&repo.check()));
     Ok(out.join("\n") + "\n")
 }

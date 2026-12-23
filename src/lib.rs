@@ -5,6 +5,7 @@ pub mod citations;
 pub mod config;
 mod coverage;
 pub mod files;
+mod git;
 mod impact;
 pub mod records;
 pub mod repo;

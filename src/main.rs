@@ -29,11 +29,11 @@ enum Command {
     },
     /// List the decisions no test cites.
     Coverage,
-    /// List every place citing a decision.
+    /// List every place citing each decision this branch changed.
     Impact {
-        /// The decision's number, such as 7.
+        /// List the places citing one decision instead, such as 7.
         #[arg(value_name = "NUMBER")]
-        decision: String,
+        decision: Option<String>,
     },
 }
 
@@ -46,7 +46,7 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
         }
         Command::Status { json } => (precedent::status(root, json)?, 0),
         Command::Coverage => (precedent::coverage(root)?, 0),
-        Command::Impact { decision } => (precedent::impact(root, &decision)?, 0),
+        Command::Impact { decision } => (precedent::impact(root, decision.as_deref())?, 0),
     })
 }
 
