@@ -388,12 +388,15 @@ fn a_status_with_both_draft_and_accepted_counts_as_the_first() {
 
 #[test]
 fn bold_before_the_colon_is_a_title_not_a_choice() {
-    let t = repo(&[]);
-    t.write(
-        "DECISIONS.md",
-        "# Decisions\n\n## 1. **Loan length**\n\nDecided 2025-01-15.\n",
-    );
-    let found = findings(&t);
-    one(&found, "decision-without-choice", "DECISIONS.md");
-    assert_eq!(found[0].line, Some(3));
+    // No colon at all, and bold only before the colon.
+    for heading in ["## 1. **Loan length**", "## 1. **Loan**: two weeks"] {
+        let t = repo(&[]);
+        t.write(
+            "DECISIONS.md",
+            format!("# Decisions\n\n{heading}\n\nDecided 2025-01-15.\n"),
+        );
+        let found = findings(&t);
+        one(&found, "decision-without-choice", "DECISIONS.md");
+        assert_eq!(found[0].line, Some(3), "{heading}");
+    }
 }
