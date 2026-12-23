@@ -48,3 +48,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.4. Existing code already cites this
 
 Decided 2026-12-23. Reasoning: precedent-6vi.5. Errors are broken references, duplicate numbers, a listed path that doesn't exist, and files that can't be read. Warnings are missing details: a choice, a date, an RFC index row, or the decision an accepted RFC became. `check --strict` makes warnings block too, and this repo runs it from the start.
 **Refused:** a baseline file of old findings, and a full clean-up before a repo can start.
+
+## 11. Changed decisions: **list the code citing them, never block**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.6. The CLI can't tell a wording fix from a real change, and one decision can be cited in 50 places. `impact` compares the branch with main and lists every place citing a decision that changed. CI prints the list on the PR, and the skill has the builder and reviewer go through it.
+**Refused:** warning until each place is edited or acknowledged, and blocking until every citing file is edited.

@@ -23,6 +23,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `check` fails on errors: a reference to a decision or RFC that doesn't exist, two entries with the same number, a listed path that doesn't exist, or a file it can't read (§10).
 - `check` passes with warnings: a decision with no choice or no date, an RFC missing from the index, or an accepted RFC that names no decision. With `--strict`, warnings fail too (§10).
 - This repo runs `check --strict` (§10).
+- When a branch changes a decision, `impact` lists the code and tests that cite it. That list is never an error or a warning, and CI prints it on the PR (§11).
 - Every finding points at a file, and a line where there is one, and says how to fix it. **Proposed.**
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
 - The CLI never edits a decision or a rule (§7).
@@ -34,7 +35,7 @@ All **Proposed**. Each waits on the decisions its build task needs.
 
 - `check`: pass or fail, for hooks and CI.
 - `status --json`: what the skill reads.
-- `impact §7`: the code and tests that cite a decision.
+- `impact`: the code and tests citing each decision this branch changed. `impact §7` shows one decision.
 - `coverage`: decisions with no test.
 - `init`: set up a repo.
 - `skill install`: install the matching skill.
