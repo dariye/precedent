@@ -26,8 +26,8 @@ Decided 2026-12-23. Reasoning: precedent-wlf. A precedent is a past decision tha
 
 ## 6. File format: **numbered entries, cited as §N**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.1. It suits rewriting in place (§1), and the user's repos already cite decisions this way. An entry needs a number, a title, a choice and a date. The reason, refused options and bead link are optional. RFCs start with a bullet-list header.
-**Refused:** `D-007` entries with status fields, and supporting two formats.
+Decided 2026-12-23. Reasoning: precedent-6vi.1, precedent-8a1, precedent-wkm. It suits rewriting in place (§1), and the user's repos already cite decisions this way. An entry needs a number, a title, a choice and a date. The choice is the bold text in the heading after the colon or em dash. The date is any `YYYY-MM-DD` in the entry, because one of the user's repos never writes "Decided". The reason, refused options and bead link are optional. An RFC is a file named `NNNN-title.md` directly in the `rfcs` folder, and it starts with a bullet-list header. The RFC index is the table in `README.md` there, and the number in a row's first cell may be a link.
+**Refused:** `D-007` entries with status fields, supporting two formats, requiring the word "Decided", counting any bold text in the heading as the choice, and treating every file that starts with four digits as an RFC, because one repo keeps demo files that share RFC numbers.
 
 ## 7. CLI and skill: **facts in the CLI, judgement in the skill**
 
@@ -36,17 +36,20 @@ Decided 2026-12-23. Reasoning: precedent-6vi.2. The same files always give the s
 
 ## 8. Repo layout: **declared in `precedent.toml`, written by `init`**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.3, precedent-l94. Nothing is guessed at check time, so a wrong guess can't skip a folder and still pass. The keys are `rules`, `decisions`, `rfcs`, `code`, `tests` and `ignore`, with paths relative to the repo root: one path for `rules`, `decisions` and `rfcs`, and a list for `code`, `tests` and `ignore`. The rules file is scanned for citations too, because a rule can cite a decision that's gone, just as code can. A listed path that doesn't exist is an error, and `check` prints what it scanned.
-**Refused:** detection on every run, unwritten defaults, and leaving the rules file out.
+Decided 2026-12-23. Reasoning: precedent-6vi.3, precedent-l94, precedent-le8, precedent-lph. Nothing is guessed at check time, so a wrong guess can't skip a folder and still pass. The keys are `rules`, `decisions`, `rfcs`, `code`, `tests` and `ignore`, with paths relative to the repo root: one path for `rules`, `decisions` and `rfcs`, and a list for `code`, `tests` and `ignore`. The rules file is scanned for citations too, because a rule can cite a decision that's gone, just as code can. A listed path that doesn't exist is an error, `ignore` paths included, and `check` prints what it scanned and what it left out.
+Inside the listed folders every file is read, hidden files too, except `.git`, the `ignore` paths and files named by the repo's own `.gitignore` files. The `.gitignore` is read because a build folder that exists on a laptop and not in CI would otherwise need an `ignore` entry, and a missing `ignore` path is an error. The cost: a file in git that matches a `.gitignore` pattern isn't read, which is why `check` counts those. Links to folders aren't followed. A file with a zero byte isn't text: it is skipped and counted, except in the rules, decisions or RFC files, where it is an error. Text that isn't valid UTF-8 is an error, because the `§` in it can't be read.
+With no `precedent.toml`, broken TOML, an unknown key or no `decisions` key, `check` stops with exit code 2 and says why. The other keys may be left out, and the summary says which.
+**Refused:** detection on every run, unwritten defaults, leaving the rules file out, listing only `ignore` paths in `precedent.toml`, reading files loosely, and carrying on after a bad config, because a typo would quietly skip a folder.
 
-## 9. Citations: **any `§N` in code, tests or the rules file counts, no reason required**
+## 9. Citations: **any `§N` in code, tests, the rules file, decisions or accepted RFCs counts, no reason required**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.4, precedent-l94. Existing code already cites this way, nearly always with a reason beside it. An RFC number with a leading zero, like `RFC 0012`, is the repo's own, and any other RFC number is ignored. `RFC 0012 §4` cites the RFC, not decision 4.
-**Refused:** a strict marker such as `@ref`, and reporting a citation that has no reason.
+Decided 2026-12-23. Reasoning: precedent-6vi.4, precedent-l94, precedent-to6.2, precedent-3en. Existing code already cites this way, nearly always with a reason beside it. In code and tests a `§N` in backticks is a citation, because scripts hold real ones in template strings. In the rules file, the decisions file and RFCs, code spans and code blocks are examples and never count. Of the records, the decisions file and accepted RFCs with their index rows are checked, because a draft or refused RFC may name decisions never written. The cost: removing a decision means fixing every accepted RFC that cites it. An RFC number with a leading zero, like `RFC 0012`, is the repo's own, and any other RFC number is ignored. A `§N` right after any RFC number belongs to that RFC, so `RFC 0012 §4` cites the RFC, not decision 4, and `RFC 6761 §4` cites nothing here. Any other `§N` on the line still counts, with all its digits.
+**Refused:** a strict marker such as `@ref`, reporting a citation that has no reason, counting backticks everywhere or nowhere, checking draft and refused RFCs, and checking no records.
 
 ## 10. Findings: **errors block, warnings don't**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.5, precedent-can, precedent-qes. Errors are broken references, duplicate numbers for decisions and for RFCs, a listed path that doesn't exist, and files that can't be read. A broken link in a listed folder counts as a file that can't be read, and is reported at the link. Warnings are missing details: a choice, a date, an RFC index row, or the decision an accepted RFC became. `check --strict` makes warnings block too, and this repo runs it from the start.
+Decided 2026-12-23. Reasoning: precedent-6vi.5, precedent-can, precedent-qes, precedent-3en, precedent-m1c, precedent-le8, precedent-lph. Errors are broken references, duplicate numbers for decisions and for RFCs, a listed path that doesn't exist, and files that can't be read, which includes a zero byte in the rules, decisions or an RFC file. A broken link in a listed folder counts as a file that can't be read, and is reported at the link. Warnings are missing details: a choice, a date, an RFC index row, a status that is none of Draft, Accepted or Refused, or the decision an accepted RFC became. `check --strict` makes warnings block too, and this repo runs it from the start.
+Exit code 0 is a pass, 1 is a fail, and 2 means `check` couldn't run (§8). A missing rules, decisions or `rfcs` path is one error, and the citations that depend on it aren't reported as well. With no `rfcs` key, a citation of an RFC with a leading zero is an error saying no RFC folder is listed. Citations in an RFC with an unknown status aren't checked, because its warning comes first.
 **Refused:** a baseline file of old findings, a full clean-up before a repo can start, letting two RFCs share a number, and skipping a broken link without a finding.
 
 ## 11. Changed decisions: **list the code citing them, never block**
@@ -61,8 +64,9 @@ Decided 2026-12-23. Reasoning: precedent-6vi.7. A missing test is normal between
 
 ## 13. RFC states: **Draft, Accepted or Refused, with an optional `Built:` line**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.8. Approval and progress are separate facts, and RFCs are often built in parts. The line says what shipped and when, such as `Built: 2026-12-03, slices 1-4`. The builder adds it in the PR that finishes the work, so the user's merge confirms it. `status` lists accepted RFCs without it as not marked built, and `check` says nothing.
-**Refused:** Built as a third status, and leaving progress to beads.
+Decided 2026-12-23. Reasoning: precedent-6vi.8, precedent-m1c. Approval and progress are separate facts, and RFCs are often built in parts. The line says what shipped and when, such as `Built: 2026-12-03, slices 1-4`. The builder adds it in the PR that finishes the work, so the user's merge confirms it. `status` lists accepted RFCs without it as not marked built, and `check` says nothing.
+The status is the Status item in the RFC's first list, and the first of the words draft, accepted or refused in it, in any case, wins. So "Part A accepted 2026-12-03" is Accepted, and a status holding both draft and accepted counts as Draft when that comes first. A status with none of the three is a warning (§10). The decision an RFC became is any `§N` in its header or in the index's Decision column.
+**Refused:** Built as a third status, leaving progress to beads, exact words only, which would turn "Part A accepted" into an unknown status, and silence on a status it doesn't know, which would hide an accepted RFC.
 
 ## 14. Beads: **optional, and `init` offers to set it up**
 
