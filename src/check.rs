@@ -7,6 +7,7 @@ use crate::records::{self, Status};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -281,10 +282,13 @@ pub fn check(root: &Path) -> Result<Report, String> {
         findings: Vec::new(),
     };
 
-    // A listed path that doesn't exist is one error, whatever depends on it stays quiet.
+    // A listed path that is missing, or can't be looked at, is one error, whatever depends on it stays quiet.
     let exists = |run: &mut Run, key: &str, l: &Listed| {
-        let there = root.join(files::normal(&l.path)).exists();
-        if !there {
+        let found = fs::metadata(root.join(files::normal(&l.path)));
+        let Err(e) = found else {
+            return true;
+        };
+        if e.kind() == io::ErrorKind::NotFound {
             let problem = format!("The {key} path {} is listed but doesn't exist.", l.path);
             run.add(
                 "missing-path",
@@ -294,8 +298,22 @@ pub fn check(root: &Path) -> Result<Report, String> {
                 problem,
                 "Create it, or take it out of precedent.toml.",
             );
+        } else {
+            let problem = format!(
+                "The {key} path {} is listed but can't be read: {}.",
+                l.path,
+                e.kind()
+            );
+            run.add(
+                "unreadable-file",
+                Level::Error,
+                "precedent.toml",
+                Some(l.line),
+                problem,
+                "Fix the permissions on it and the folders above it, or take it out of precedent.toml.",
+            );
         }
-        there
+        false
     };
     let rules = cfg.rules.as_ref().filter(|l| exists(&mut run, "rules", l));
     let decisions = Some(&cfg.decisions).filter(|l| exists(&mut run, "decisions", l));
@@ -471,20 +489,25 @@ pub fn check(root: &Path) -> Result<Report, String> {
     // RFCs and their index.
     if rfcs.is_some() && rfcs_readable {
         let index_file = format!("{}/README.md", known.rfcs_label);
-        let rows = if root.join(&index_file).exists() {
-            run.record(&index_file)
-                .map(|t| records::index_rows(&t))
-                .unwrap_or_default()
+        // Only a missing index means no rows. A broken link or an unreadable one is reported by record().
+        let missing = matches!(
+            fs::symlink_metadata(root.join(&index_file)),
+            Err(ref e) if e.kind() == io::ErrorKind::NotFound
+        );
+        let index = if missing {
+            Some(Vec::new())
         } else {
-            Vec::new()
+            run.record(&index_file).map(|t| records::index_rows(&t))
         };
+        let index_readable = index.is_some();
+        let rows = index.unwrap_or_default();
         for (number, path) in &rfc_files {
             let Some(text) = run.record(path) else {
                 continue;
             };
             let header = records::rfc_header(&text);
             let mine: Vec<_> = rows.iter().filter(|r| &r.number == number).collect();
-            if mine.is_empty() {
+            if index_readable && mine.is_empty() {
                 run.add(
                     "rfc-not-in-index",
                     Level::Warning,
@@ -506,7 +529,10 @@ pub fn check(root: &Path) -> Result<Report, String> {
                     "Set the Status item in the header to Draft, Accepted or Refused.",
                 ),
                 Status::Accepted => {
-                    if !header.names_decision && !mine.iter().any(|r| r.names_decision) {
+                    if !header.names_decision
+                        && index_readable
+                        && !mine.iter().any(|r| r.names_decision)
+                    {
                         run.add("accepted-rfc-without-decision", Level::Warning, path, Some(header.line), format!("RFC {number} is Accepted but names no decision, in its header or in its index row."), "Name the decision it became, or set the status back to Draft.");
                     }
                     run.cite(&known, path, &records::blank_code(&text), 1);

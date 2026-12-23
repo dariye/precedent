@@ -836,3 +836,45 @@ fn a_path_that_goes_up_is_worded_so_it_does_not_run_into_the_full_stop() {
     );
     assert!(!err.contains("... "), "{err}");
 }
+
+#[test]
+fn an_rfc_index_that_is_a_broken_link_is_one_error_at_the_link() {
+    let t = repo(&[("rfcs/0001-loans.md", "# Loans\n\n- Status: Draft\n")]);
+    t.write("precedent.toml", config_with_code());
+    std::os::unix::fs::symlink("gone.md", t.path().join("rfcs/README.md")).unwrap();
+    let found = findings(&t);
+    one(&found, "unreadable-file", "rfcs/README.md");
+    assert!(found[0].problem.contains("gone.md"), "{}", found[0].problem);
+    assert_eq!(run(t.path(), &["check"]).code, 1);
+}
+
+#[test]
+fn a_listed_path_in_a_folder_that_cannot_be_entered_says_it_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    let t = repo(&[("docs/DECISIONS.md", DECISIONS)]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"docs/DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    let dir = t.path().join("docs");
+    let _restore = Restore(dir.clone());
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o644)).unwrap();
+    if std::fs::metadata(dir.join("DECISIONS.md")).is_ok() {
+        return; // running as root
+    }
+    let found = findings(&t);
+    one(&found, "unreadable-file", "precedent.toml");
+    assert!(
+        found[0].problem.contains("can't be read"),
+        "{}",
+        found[0].problem
+    );
+    assert!(!found[0].problem.contains("doesn't exist"));
+    assert_eq!(run(t.path(), &["check"]).code, 1);
+}
