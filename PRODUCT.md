@@ -6,7 +6,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 - **Problem:** agents change code without seeing the decision behind it, and nothing notices when the two stop agreeing. **Proposed** wording.
 - **For:** the user first, then other people who build with coding agents (§3).
-- **What it is:** a command-line tool that checks whether rules, decisions, RFCs, code and tests still agree, with a skill beside it. **Proposed** (precedent-6vi.2).
+- **What it is:** a command-line tool that checks whether rules, decisions, RFCs, code and tests still agree, with a skill beside it for judgement: interviewing, writing decisions, classifying RFCs and review (§7).
 - **Done when:** every rule has an example that fails without its check, this repo passes its own check in CI, three of the user's own repos pass with no known false alarms, and a clean machine can install it from the README alone. **Proposed.**
 
 ## Rules
@@ -17,8 +17,9 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - The CLI is one Rust binary (§2).
 - It names no user, employer or private project in its code, examples or output. Examples are made up (§3). **Proposed.**
 - It reports a finding only when it can point at a file and line, and says how to fix it. **Proposed** (precedent-6vi.5).
-- It makes no network calls and sends no telemetry. **Proposed** (precedent-6vi.2).
-- It never edits a decision or a rule. **Proposed** (precedent-6vi.2).
+- The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
+- The CLI never edits a decision or a rule (§7).
+- A pass is never described as proof that code follows a decision (§7).
 
 ## Commands
 

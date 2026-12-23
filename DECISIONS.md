@@ -28,3 +28,8 @@ Decided 2026-12-23. Reasoning: precedent-wlf. A precedent is a past decision tha
 
 Decided 2026-12-23. Reasoning: precedent-6vi.1. It suits rewriting in place (§1), and the user's repos already cite decisions this way. An entry needs a number, a title, a choice and a date. The reason, refused options and bead link are optional. RFCs start with a bullet-list header.
 **Refused:** `D-007` entries with status fields, and supporting two formats.
+
+## 7. CLI and skill: **facts in the CLI, judgement in the skill**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.2. The same files always give the same result, so CI can block a merge on it. A pass means the links and records hold up, not that the code follows the decision.
+**Refused:** model calls, network access, telemetry, and editing rules or decisions from the CLI.
