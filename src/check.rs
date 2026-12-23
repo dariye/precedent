@@ -79,6 +79,10 @@ impl Report {
         ));
         if !self.failed(strict) {
             out.push_str("The links and records hold up.\n");
+        } else if strict && e == 0 {
+            out.push_str(
+                "Failed only because of --strict, which fails on warnings. Without it, this passes.\n",
+            );
         }
         out
     }
@@ -149,6 +153,10 @@ fn label(path: &Path) -> String {
         shown => shown,
     }
 }
+
+/// What to do about a folder that can't be read.
+const FIX_FOLDER: &str =
+    "Make it a folder you can read, or fix its permissions, or take it out of precedent.toml.";
 
 fn count(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
@@ -323,16 +331,46 @@ pub fn check(root: &Path) -> Result<Report, String> {
 
     // RFC numbers come first, because every other file may cite them.
     let mut rfc_files: Vec<(String, String)> = Vec::new();
+    let mut rfcs_readable = true;
     if let Some(l) = rfcs {
         let name = Regex::new(r"^(\d{4})-.+\.md$").unwrap();
-        let mut names: Vec<String> = fs::read_dir(root.join(files::normal(&l.path)))
-            .map(|d| {
-                d.flatten()
-                    .filter(|e| !e.path().is_dir())
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut names: Vec<String> = Vec::new();
+        match fs::read_dir(root.join(files::normal(&l.path))) {
+            Ok(entries) => {
+                for entry in entries {
+                    match entry {
+                        Ok(e) if !e.path().is_dir() => {
+                            names.push(e.file_name().to_string_lossy().into_owned())
+                        }
+                        Ok(_) => {}
+                        Err(e) => {
+                            let problem =
+                                format!("An entry in the RFC folder can't be read: {}.", e.kind());
+                            run.add(
+                                "unreadable-file",
+                                Level::Error,
+                                &known.rfcs_label,
+                                None,
+                                problem,
+                                FIX_FOLDER,
+                            );
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                let problem = format!("The RFC folder can't be read: {}.", e.kind());
+                run.add(
+                    "unreadable-file",
+                    Level::Error,
+                    &known.rfcs_label,
+                    None,
+                    problem,
+                    FIX_FOLDER,
+                );
+                rfcs_readable = false;
+            }
+        }
         names.sort();
         let mut first: BTreeMap<String, String> = BTreeMap::new();
         for file in names {
@@ -361,7 +399,9 @@ pub fn check(root: &Path) -> Result<Report, String> {
             }
             rfc_files.push((c[1].to_string(), path));
         }
-        known.rfcs = Rfcs::Known(first.into_keys().collect());
+        if rfcs_readable {
+            known.rfcs = Rfcs::Known(first.into_keys().collect());
+        }
     }
 
     if let Some(l) = rules {
@@ -429,7 +469,7 @@ pub fn check(root: &Path) -> Result<Report, String> {
     }
 
     // RFCs and their index.
-    if rfcs.is_some() {
+    if rfcs.is_some() && rfcs_readable {
         let index_file = format!("{}/README.md", known.rfcs_label);
         let rows = if root.join(&index_file).exists() {
             run.record(&index_file)

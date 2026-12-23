@@ -35,8 +35,9 @@ struct Raw {
 /// Reads `precedent.toml` in `root`. The error says why `check` can't run.
 pub fn load(root: &Path) -> Result<Config, String> {
     let text = std::fs::read_to_string(root.join("precedent.toml")).map_err(|e| {
-        format!("can't read precedent.toml in {}: {e}. Create one that lists decisions, and the other keys you use.", root.display())
+        format!("can't read precedent.toml in {}: {e}. Run check from the repo root, or create a precedent.toml there that lists decisions and the other keys you use.", root.display())
     })?;
+    shapes(&text)?;
     let raw: Raw =
         toml::from_str(&text).map_err(|e| format!("precedent.toml can't be used: {e}"))?;
     let at = |s: Spanned<String>| Listed {
@@ -67,9 +68,9 @@ pub fn load(root: &Path) -> Result<Config, String> {
         for l in listed {
             let path = Path::new(&l.path);
             let why = if path.is_absolute() {
-                "absolute"
+                "an absolute path"
             } else if path.components().any(|c| c == Component::ParentDir) {
-                "going up with .."
+                "a path that uses .. to go up"
             } else {
                 continue;
             };
@@ -80,4 +81,36 @@ pub fn load(root: &Path) -> Result<Config, String> {
         }
     }
     Ok(config)
+}
+
+/// Says which shape a key takes when it gets the other one. Other mistakes are left to the parser.
+fn shapes(text: &str) -> Result<(), String> {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return Ok(());
+    };
+    let one = [
+        ("rules", "PRODUCT.md"),
+        ("decisions", "DECISIONS.md"),
+        ("rfcs", "rfcs"),
+    ];
+    let list = [
+        ("code", "src"),
+        ("tests", "tests"),
+        ("ignore", "src/vendor"),
+    ];
+    for (key, example) in one {
+        if table.get(key).is_some_and(|v| !v.is_str()) {
+            return Err(format!(
+                "precedent.toml: {key} takes one path, such as {key} = \"{example}\"."
+            ));
+        }
+    }
+    for (key, example) in list {
+        if table.get(key).is_some_and(|v| !v.is_array()) {
+            return Err(format!(
+                "precedent.toml: {key} takes a list of paths, such as {key} = [\"{example}\"]."
+            ));
+        }
+    }
+    Ok(())
 }

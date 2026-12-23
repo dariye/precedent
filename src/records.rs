@@ -50,7 +50,7 @@ pub fn blank_code(text: &str) -> String {
 
 #[derive(Debug)]
 pub struct Decision {
-    /// The digits with leading zeros removed.
+    /// The digits as written, so a leading zero makes a different number.
     pub number: String,
     /// Line of its heading.
     pub line: usize,

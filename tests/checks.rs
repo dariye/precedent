@@ -77,7 +77,7 @@ fn a_config_that_cannot_be_used_stops_with_exit_code_2() {
         (
             "an absolute path",
             Some("decisions = \"/etc/hosts\"\n"),
-            "decisions lists /etc/hosts, which is absolute",
+            "decisions lists /etc/hosts, which is an absolute path",
         ),
         (
             "a path that goes up",
@@ -699,4 +699,135 @@ fn a_citation_with_a_leading_zero_is_not_the_decision_without_one() {
     );
     t.write("src/a.py", format!("# §{}\n", "07"));
     one(&findings(&t), "unknown-decision", "src/a.py");
+}
+
+/// Runs the same checks twice: with and without an RFC citation in the code.
+fn rfcs_unreadable_gives_one_error(t: &Temp, why: &str) {
+    for cite in [false, true] {
+        let body = if cite {
+            format!("# {}\n", rfc("0001"))
+        } else {
+            "x = 1\n".to_string()
+        };
+        t.write("src/a.py", body);
+        let found = findings(t);
+        one(&found, "unreadable-file", "rfcs");
+        assert!(found[0].problem.contains(why), "{}", found[0].problem);
+        assert!(
+            !found[0].problem.contains(t.path().to_str().unwrap()),
+            "{}",
+            found[0].problem
+        );
+        assert!(!found[0].fix.trim().is_empty());
+    }
+}
+
+#[test]
+fn an_rfcs_path_that_is_a_file_is_one_unreadable_error() {
+    let t = repo(&[("rfcs", "not a folder\n")]);
+    t.write("precedent.toml", config_with_code());
+    rfcs_unreadable_gives_one_error(&t, "not a directory");
+}
+
+#[test]
+fn an_rfcs_folder_that_cannot_be_opened_is_one_unreadable_error() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    let t = repo(&[("rfcs/README.md", "# RFCs\n")]);
+    t.write("precedent.toml", config_with_code());
+    let dir = t.path().join("rfcs");
+    let _restore = Restore(dir.clone());
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&dir).is_ok() {
+        return; // running as root
+    }
+    rfcs_unreadable_gives_one_error(&t, "permission denied");
+}
+
+#[test]
+fn a_strict_failure_from_warnings_alone_says_so() {
+    let warn = examples_dir().join("decision-without-date").join("repo");
+    let strict = run(&warn, &["check", "--strict"]);
+    assert_eq!(strict.code, 1);
+    assert!(
+        strict.out.contains("Failed only because of --strict"),
+        "{}",
+        strict.out
+    );
+    assert!(!run(&warn, &["check"]).out.contains("--strict"));
+    let error = examples_dir().join("unknown-decision-in-code").join("repo");
+    assert!(
+        !run(&error, &["check", "--strict"])
+            .out
+            .contains("Failed only because of --strict")
+    );
+}
+
+#[test]
+fn a_missing_precedent_toml_says_to_run_from_the_repo_root() {
+    let t = Temp::new("empty");
+    let err = check(t.path()).err().unwrap();
+    assert!(err.contains("repo root"), "{err}");
+}
+
+#[test]
+fn a_key_with_the_wrong_shape_says_which_shape_it_takes() {
+    let cases = [
+        (
+            "code = \"src\"\n",
+            "code takes a list of paths, such as code = [\"src\"]",
+        ),
+        (
+            "tests = \"tests\"\n",
+            "tests takes a list of paths, such as tests = [\"tests\"]",
+        ),
+        (
+            "ignore = \"src/vendor\"\n",
+            "ignore takes a list of paths, such as ignore = [\"src/vendor\"]",
+        ),
+        (
+            "rules = [\"PRODUCT.md\"]\n",
+            "rules takes one path, such as rules = \"PRODUCT.md\"",
+        ),
+        (
+            "rfcs = [\"rfcs\"]\n",
+            "rfcs takes one path, such as rfcs = \"rfcs\"",
+        ),
+    ];
+    for (line, want) in cases {
+        let t = repo(&[]);
+        t.write(
+            "precedent.toml",
+            format!("decisions = \"DECISIONS.md\"\n{line}"),
+        );
+        let err = check(t.path()).err().unwrap();
+        assert!(err.contains(want), "{err:?} should contain {want:?}");
+    }
+    let t = repo(&[]);
+    t.write("precedent.toml", "decisions = [\"DECISIONS.md\"]\n");
+    let err = check(t.path()).err().unwrap();
+    assert!(
+        err.contains("decisions takes one path, such as decisions = \"DECISIONS.md\""),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_path_that_goes_up_is_worded_so_it_does_not_run_into_the_full_stop() {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"../outside\"]\n",
+    );
+    let err = check(t.path()).err().unwrap();
+    assert!(
+        err.contains("which is a path that uses .. to go up. Paths"),
+        "{err}"
+    );
+    assert!(!err.contains("... "), "{err}");
 }
