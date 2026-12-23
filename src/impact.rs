@@ -72,7 +72,7 @@ fn one(repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Vec<String>, St
     let path = &repo.decisions_path;
     let Some(decision) = entries.iter().find(|n| n.number == number) else {
         return Err(if entries.is_empty() {
-            format!("{path} has no entry {number}. {}", report::no_entries(path))
+            report::no_entries(path)
         } else {
             format!("{path} has no entry {number}. Use a number from one of its headings.")
         });

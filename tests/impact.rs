@@ -137,9 +137,8 @@ fn a_number_with_no_entry_stops_impact_with_exit_code_2() {
     t.write("DECISIONS.md", "# Decisions\n");
     let out = run(t.path(), &["impact", "1"]);
     assert_eq!(out.code, 2, "{}", out.err);
-    assert!(
-        out.err.contains("has no numbered entries yet. Add one as"),
-        "{}",
-        out.err
+    assert_eq!(
+        out.err,
+        "precedent: DECISIONS.md has no numbered entries yet. Add one as ## 1. Title: **choice**.\n"
     );
 }
