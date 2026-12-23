@@ -617,3 +617,41 @@ fn an_unnumbered_heading_ends_the_entry_before_it() {
     one(&found, "decision-without-date", "DECISIONS.md");
     assert_eq!(found[0].line, Some(3));
 }
+
+/// A repo whose whole tree is listed as code, and whose record files each hold a broken citation.
+fn repo_listing_everything_as_code() -> Temp {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\".\"]\n",
+    );
+    t.write(
+        "PRODUCT.md",
+        format!("# Rules\n\nWrite a citation as `{}`.\n", decision(99)),
+    );
+    t.write(
+        "rfcs/README.md",
+        "| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | A | Draft | |\n",
+    );
+    t.write(
+        "rfcs/0001-a.md",
+        format!("- **Status**: Draft\n\nLeans on {}.\n", decision(98)),
+    );
+    t
+}
+
+#[test]
+fn a_record_file_inside_a_listed_code_folder_is_read_once_as_a_record() {
+    let t = repo_listing_everything_as_code();
+    assert!(findings(&t).is_empty(), "{:#?}", findings(&t));
+    // A broken citation in the decisions file is reported once, not once as a record and once as code.
+    t.write(
+        "DECISIONS.md",
+        format!("{DECISIONS}\nIt follows {}.\n", decision(99)),
+    );
+    one(&findings(&t), "unknown-decision", "DECISIONS.md");
+    // An ordinary file in the same folder is still read.
+    t.write("DECISIONS.md", DECISIONS);
+    t.write("notes.txt", format!("see {}\n", decision(99)));
+    one(&findings(&t), "unknown-decision", "notes.txt");
+}

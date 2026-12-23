@@ -486,7 +486,14 @@ pub fn check(root: &Path) -> Result<Report, String> {
 
     // Code and tests, each file once.
     let all: Vec<PathBuf> = code.iter().chain(&tests).cloned().collect();
-    let scan = files::scan(root, &all, &ignored);
+    // A record file is read once, as a record, even when a listed folder holds it.
+    let records: Vec<PathBuf> = [rules, Some(&cfg.decisions), rfcs]
+        .into_iter()
+        .flatten()
+        .map(|l| files::normal(&l.path))
+        .collect();
+    let skipped: Vec<PathBuf> = ignored.iter().chain(&records).cloned().collect();
+    let scan = files::scan(root, &all, &skipped);
     for e in &scan.errors {
         run.add(
             "unreadable-file",
