@@ -173,7 +173,7 @@ fn label(path: &Path) -> String {
     }
 }
 
-fn shown(listed: &Listed) -> String {
+pub(crate) fn shown(listed: &Listed) -> String {
     label(&files::normal(&listed.path))
 }
 

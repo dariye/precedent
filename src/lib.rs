@@ -6,5 +6,8 @@ pub mod config;
 pub mod files;
 pub mod records;
 pub mod repo;
+mod report;
+mod status;
 
 pub use check::{Finding, Level, Report, check};
+pub use status::status;

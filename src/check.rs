@@ -3,6 +3,7 @@
 use crate::citations::Cited;
 use crate::records::{Decision, Status};
 use crate::repo::{Kind, Repo, Rfc, RfcFolder};
+use crate::report::count;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -101,10 +102,6 @@ fn finding(
         problem,
         fix: fix.to_string(),
     }
-}
-
-fn count(n: usize, word: &str) -> String {
-    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
 fn rfc_list(repo: &Repo) -> &[Rfc] {
