@@ -1,0 +1,704 @@
+//! `impact` against the commit where the branch left main. Each test makes its own git repo in a
+//! temporary folder, cut off from this machine's git settings.
+//! Fixture citations are built as the tests run, so the only literal ones here name the decision a test pins.
+
+mod common;
+
+use common::{Run, Temp};
+use std::path::Path;
+use std::process::Command;
+
+fn decision(n: u32) -> String {
+    format!("§{n}")
+}
+
+/// A command that sees none of this machine's git settings, nor the repo a git hook may point at.
+fn clean(program: &str, cwd: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(cwd)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1");
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_AUTHOR_NAME",
+        "GIT_AUTHOR_EMAIL",
+        "GIT_COMMITTER_NAME",
+        "GIT_COMMITTER_EMAIL",
+    ] {
+        command.env_remove(name);
+    }
+    command
+}
+
+/// Runs git and returns what it printed, trimmed.
+fn git(cwd: &Path, args: &[&str]) -> String {
+    let out = clean("git", cwd, args).output().unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn precedent(cwd: &Path, args: &[&str]) -> Run {
+    let out = clean(env!("CARGO_BIN_EXE_precedent"), cwd, args)
+        .output()
+        .unwrap();
+    Run {
+        code: out.status.code().unwrap_or(-1),
+        out: String::from_utf8_lossy(&out.stdout).into_owned(),
+        err: String::from_utf8_lossy(&out.stderr).into_owned(),
+    }
+}
+
+fn init(cwd: &Path, branch: &str) {
+    git(cwd, &["init", "-q", "-b", branch]);
+    git(cwd, &["config", "user.name", "Maker"]);
+    git(cwd, &["config", "user.email", "maker@localhost"]);
+}
+
+fn commit(cwd: &Path, message: &str) {
+    git(cwd, &["add", "-A"]);
+    git(cwd, &["commit", "-q", "--allow-empty", "-m", message]);
+}
+
+fn short(cwd: &Path, rev: &str) -> String {
+    git(cwd, &["rev-parse", rev])[..7].to_string()
+}
+
+const CONFIG: &str =
+    "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\ncode = [\"src\"]\ntests = [\"tests\"]\n";
+
+fn entry(number: u32, title: &str, body: &str) -> String {
+    format!("## {number}. {title}: **yes**\n\nDecided 2025-01-15.\n{body}\n\n")
+}
+
+fn log(entries: &[String]) -> String {
+    format!("# Decisions\n\n{}", entries.concat())
+}
+
+/// A library's files: decision 1 cited from the rules, code and a test.
+fn files(t: &Temp, under: &str) {
+    let one = decision(1);
+    t.write(&format!("{under}precedent.toml"), CONFIG);
+    t.write(
+        &format!("{under}PRODUCT.md"),
+        format!("# Rules\n\n- Two weeks ({one}).\n"),
+    );
+    t.write(
+        &format!("{under}DECISIONS.md"),
+        log(&[
+            entry(1, "Loan length", "Two weeks."),
+            entry(2, "Late fees", "None."),
+        ]),
+    );
+    t.write(&format!("{under}src/a.py"), format!("# {one}\n"));
+    t.write(&format!("{under}tests/test_a.py"), format!("# {one}\n"));
+}
+
+/// Those files committed on `main`, with a branch called `work` checked out.
+fn repo() -> Temp {
+    let t = Temp::new("impact-git");
+    init(t.path(), "main");
+    files(&t, "");
+    commit(t.path(), "start");
+    git(t.path(), &["switch", "-q", "-c", "work"]);
+    t
+}
+
+fn text(cwd: &Path) -> String {
+    let out = precedent(cwd, &["impact"]);
+    assert_eq!(out.code, 0, "{}{}", out.out, out.err);
+    out.out
+}
+
+fn stops(cwd: &Path, mentions: &[&str]) -> String {
+    let out = precedent(cwd, &["impact"]);
+    assert_eq!((out.code, out.out.as_str()), (2, ""), "{}", out.err);
+    for mention in mentions {
+        assert!(out.err.contains(mention), "{mention:?} in {}", out.err);
+    }
+    out.err
+}
+
+fn longer_loans(t: &Temp) {
+    t.write(
+        "DECISIONS.md",
+        log(&[
+            entry(1, "Loan length", "Three weeks."),
+            entry(2, "Late fees", "None."),
+        ]),
+    );
+}
+
+// A changed decision whose code didn't change: `impact` lists the code and `check` reports
+// nothing (§11). Nothing is committed on the branch.
+#[test]
+fn impact_lists_the_places_citing_a_changed_decision() {
+    let t = repo();
+    longer_loans(&t);
+    let want = format!(
+        "Compared with {base}, where this branch left main.
+
+{one} changed: Loan length
+  code
+    src/a.py:1
+  tests
+    tests/test_a.py:1
+  records
+    PRODUCT.md:3
+
+1 decision changed, cited in 3 places. Check that each place still holds.
+",
+        base = short(t.path(), "main"),
+        one = decision(1)
+    );
+    assert_eq!(text(t.path()), want);
+    assert_eq!(precedent(t.path(), &["check", "--strict"]).code, 0);
+    // Committing it changes nothing about the list.
+    commit(t.path(), "longer loans");
+    assert_eq!(text(t.path()), want);
+}
+
+// White space is all that differs after wrapping an entry another way (§11).
+#[test]
+fn an_entry_only_wrapped_differently_is_not_listed() {
+    let t = repo();
+    let wrapped = log(&[
+        entry(1, "Loan length", "Two\n   weeks."),
+        entry(2, "Late fees", "None."),
+    ]);
+    // With no newline at the end either.
+    t.write("DECISIONS.md", wrapped.trim_end());
+    assert_eq!(
+        text(t.path()),
+        format!(
+            "Compared with {}, where this branch left main.\n\nNo decision changed.\n",
+            short(t.path(), "main")
+        )
+    );
+}
+
+// The last entry isn't changed by another one being added after it.
+#[test]
+fn an_added_entry_is_listed_and_the_one_before_it_is_not() {
+    let t = repo();
+    t.write(
+        "DECISIONS.md",
+        log(&[
+            entry(1, "Loan length", "Two weeks."),
+            entry(2, "Late fees", "None."),
+            entry(10, "Deposits", "None."),
+        ]),
+    );
+    assert_eq!(
+        text(t.path()),
+        format!(
+            "Compared with {}, where this branch left main.
+
+{} added: Deposits
+  Nothing cites it yet.
+
+1 decision added, cited nowhere yet.
+",
+            short(t.path(), "main"),
+            decision(10)
+        )
+    );
+}
+
+// A decision that is gone takes its title from the base, and comes last (§11).
+#[test]
+fn a_decision_that_is_gone_is_listed_with_its_places() {
+    let t = repo();
+    t.write(
+        "DECISIONS.md",
+        log(&[
+            entry(2, "Late fees", "A krone a day."),
+            entry(3, "Holds", "One."),
+        ]),
+    );
+    let out = text(t.path());
+    let want = format!(
+        "
+{two} changed: Late fees
+  Nothing cites it yet.
+
+{three} added: Holds
+  Nothing cites it yet.
+
+{one} is gone: Loan length
+  code
+    src/a.py:1
+  tests
+    tests/test_a.py:1
+  records
+    PRODUCT.md:3
+  Point these at another decision.
+
+3 decisions changed, cited in 3 places. Check that each place still holds.
+check finds 3 errors, so this list may be incomplete. Run precedent check.
+",
+        one = decision(1),
+        two = decision(2),
+        three = decision(3)
+    );
+    assert!(out.ends_with(&want), "{out}");
+}
+
+// A number used twice is compared as one and listed once (§22).
+#[test]
+fn a_change_to_the_first_of_two_entries_with_one_number_is_seen() {
+    let t = repo();
+    let twice = |first: &str| {
+        log(&[
+            entry(1, "Loan length", first),
+            entry(1, "Again", "A copy."),
+            entry(2, "Late fees", "None."),
+        ])
+    };
+    git(t.path(), &["switch", "-q", "main"]);
+    t.write("DECISIONS.md", twice("Two weeks."));
+    commit(t.path(), "twice");
+    git(t.path(), &["switch", "-q", "-C", "work"]);
+    t.write("DECISIONS.md", twice("Three weeks."));
+    let out = text(t.path());
+    assert_eq!(out.matches("changed: Loan length").count(), 1, "{out}");
+    assert!(out.contains("1 decision changed"), "{out}");
+}
+
+#[test]
+fn one_place_is_counted_as_one() {
+    let t = repo();
+    std::fs::remove_file(t.path().join("src/a.py")).unwrap();
+    std::fs::remove_file(t.path().join("tests/test_a.py")).unwrap();
+    longer_loans(&t);
+    assert!(
+        text(t.path())
+            .ends_with("1 decision changed, cited in 1 place. Check that it still holds.\n"),
+        "{}",
+        text(t.path())
+    );
+}
+
+// The last line counts places to check, so a line citing two changed decisions is one.
+#[test]
+fn a_line_citing_two_changed_decisions_is_one_place() {
+    let t = repo();
+    t.write(
+        "src/a.py",
+        format!("# {} and {}\n", decision(1), decision(2)),
+    );
+    std::fs::remove_file(t.path().join("tests/test_a.py")).unwrap();
+    std::fs::remove_file(t.path().join("PRODUCT.md")).unwrap();
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    t.write(
+        "DECISIONS.md",
+        log(&[
+            entry(1, "Loan length", "Three weeks."),
+            entry(2, "Late fees", "A krone a day."),
+        ]),
+    );
+    let out = text(t.path());
+    assert!(
+        out.ends_with("\n2 decisions changed, cited in 1 place. Check that it still holds.\n"),
+        "{out}"
+    );
+}
+
+// Where the branch left main, not main as it is now (§11).
+#[test]
+fn main_moving_on_does_not_change_what_is_compared() {
+    let t = repo();
+    let left = short(t.path(), "HEAD");
+    git(t.path(), &["switch", "-q", "main"]);
+    longer_loans(&t);
+    commit(t.path(), "main moves on");
+    git(t.path(), &["switch", "-q", "work"]);
+    assert_eq!(
+        text(t.path()),
+        format!("Compared with {left}, where this branch left main.\n\nNo decision changed.\n")
+    );
+}
+
+// Main is the first of these five that exists, and a tag called main is none of them (§11).
+#[test]
+fn main_is_looked_for_in_a_set_order() {
+    let t = Temp::new("impact-order");
+    init(t.path(), "work");
+    files(&t, "");
+    commit(t.path(), "start");
+    let mut commits = Vec::new();
+    for n in 0..5 {
+        commit(t.path(), &format!("step {n}"));
+        commits.push(short(t.path(), "HEAD"));
+    }
+    commit(t.path(), "tip");
+    git(t.path(), &["tag", "main", "HEAD"]);
+    stops(t.path(), &["can't find a main branch"]);
+    let refs = [
+        ("refs/heads/master", "master"),
+        ("refs/heads/main", "main"),
+        ("refs/remotes/origin/master", "origin/master"),
+        ("refs/remotes/origin/main", "origin/main"),
+    ];
+    let compared = |at: &str, name: &str| {
+        assert!(
+            text(t.path()).starts_with(&format!(
+                "Compared with {at}, where this branch left {name}.\n"
+            )),
+            "{name}: {}",
+            text(t.path())
+        );
+    };
+    for ((full, name), at) in refs.iter().zip(&commits) {
+        git(t.path(), &["update-ref", full, at]);
+        compared(at, name);
+    }
+    // origin/HEAD comes first, and shows as the branch it names. One that names nothing is passed over.
+    let head = "refs/remotes/origin/HEAD";
+    git(
+        t.path(),
+        &["symbolic-ref", head, "refs/remotes/origin/gone"],
+    );
+    compared(&commits[3], "origin/main");
+    git(
+        t.path(),
+        &["update-ref", "refs/remotes/origin/trunk", &commits[4]],
+    );
+    git(
+        t.path(),
+        &["symbolic-ref", head, "refs/remotes/origin/trunk"],
+    );
+    compared(&commits[4], "origin/trunk");
+}
+
+#[test]
+fn a_repo_with_no_main_says_how_to_get_one() {
+    let t = Temp::new("impact-nomain");
+    init(t.path(), "trunk");
+    files(&t, "");
+    commit(t.path(), "start");
+    let err = stops(t.path(), &["git branch main <commit>"]);
+    // Neither of these can work without a remote.
+    assert!(
+        !err.contains("set-head") && !err.contains("git fetch"),
+        "{err}"
+    );
+    git(t.path(), &["remote", "add", "origin", "../elsewhere"]);
+    stops(
+        t.path(),
+        &[
+            "git fetch origin main",
+            "fetch-depth: 0",
+            "git remote set-head origin <branch>",
+        ],
+    );
+}
+
+#[test]
+fn a_branch_that_shares_no_commit_with_main_stops() {
+    let t = repo();
+    git(t.path(), &["switch", "-q", "--orphan", "alone"]);
+    files(&t, "");
+    commit(t.path(), "alone");
+    stops(t.path(), &["share no commit"]);
+}
+
+#[test]
+fn a_shallow_clone_says_to_fetch_the_history() {
+    let source = repo();
+    commit(source.path(), "on work");
+    git(source.path(), &["switch", "-q", "main"]);
+    commit(source.path(), "on main");
+    let t = Temp::new("impact-shallow");
+    let url = format!("file://{}", source.path().display());
+    git(
+        t.path(),
+        &[
+            "clone",
+            "-q",
+            "--depth=1",
+            "--no-single-branch",
+            "-b",
+            "work",
+            &url,
+            ".",
+        ],
+    );
+    stops(
+        t.path(),
+        &["shallow", "git fetch --unshallow", "fetch-depth: 0"],
+    );
+}
+
+#[test]
+fn what_stops_git_is_said_with_what_to_do() {
+    let t = Temp::new("impact-nogit");
+    files(&t, "");
+    stops(
+        t.path(),
+        &["isn't in a git repository", "precedent impact 7"],
+    );
+    init(t.path(), "main");
+    stops(t.path(), &["no commits yet"]);
+    // With nothing to find git in.
+    let out = clean(env!("CARGO_BIN_EXE_precedent"), t.path(), &["impact"])
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("Install git"), "{err}");
+}
+
+/// Commits `change` on main, then branches again from there.
+fn base_with(t: &Temp, change: impl FnOnce()) {
+    git(t.path(), &["switch", "-q", "main"]);
+    change();
+    commit(t.path(), "base");
+    git(t.path(), &["switch", "-q", "-C", "work"]);
+}
+
+// A base that has no decisions counts every one as added, and says why (§11).
+#[test]
+fn a_base_with_no_decisions_lists_every_entry_as_added() {
+    let cases: [(&str, &str, Option<&[u8]>); 4] = [
+        ("has no precedent.toml", "precedent.toml", None),
+        (
+            "has a precedent.toml that can't be used",
+            "precedent.toml",
+            Some(b"decisions = \"DECISIONS.md\"\ndecison = 1\n"),
+        ),
+        (
+            "has a precedent.toml that can't be used",
+            "precedent.toml",
+            Some(b"# caf\xe9\n"),
+        ),
+        ("has no decisions file", "DECISIONS.md", None),
+    ];
+    for (why, path, content) in cases {
+        let t = repo();
+        base_with(&t, || match content {
+            Some(bytes) => t.write(path, bytes),
+            None => std::fs::remove_file(t.path().join(path)).unwrap(),
+        });
+        files(&t, "");
+        let out = text(t.path());
+        assert!(
+            out.contains(&format!(
+                "That commit {why}, so every decision is listed as added.\n"
+            )),
+            "{why}: {out}"
+        );
+        assert!(
+            out.contains("added: Loan length") && out.contains("added: Late fees"),
+            "{why}: {out}"
+        );
+        assert!(
+            out.contains("2 decisions added, cited in 3 places."),
+            "{out}"
+        );
+    }
+}
+
+// The base's own `precedent.toml` says where its decisions were (§11).
+#[test]
+fn a_decisions_file_that_moved_is_read_where_it_was() {
+    let t = repo();
+    let text_before = std::fs::read_to_string(t.path().join("DECISIONS.md")).unwrap();
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    t.write("docs/log.md", text_before);
+    t.write(
+        "precedent.toml",
+        CONFIG.replace("DECISIONS.md", "docs/log.md"),
+    );
+    assert!(text(t.path()).contains("No decision changed."));
+}
+
+// The base's copy is read from however far down it sits.
+#[test]
+fn a_changed_entry_in_a_decisions_file_two_folders_down_is_seen() {
+    let t = repo();
+    let at = "docs/decisions/log.md";
+    base_with(&t, || {
+        t.write(at, log(&[entry(1, "Loan length", "Two weeks.")]));
+        t.write("precedent.toml", CONFIG.replace("DECISIONS.md", at));
+        std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    });
+    t.write(at, log(&[entry(1, "Loan length", "Three weeks.")]));
+    let out = text(t.path());
+    assert!(out.contains("changed: Loan length"), "{out}");
+    assert!(!out.contains("That commit"), "{out}");
+}
+
+#[test]
+fn a_byte_order_mark_on_the_base_is_not_a_change() {
+    let t = repo();
+    let plain = log(&[entry(1, "Loan length", "Two weeks.")]);
+    let marked = format!("\u{feff}{}", plain.trim_start_matches("# Decisions\n\n"));
+    base_with(&t, || t.write("DECISIONS.md", marked));
+    t.write("DECISIONS.md", plain.trim_start_matches("# Decisions\n\n"));
+    assert!(
+        text(t.path()).contains("No decision changed."),
+        "{}",
+        text(t.path())
+    );
+}
+
+// Being unable to read the base is not the same as it having none (§22).
+#[test]
+fn a_base_file_that_cannot_be_read_stops_impact() {
+    let entries = log(&[entry(1, "Loan length", "Two weeks.")]);
+    // The decisions file is a link.
+    let t = repo();
+    base_with(&t, || {
+        std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+        t.write("docs/log.md", &entries);
+        std::os::unix::fs::symlink("docs/log.md", t.path().join("DECISIONS.md")).unwrap();
+    });
+    stops(
+        t.path(),
+        &[
+            "DECISIONS.md is a link",
+            "on main, merge main into this branch, then run this again.",
+        ],
+    );
+
+    // A folder above it is a link.
+    let t = repo();
+    base_with(&t, || {
+        t.write("real/log.md", &entries);
+        std::os::unix::fs::symlink("real", t.path().join("docs")).unwrap();
+        t.write(
+            "precedent.toml",
+            CONFIG.replace("DECISIONS.md", "docs/log.md"),
+        );
+    });
+    stops(t.path(), &["docs is a link"]);
+
+    // precedent.toml is a link.
+    let t = repo();
+    base_with(&t, || {
+        std::fs::rename(t.path().join("precedent.toml"), t.path().join("real.toml")).unwrap();
+        std::os::unix::fs::symlink("real.toml", t.path().join("precedent.toml")).unwrap();
+    });
+    stops(t.path(), &["precedent.toml is a link"]);
+
+    // It isn't text.
+    let t = repo();
+    base_with(&t, || t.write("DECISIONS.md", b"# caf\xe9\n"));
+    t.write("DECISIONS.md", &entries);
+    stops(
+        t.path(),
+        &[
+            "DECISIONS.md",
+            "UTF-8",
+            "Fix the file on main, merge main into this branch, then run this again.",
+        ],
+    );
+
+    // Git can't hand it over.
+    let t = repo();
+    let blob = git(t.path(), &["rev-parse", "main:DECISIONS.md"]);
+    longer_loans(&t);
+    std::fs::remove_file(
+        t.path()
+            .join(".git/objects")
+            .join(&blob[..2])
+            .join(&blob[2..]),
+    )
+    .unwrap();
+    stops(t.path(), &["can't read DECISIONS.md", "git says"]);
+}
+
+// A clone without every file must not go and fetch one (§7).
+#[test]
+fn impact_never_fetches_a_missing_file() {
+    let source = repo();
+    git(source.path(), &["config", "uploadpack.allowFilter", "true"]);
+    longer_loans(&source);
+    commit(source.path(), "longer loans");
+    // The clone takes its `origin/HEAD` from the branch checked out here.
+    git(source.path(), &["switch", "-q", "main"]);
+    let t = Temp::new("impact-partial");
+    let url = format!("file://{}", source.path().display());
+    git(
+        t.path(),
+        &["clone", "-q", "--filter=blob:none", "-b", "work", &url, "."],
+    );
+    let blob = git(source.path(), &["rev-parse", "main:DECISIONS.md"]);
+    let here = || {
+        clean("git", t.path(), &["cat-file", "-e", &blob])
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    assert!(!here(), "the clone should start without the base's file");
+    stops(t.path(), &["can't read DECISIONS.md"]);
+    assert!(!here(), "impact fetched it");
+}
+
+// Paths are taken from the folder `precedent.toml` is in, not from the top of the git repo.
+#[test]
+fn impact_in_a_folder_of_a_bigger_repo_reads_that_folders_files() {
+    let t = Temp::new("impact-sub");
+    init(t.path(), "main");
+    t.write("precedent.toml", "decisions = \"DECISIONS.md\"\n");
+    t.write("DECISIONS.md", log(&[entry(1, "Another product", "Yes.")]));
+    files(&t, "library/");
+    commit(t.path(), "start");
+    git(t.path(), &["switch", "-q", "-c", "work"]);
+    let library = t.path().join("library");
+    assert!(
+        text(&library).contains("No decision changed."),
+        "{}",
+        text(&library)
+    );
+    // A folder that wasn't there at the base has no decisions there.
+    files(&t, "new/");
+    assert!(text(&t.path().join("new")).contains("That commit has no precedent.toml"));
+}
+
+// An empty list would read as nothing to do (§22).
+#[test]
+fn impact_says_when_there_is_no_numbered_entry() {
+    let t = repo();
+    t.write("DECISIONS.md", "# Decisions\n");
+    let out = text(t.path());
+    assert!(out.contains("is gone: Loan length"), "{out}");
+    assert!(
+        out.contains(
+            "\nDECISIONS.md has no numbered entries yet. Add one as ## 1. Title: **choice**.\n"
+        ),
+        "{out}"
+    );
+    // Nothing at the base and nothing now. What still cites a decision is left to `check`.
+    base_with(&t, || {});
+    assert_eq!(
+        text(t.path()),
+        format!(
+            "Compared with {}, where this branch left main.\n\nDECISIONS.md has no numbered entries yet. Add one as ## 1. Title: **choice**.\ncheck finds 3 errors, so this list may be incomplete. Run precedent check.\n",
+            short(t.path(), "main")
+        )
+    );
+}
+
+#[test]
+fn a_decisions_file_that_cannot_be_read_stops_impact_before_git() {
+    let t = Temp::new("impact-nofile");
+    t.write("precedent.toml", "decisions = \"DECISIONS.md\"\n");
+    stops(t.path(), &["there is no such file"]);
+}

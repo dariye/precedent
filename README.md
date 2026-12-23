@@ -6,7 +6,7 @@ A product built by many agents has a big organisation's communication problem. D
 
 precedent is a way of writing those decisions down, a command-line tool that checks them, and a skill for the judgement calls. The tool will find code and tests citing a decision that's gone, show what a changed decision touches, and list decisions no test cites.
 
-**Status:** not released yet. `precedent check` works from source: run `cargo build --release` here, then run `target/release/precedent check` from the root of a repo that has a `precedent.toml`. It checks that every citation of a decision or RFC points at one that exists, and that the records are complete. Exit code 0 is a pass, 1 a fail, and 2 means it couldn't run. A pass means the links and records hold up, not that the code follows a decision. `status`, `impact` and `coverage` come next. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
+**Status:** not released yet. `init`, `check`, `status`, `impact` and `coverage` work from source: run `cargo build --release` here, then run `target/release/precedent` from the root of your repo. The skill comes next. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
 
 ## Start in a repo
 
@@ -33,6 +33,68 @@ precedent isn't released yet, so CI has to build it from source first.
 When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks the files as they are on disk, not only what you staged, so CI should run `precedent check` too.
 
 `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), with its files kept out of git.
+
+## Commands
+
+The examples are from a made-up library's repo.
+
+`precedent check` fails when something cites a decision or RFC that doesn't exist, or a record is broken. Exit code 0 is a pass, 1 a fail, and 2 means it couldn't run. A pass means the links and records hold up, not that the code follows a decision. Each count of citations is how many that path holds.
+
+```console
+$ precedent check
+Scanned PRODUCT.md (2 citations), DECISIONS.md (4 decisions, 0 citations in the file), rfcs (3 RFCs, 3 citations), src (2 files, 3 citations), tests (1 file, 1 citation).
+Ignored src/vendor. Left out 0 files named by .gitignore, 0 files that aren't text, 0 links to folders and 0 files in the rfcs folder.
+0 errors, 0 warnings.
+The links and records hold up.
+```
+
+`precedent status` shows what is in the repo. `precedent status --json` prints [the same facts for a program](docs/json.md).
+
+```console
+$ precedent status
+Rules      PRODUCT.md
+Decisions  DECISIONS.md, 4 decisions
+RFCs       rfcs, 3 RFCs
+Code       src
+Tests      tests
+Ignored    src/vendor
+
+RFC 0012  Accepted  §3  Reminders  not marked built
+RFC 0013  Draft     -   Ladders
+RFC 0014  Refused   -   Fines
+
+Accepted, not marked built: RFC 0012.
+Check: 0 errors, 0 warnings.
+```
+
+`precedent impact` lists every place citing a decision your branch changed, so you can check that each still holds. It compares your files with the commit where the branch left main. `precedent impact 1` lists the places citing decision 1, changed or not, and needs no git.
+
+```console
+$ precedent impact
+Compared with 11c3f42, where this branch left main.
+
+§1 changed: Loan length
+  code
+    src/loans.py:3
+  tests
+    tests/test_loans.py:5
+  records
+    PRODUCT.md:7
+
+1 decision changed, cited in 3 places. Check that each place still holds.
+```
+
+`precedent coverage` lists the decisions no test cites. A decision that needs no test says why in its entry, on a line starting `**No test:**`.
+
+```console
+$ precedent coverage
+Gaps: no test cites these.
+  §2  Renewals
+  §5  Opening hours
+No test, on purpose:
+  §3  Late returns: this is a policy, there is nothing to run.
+1 of 4 decisions is cited by a test.
+```
 
 ## Similar tools
 

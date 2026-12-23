@@ -1,5 +1,6 @@
 use clap::{Parser, Subcommand};
 use std::io::Write;
+use std::path::Path;
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -26,35 +27,54 @@ enum Command {
         #[arg(long)]
         beads: bool,
     },
+    /// Show the layout, the decisions and RFCs, and what check finds.
+    Status {
+        /// Print the same facts as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// List the decisions no test cites.
+    Coverage,
+    /// List every place citing each decision this branch changed.
+    Impact {
+        /// List the places citing one decision instead, such as 7.
+        #[arg(value_name = "NUMBER")]
+        decision: Option<String>,
+    },
+}
+
+/// What to print, and the exit code. An `Err` means the command couldn't run, and says why.
+fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
+    Ok(match command {
+        Command::Check { strict } => {
+            let report = precedent::check(root)?;
+            (report.render(strict), u8::from(report.failed(strict)))
+        }
+        Command::Status { json } => (precedent::status(root, json)?, 0),
+        Command::Coverage => (precedent::coverage(root)?, 0),
+        Command::Impact { decision } => (precedent::impact(root, decision.as_deref())?, 0),
+        Command::Init { .. } => unreachable!("init runs before this"),
+    })
 }
 
 fn main() -> ExitCode {
-    let strict = match Cli::parse().command {
+    // init writes its own output and picks its own exit code.
+    let command = match Cli::parse().command {
         Command::Init { beads } => return precedent::init::run(beads),
-        Command::Check { strict } => strict,
+        other => other,
     };
-    let root = match std::env::current_dir() {
-        Ok(dir) => dir,
-        Err(e) => {
-            eprintln!("precedent: can't tell which folder this is: {e}");
-            return ExitCode::from(2);
-        }
-    };
-    match precedent::check(&root) {
-        Ok(report) => {
-            let code = u8::from(report.failed(strict));
-            // A reader that stops early (such as `head`) is not a reason to change the result.
-            match std::io::stdout()
-                .lock()
-                .write_all(report.render(strict).as_bytes())
-            {
-                Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
-                    eprintln!("precedent: can't write the report: {e}");
-                    ExitCode::from(2)
-                }
-                _ => ExitCode::from(code),
+    let ran = std::env::current_dir()
+        .map_err(|e| format!("can't tell which folder this is: {e}"))
+        .and_then(|root| run(command, &root));
+    match ran {
+        // A reader that stops early (such as `head`) is not a reason to change the result.
+        Ok((text, code)) => match std::io::stdout().lock().write_all(text.as_bytes()) {
+            Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+                eprintln!("precedent: can't write the report: {e}");
+                ExitCode::from(2)
             }
-        }
+            _ => ExitCode::from(code),
+        },
         Err(why) => {
             eprintln!("precedent: {why}");
             ExitCode::from(2)

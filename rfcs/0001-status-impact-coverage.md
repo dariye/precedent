@@ -2,6 +2,7 @@
 
 - **Status**: Accepted 2026-12-23, by an agent the user asked to decide overnight
 - **Decision**: §11, §12, §22
+- **Built**: 2026-12-24, all of it
 
 The three commands are promised in `PRODUCT.md`. This is what was settled about what they do. Each point was also judged against §21, so a flag a first version can do without is gone.
 

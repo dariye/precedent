@@ -813,6 +813,10 @@ fn a_missing_precedent_toml_says_to_run_from_the_repo_root() {
     let t = Temp::new("empty");
     let err = check(t.path()).err().unwrap();
     assert!(err.contains("repo root"), "{err}");
+    // Every command reads this file, so the message can't name one of them (§21).
+    assert!(err.starts_with("there is no precedent.toml in "), "{err}");
+    assert!(!err.contains("Run check"), "{err}");
+    assert!(!err.contains("os error"), "{err}");
 }
 
 // The error says what to do next (§21).
