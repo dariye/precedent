@@ -439,3 +439,35 @@ fn a_section_after_a_link_counts_unless_the_link_is_an_rfc() {
     t.write("src/a.py", format!("# {other_link}\n"));
     one(&findings(&t), "unknown-decision", "src/a.py");
 }
+
+#[test]
+fn a_reader_that_stops_early_does_not_change_the_exit_code() {
+    use std::io::Read;
+    let many: String = (0..5000)
+        .map(|i| format!("# {} {i}\n", decision(99)))
+        .collect();
+    let t = repo(&[("src/many.py", &many)]);
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_precedent"))
+        .arg("check")
+        .current_dir(t.path())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = child.stdout.take().unwrap();
+    let mut first = [0u8; 10];
+    out.read_exact(&mut first).unwrap();
+    drop(out);
+    let done = child.wait_with_output().unwrap();
+    assert_eq!(
+        done.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    assert!(
+        done.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+}

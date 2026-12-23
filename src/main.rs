@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use std::io::Write;
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -32,8 +33,18 @@ fn main() -> ExitCode {
     };
     match precedent::check(&root) {
         Ok(report) => {
-            print!("{}", report.render(strict));
-            ExitCode::from(u8::from(report.failed(strict)))
+            let code = u8::from(report.failed(strict));
+            // A reader that stops early (such as `head`) is not a reason to change the result.
+            match std::io::stdout()
+                .lock()
+                .write_all(report.render(strict).as_bytes())
+            {
+                Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+                    eprintln!("precedent: can't write the report: {e}");
+                    ExitCode::from(2)
+                }
+                _ => ExitCode::from(code),
+            }
         }
         Err(why) => {
             eprintln!("precedent: {why}");
