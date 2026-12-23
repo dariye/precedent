@@ -839,7 +839,8 @@ fn a_path_that_goes_up_is_worded_so_it_does_not_run_into_the_full_stop() {
 
 #[test]
 fn an_rfc_index_that_is_a_broken_link_is_one_error_at_the_link() {
-    let t = repo(&[("rfcs/0001-loans.md", "# Loans\n\n- Status: Draft\n")]);
+    // Accepted, with no decision in its header: the index may name it, and the index can't be read.
+    let t = repo(&[("rfcs/0001-loans.md", "# Loans\n\n- Status: Accepted\n")]);
     t.write("precedent.toml", config_with_code());
     std::os::unix::fs::symlink("gone.md", t.path().join("rfcs/README.md")).unwrap();
     let found = findings(&t);
