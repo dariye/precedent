@@ -33,3 +33,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.1. It suits rewriting in place (§1
 
 Decided 2026-12-23. Reasoning: precedent-6vi.2. The same files always give the same result, so CI can block a merge on it. A pass means the links and records hold up, not that the code follows the decision.
 **Refused:** model calls, network access, telemetry, and editing rules or decisions from the CLI.
+
+## 8. Repo layout: **declared in `precedent.toml`, written by `init`**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.3. Nothing is guessed at check time, so a wrong guess can't skip a folder and still pass. A listed path that doesn't exist is an error, and `check` prints what it scanned.
+**Refused:** detection on every run, and unwritten defaults.
