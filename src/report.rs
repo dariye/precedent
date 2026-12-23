@@ -1,6 +1,8 @@
 //! What `status`, `impact` and `coverage` share: they stop where `check` can't run, and they say
 //! when their answer may be incomplete (§22).
 
+use crate::check::Report;
+use crate::records::Decision;
 use crate::repo::Repo;
 use std::path::Path;
 
@@ -27,6 +29,41 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
         _ => format!(
             "precedent.toml lists {path} as the decisions file, but there is no such file. Create it, or point decisions at your file of numbered entries."
         ),
+    })
+}
+
+/// The entries that share one number. `check` reports the repeat, and here they are one decision.
+pub(crate) struct Numbered<'a> {
+    pub number: &'a str,
+    /// The first entry's title.
+    pub title: &'a str,
+    pub entries: Vec<&'a Decision>,
+}
+
+/// The decisions in file order, each number once.
+pub(crate) fn numbered(entries: &[Decision]) -> Vec<Numbered<'_>> {
+    let mut out: Vec<Numbered> = Vec::new();
+    for d in entries {
+        match out.iter_mut().find(|n| n.number == d.number) {
+            Some(n) => n.entries.push(d),
+            None => out.push(Numbered {
+                number: &d.number,
+                title: &d.title,
+                entries: vec![d],
+            }),
+        }
+    }
+    out
+}
+
+/// The last line of a list, when `check` finds errors that may have left something out.
+pub(crate) fn incomplete(check: &Report) -> Option<String> {
+    let errors = check.errors();
+    (errors > 0).then(|| {
+        format!(
+            "check finds {}, so this list may be incomplete. Run precedent check.",
+            count(errors, "error")
+        )
     })
 }
 

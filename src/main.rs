@@ -27,6 +27,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// List the decisions no test cites.
+    Coverage,
 }
 
 /// What to print, and the exit code. An `Err` means the command couldn't run, and says why.
@@ -37,6 +39,7 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
             (report.render(strict), u8::from(report.failed(strict)))
         }
         Command::Status { json } => (precedent::status(root, json)?, 0),
+        Command::Coverage => (precedent::coverage(root)?, 0),
     })
 }
 
