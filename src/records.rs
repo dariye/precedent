@@ -82,7 +82,7 @@ pub fn decisions(text: &str) -> Vec<Decision> {
                         .map(|c| {
                             // The choice is bold text after the first colon or em dash.
                             let split = plain
-                                .find([':', '—'])
+                                .find([':', '\u{2014}'])
                                 .map(|i| plain[..i].chars().count() + 1);
                             let chosen = split.is_some_and(|s| bold.iter().skip(s).any(|&b| b));
                             (citations::number_key(&c[1]), chosen)
