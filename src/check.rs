@@ -154,7 +154,7 @@ fn entry_findings(file: &str, entries: &[Decision], out: &mut Vec<Finding>) {
                 "Renumber one of the two entries.",
             ));
         }
-        if !d.has_choice {
+        if d.choice.is_none() {
             out.push(finding(
                 "decision-without-choice",
                 Level::Warning,

@@ -70,7 +70,6 @@ fn examples_are_found_by_listing() {
     }
 }
 
-// Each rule has an example that fails without its check (§20).
 #[test]
 fn every_example_gives_exactly_its_findings() {
     for (name, dir) in examples() {

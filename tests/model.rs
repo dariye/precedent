@@ -146,7 +146,7 @@ fn a_file_under_both_code_and_tests_is_a_test() {
 }
 
 #[test]
-fn an_entry_keeps_its_title_lines_text_and_date() {
+fn an_entry_keeps_its_title_choice_lines_text_and_date() {
     let t = repo();
     t.write(
         "DECISIONS.md",
@@ -162,6 +162,7 @@ fn an_entry_keeps_its_title_lines_text_and_date() {
                 d.line,
                 d.end_line,
                 d.date.as_deref(),
+                d.choice.as_deref(),
             )
         })
         .collect();
@@ -169,9 +170,16 @@ fn an_entry_keeps_its_title_lines_text_and_date() {
     assert_eq!(
         got,
         [
-            ("1", "Loan length", 3, 6, Some("2025-01-15")),
-            ("2", "Late fees", 7, 9, None),
-            ("2", "Holds", 10, 10, None),
+            (
+                "1",
+                "Loan length",
+                3,
+                6,
+                Some("2025-01-15"),
+                Some("two weeks")
+            ),
+            ("2", "Late fees", 7, 9, None, Some("none")),
+            ("2", "Holds", 10, 10, None, None),
         ]
     );
     assert_eq!(

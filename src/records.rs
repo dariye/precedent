@@ -63,15 +63,16 @@ pub struct Decision {
     pub end_line: usize,
     /// The entry as written, heading included.
     pub text: String,
-    pub has_choice: bool,
+    /// The bold text in the heading after the colon or em dash.
+    pub choice: Option<String>,
     /// The first date in the entry.
     pub date: Option<String>,
     /// The reason on its `No test:` line, empty when the line gives none.
     pub no_test: Option<String>,
 }
 
-/// A numbered heading: its number, title and whether it has a bold choice.
-type Entry = (String, String, bool);
+/// A numbered heading: its number, title and choice.
+type Entry = (String, String, Option<String>);
 
 /// The `## N. Title: **choice**` entries of a decisions file, in order.
 pub fn decisions(text: &str) -> Vec<Decision> {
@@ -95,7 +96,7 @@ pub fn decisions(text: &str) -> Vec<Decision> {
                             // The choice is bold text after the first colon or em dash.
                             let end = plain.find([':', '\u{2014}']);
                             let split = end.map(|i| plain[..i].chars().count() + 1);
-                            let chosen = split.is_some_and(|s| bold.iter().skip(s).any(|&b| b));
+                            let chosen = split.and_then(|s| bold_after(&plain, &bold, s));
                             let after_number = c.get(0).map_or(0, |m| m.end());
                             let title = plain
                                 .get(after_number..end.unwrap_or(plain.len()))
@@ -119,7 +120,7 @@ pub fn decisions(text: &str) -> Vec<Decision> {
     let no_test = no_test_lines(text);
     let mut out = Vec::new();
     for (i, (range, entry)) in headings.iter().enumerate() {
-        let Some((number, title, has_choice)) = entry else {
+        let Some((number, title, choice)) = entry else {
             continue;
         };
         let end = headings
@@ -132,7 +133,7 @@ pub fn decisions(text: &str) -> Vec<Decision> {
             line: lines.of(range.start),
             end_line: lines.of(end.saturating_sub(1).max(range.start)),
             text: body.to_string(),
-            has_choice: *has_choice,
+            choice: choice.clone(),
             date: DATE.find(body).map(|m| m.as_str().to_string()),
             no_test: no_test
                 .iter()
@@ -141,6 +142,17 @@ pub fn decisions(text: &str) -> Vec<Decision> {
         });
     }
     out
+}
+
+/// The bold text after the first `skip` characters of a heading, with separate bold parts spaced.
+fn bold_after(plain: &str, bold: &[bool], skip: usize) -> Option<String> {
+    let marked: Vec<(char, bool)> = plain.chars().zip(bold.iter().copied()).skip(skip).collect();
+    let parts: Vec<String> = marked
+        .split(|&(_, is_bold)| !is_bold)
+        .filter(|part| !part.is_empty())
+        .map(|part| part.iter().map(|&(c, _)| c).collect())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" "))
 }
 
 /// Every line that starts with a bold `No test:`, as its offset and the rest of the line.
