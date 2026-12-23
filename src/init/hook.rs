@@ -1,4 +1,5 @@
-//! The marked block in `pre-commit` (§23): where it goes, and what is said about it.
+//! The marked block in `pre-commit` (§23): where it goes, when the hook is left alone, and what
+//! is said about it.
 
 use super::git::{self, Repo};
 use super::write;
@@ -7,24 +8,68 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-/// Quiet on a pass. `-e` and `-L` rather than `-f`, so that a `precedent.toml` that is a folder
-/// or a broken link reaches `check` and stops the commit.
-const BLOCK: &str = r#"# >>> precedent
-# Added by precedent init. Checks the decisions and what cites them before each commit.
-if [ ! -e precedent.toml ] && [ ! -L precedent.toml ]; then
-  echo "precedent: no precedent.toml on this branch, so nothing was checked." >&2
+/// The block's two marks and what sits between them.
+struct Block {
+    begin: String,
+    end: String,
+    text: String,
+}
+
+/// The block, for the top of a repo or, printed only, for a folder inside one.
+///
+/// It is quiet on a pass. `-e` and `-L` rather than `-f`, so that a `precedent.toml` that is a
+/// folder or a broken link reaches `check` and stops the commit.
+fn block(folder: Option<&str>) -> Block {
+    let mark = folder.map(|f| format!(" in {f}")).unwrap_or_default();
+    let begin = format!("# >>> precedent{mark}");
+    let end = format!("# <<< precedent{mark}");
+    let checks = folder.map(|f| format!(" in {f}")).unwrap_or_default();
+    let toml = folder.map_or("precedent.toml".to_string(), |f| {
+        format!("{}/precedent.toml", quoted(f))
+    });
+    let enter = folder.map_or(String::new(), |f| format!("cd ./{} && ", quoted(f)));
+    let none = match folder {
+        None => "echo \"precedent: no precedent.toml on this branch, so nothing was checked.\""
+            .to_string(),
+        Some(f) => format!(
+            "printf '%s\\n' {}",
+            quoted(&format!(
+                "precedent: no {f}/precedent.toml on this branch, so nothing was checked."
+            ))
+        ),
+    };
+    let text = format!(
+        r#"{begin}
+# Added by precedent init. Checks the decisions{checks} and what cites them before each commit.
+if [ ! -e {toml} ] && [ ! -L {toml} ]; then
+  {none} >&2
 elif ! command -v precedent >/dev/null 2>&1; then
   echo "precedent: not installed, so nothing was checked." >&2
-elif ! precedent_out=$(precedent check 2>&1); then
+elif ! precedent_out=$({enter}precedent check 2>&1); then
   printf '%s\n' "$precedent_out" >&2
   echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
   exit 1
 fi
-# <<< precedent
-"#;
+{end}
+"#
+    );
+    Block { begin, end, text }
+}
 
-const BEGIN: &str = "# >>> precedent";
-const END: &str = "# <<< precedent";
+/// A word the shell reads back as `text`, whatever it holds.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
+
+/// The same, bare when nothing in it needs quoting.
+fn word(text: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._-/+".contains(c);
+    if !text.is_empty() && text.chars().all(plain) {
+        text.to_string()
+    } else {
+        quoted(text)
+    }
+}
 
 enum Change {
     New(Vec<u8>),
@@ -39,111 +84,312 @@ pub struct Plan {
     pub says: Vec<String>,
 }
 
-/// Which of the block's marks are in a file.
 #[derive(PartialEq)]
 enum Marks {
     Neither,
-    Both,
+    Whole,
+    Part,
+    Muddled,
 }
 
-fn marks(content: &[u8]) -> Marks {
-    let has = |mark: &str| {
+fn marks(content: &[u8], block: &Block) -> Marks {
+    let lines = |mark: &str| -> Vec<usize> {
         content
             .split(|&b| b == b'\n')
-            .any(|line| line.trim_ascii() == mark.as_bytes())
+            .enumerate()
+            .filter(|(_, line)| line.trim_ascii() == mark.as_bytes())
+            .map(|(i, _)| i)
+            .collect()
     };
-    if has(BEGIN) && has(END) {
-        Marks::Both
-    } else {
-        Marks::Neither
+    match (lines(&block.begin).as_slice(), lines(&block.end).as_slice()) {
+        ([], []) => Marks::Neither,
+        ([begin], [end]) if begin < end => Marks::Whole,
+        ([_], []) | ([], [_]) => Marks::Part,
+        _ => Marks::Muddled,
     }
 }
 
+/// Whether the file is a script for one of the shells the block is written for.
+fn is_shell(content: &[u8]) -> bool {
+    let Some(rest) = content.strip_prefix(b"#!") else {
+        return false;
+    };
+    let mut lines = rest.split(|&b| b == b'\n');
+    let mut words = lines
+        .next()
+        .unwrap_or_default()
+        .split(u8::is_ascii_whitespace)
+        .filter(|w| !w.is_empty());
+    let Some(path) = words.next() else {
+        return false;
+    };
+    let mut program = path.rsplit(|&b| b == b'/').next().unwrap_or(path);
+    if program == b"env" {
+        match words.find(|w| !w.starts_with(b"-") && !w.contains(&b'=')) {
+            Some(word) => program = word,
+            None => return false,
+        }
+    }
+    let known = [&b"sh"[..], b"bash", b"dash", b"ksh", b"zsh"].contains(&program);
+    // A file that hands itself to another program is read by that one too, block and all.
+    let hands_over = lines.any(|line| {
+        let line = line.trim_ascii();
+        let holds = |part: &[u8]| line.windows(part.len()).any(|w| w == part);
+        (line.starts_with(b"exec ") || holds(b"; exec ")) && holds(b"\"$0\"")
+    });
+    known && !hands_over
+}
+
 /// The file with the block right after its first line.
-fn with_block(content: &[u8]) -> Vec<u8> {
+fn with_block(content: &[u8], block: &Block) -> Vec<u8> {
     let end = content.iter().position(|&b| b == b'\n');
     let (first, rest) = content.split_at(end.map_or(content.len(), |i| i + 1));
     let newline: &[u8] = if end.is_some() { b"" } else { b"\n" };
-    [first, newline, BLOCK.as_bytes(), rest].concat()
+    [first, newline, block.text.as_bytes(), rest].concat()
+}
+
+/// A path with its links followed, as far as it exists. `None` when it can't be told where it
+/// would be, such as below a link that points at nothing.
+fn real(path: &Path) -> Option<PathBuf> {
+    if let Ok(real) = fs::canonicalize(path) {
+        return Some(real);
+    }
+    if fs::symlink_metadata(path).is_ok() {
+        return None;
+    }
+    Some(real(path.parent()?)?.join(path.file_name()?))
+}
+
+/// Whether a folder is under the git folder or one of the worktrees.
+fn inside(repo: &Repo, folder: &Path) -> bool {
+    real(folder).is_some_and(|folder| {
+        std::iter::once(&repo.common)
+            .chain(&repo.worktrees)
+            .filter_map(|root| fs::canonicalize(root).ok())
+            .any(|root| folder.starts_with(root))
+    })
 }
 
 /// A path as it is shown: from the folder `init` runs in when it is under it.
 fn shown(root: &Path, path: &Path) -> String {
-    let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    let folder = path.parent().map(real);
-    let full = match (folder, path.file_name()) {
+    let full = match (path.parent().and_then(real), path.file_name()) {
         (Some(folder), Some(name)) => folder.join(name),
         _ => path.to_path_buf(),
     };
-    full.strip_prefix(real(root))
+    let root = real(root).unwrap_or_else(|| root.to_path_buf());
+    full.strip_prefix(root)
         .unwrap_or(path)
         .display()
         .to_string()
 }
 
-/// A word as the shell reads it back.
-fn word(text: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "._-/+".contains(c);
-    if !text.is_empty() && text.chars().all(plain) {
-        text.to_string()
-    } else {
-        format!("'{}'", text.replace('\'', r"'\''"))
+/// What is at the hook's path.
+enum Found {
+    Nothing,
+    File(Vec<u8>),
+    /// Something that can't be read as a hook, and why.
+    Other(String),
+}
+
+fn found(path: &Path) -> Found {
+    let other = |e: io::Error| Found::Other(format!("can't be read ({e})"));
+    match fs::metadata(path) {
+        // A named pipe would block for ever, so only a regular file is opened.
+        Ok(meta) if !meta.is_file() => Found::Other("isn't a file".to_string()),
+        Ok(_) => fs::read(path).map_or_else(other, Found::File),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Found::Nothing,
+        Err(e) => other(e),
     }
 }
 
-pub fn plan(root: &Path, repo: &Repo) -> Result<Plan, String> {
-    let path = repo.hooks.join("pre-commit");
-    let name = shown(root, &path);
-    let content = match fs::read(&path) {
-        Ok(content) => Some(content),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        Err(e) => return Err(format!("can't read {name}: {e}.")),
-    };
-    let runs = fs::metadata(&path).map_or(true, |m| m.permissions().mode() & 0o111 != 0);
-    let off = format!(
-        "isn't executable. To turn it on, run chmod +x {}.",
-        word(&name)
-    );
-    let (change, says) = match content {
-        None => (
-            Some(Change::New(with_block(b"#!/bin/sh\n"))),
-            format!("Added precedent check to {name}. It runs before each commit."),
+/// The lines for someone to paste, under `intro`.
+fn to_paste(why: String, intro: String, block: &Block) -> Vec<String> {
+    let mut says = vec![why, intro];
+    says.extend(block.text.lines().map(|line| format!("  {line}")));
+    says
+}
+
+/// What to do about a hook that has none of the block.
+fn without_block(
+    root: &Path,
+    repo: &Repo,
+    path: &Path,
+    content: Option<&[u8]>,
+    block: &Block,
+) -> (Option<Change>, Vec<String>) {
+    let name = shown(root, path);
+    let husky = is_husky(repo);
+    let folder = repo.folder();
+    let after_first = || match content {
+        Some(_) => format!("paste these lines after the first line of {name}:"),
+        None => format!(
+            "create {name} with #!/bin/sh as its first line, make it executable, and add these lines:"
         ),
-        Some(content) if marks(&content) == Marks::Both => (
+    };
+    let leave = |why: String, intro: String| (None, to_paste(why, intro, block));
+
+    // Husky's own file needs no first line, because husky runs it with sh.
+    if !husky && content.is_some_and(|c| !is_shell(c)) {
+        let what = folder.map(|f| format!(" in {f}")).unwrap_or_default();
+        return (
             None,
-            if runs {
-                format!("{name} already runs precedent check.")
-            } else {
-                format!("{name} has the check, but git skips it because it {off}")
-            },
-        ),
-        Some(before) => (
-            Some(Change::Add {
-                after: with_block(&before),
-                before,
-            }),
-            if runs {
-                format!("Added precedent check to {name}. It runs before each commit.")
-            } else {
-                format!("Added precedent check to {name}, but git skips that hook because it {off}")
-            },
-        ),
-    };
-    let mut says = vec![says];
-    if change.is_some() && is_shared(repo, &path) {
-        says.push(format!("Commit {name} so others get it too."));
+            vec![format!(
+                "{name} isn't a shell script, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
+            )],
+        );
     }
-    Ok(Plan { path, change, says })
+    if folder.is_some() {
+        let how = match content {
+            Some(_) => format!("add these lines after the first line of {name}:"),
+            None if husky => format!("add these lines at the top of {name}:"),
+            None => after_first(),
+        };
+        return leave(
+            "This folder is inside a bigger git repo, so the pre-commit hook was left alone."
+                .to_string(),
+            format!("To check before each commit, {how}"),
+        );
+    }
+    if !inside(repo, &repo.hooks) {
+        return leave(
+            format!(
+                "Your git hooks are in {}, outside this repo, so they were left alone.",
+                repo.hooks.display()
+            ),
+            format!("To add the check there, {}", after_first()),
+        );
+    }
+    if husky {
+        return leave(
+            "Husky rewrites its hooks on every install, so the hook was left alone.".to_string(),
+            format!(
+                "Paste these lines at the top of {name}, or create that file with them:"
+            ),
+        );
+    }
+    if fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink()) {
+        return leave(
+            format!("{name} is a link to another file, so it was left alone."),
+            "Paste these lines after its first line:".to_string(),
+        );
+    }
+    let Some(before) = content else {
+        return (
+            Some(Change::New(with_block(b"#!/bin/sh\n", block))),
+            vec![format!(
+                "Added precedent check to {name}. It runs before each commit."
+            )],
+        );
+    };
+    if before.split(|&b| b == b'\n').any(|l| l.ends_with(b"\r")) {
+        return leave(
+            format!("{name} has Windows line endings, so it was left alone."),
+            "Save it with Unix line endings and run precedent init again, or paste these lines after its first line:"
+                .to_string(),
+        );
+    }
+    let says = if runs(path) {
+        format!("Added precedent check to {name}. It runs before each commit.")
+    } else {
+        format!(
+            "Added precedent check to {name}, but git skips that hook because it {}",
+            switch_on(&name)
+        )
+    };
+    let change = Change::Add {
+        after: with_block(before, block),
+        before: before.to_vec(),
+    };
+    (Some(change), vec![says])
+}
+
+fn is_husky(repo: &Repo) -> bool {
+    repo.hooks.file_name().is_some_and(|n| n == "_") && repo.hooks.join("h").is_file()
+}
+
+/// Git skips a hook that isn't executable. A path that doesn't exist counts as one that will.
+fn runs(path: &Path) -> bool {
+    fs::metadata(path).map_or(true, |m| m.permissions().mode() & 0o111 != 0)
+}
+
+fn switch_on(name: &str) -> String {
+    format!(
+        "isn't executable. To turn it on, run chmod +x {}.",
+        word(name)
+    )
+}
+
+pub fn plan(root: &Path, repo: &Repo) -> Plan {
+    let mut plan = Plan {
+        path: repo.hooks.join("pre-commit"),
+        change: None,
+        says: Vec::new(),
+    };
+    if fs::metadata(&repo.hooks).is_ok_and(|m| !m.is_dir()) {
+        plan.says.push(format!(
+            "{} isn't a folder, so git runs no hooks from it. No hook was added.",
+            repo.hooks.display()
+        ));
+        return plan;
+    }
+    // Husky rewrites the hooks folder, and runs the file of the same name one folder up.
+    let husky = is_husky(repo);
+    if husky && let Some(parent) = repo.hooks.parent() {
+        plan.path = parent.join("pre-commit");
+    }
+    let name = shown(root, &plan.path);
+    let block = block(repo.folder());
+    let content = match found(&plan.path) {
+        Found::Nothing => None,
+        Found::File(content) => Some(content),
+        Found::Other(why) => {
+            plan.says
+                .push(format!("{name} {why}, so it was left alone."));
+            return plan;
+        }
+    };
+
+    // The marks are looked for before anything is refused, so that lines pasted as told
+    // aren't asked for again.
+    let marks = content.as_deref().map_or(Marks::Neither, |c| marks(c, &block));
+    let fix = "Delete the line that says \">>> precedent\" or \"<<< precedent\" and what belongs to it, then run precedent init again.";
+    match marks {
+        Marks::Whole if husky || runs(&plan.path) => {
+            plan.says.push(format!("{name} already runs precedent check."));
+        }
+        Marks::Whole => plan.says.push(format!(
+            "{name} has the check, but git skips it because it {}",
+            switch_on(&name)
+        )),
+        Marks::Part => plan.says.push(format!(
+            "{name} has only part of the precedent block, so it was left alone. {fix}"
+        )),
+        Marks::Muddled => plan.says.push(format!(
+            "{name} has the precedent marks more than once or in the wrong order, so it was left alone. {fix}"
+        )),
+        Marks::Neither => {
+            let (change, says) =
+                without_block(root, repo, &plan.path, content.as_deref(), &block);
+            plan.change = change;
+            plan.says = says;
+            if plan.change.is_some() && is_shared(repo, &plan.path) {
+                let name = shown(root, &plan.path);
+                plan.says
+                    .push(format!("Commit {name} so others get it too."));
+            }
+        }
+    }
+    plan
 }
 
 /// Whether the hook is a file that goes into git, so it has to be committed to reach anyone else.
 fn is_shared(repo: &Repo, path: &Path) -> bool {
-    let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-    let Some(folder) = path.parent().map(real) else {
+    let Some(folder) = path.parent().and_then(real) else {
         return false;
     };
-    folder.starts_with(real(&repo.top))
-        && !folder.starts_with(real(&repo.common))
+    let under = |root: &Path| real(root).is_some_and(|root| folder.starts_with(root));
+    under(&repo.top)
+        && !under(&repo.common)
         && git::run(
             &repo.top,
             &["check-ignore", "-q", "--", &path.display().to_string()],
@@ -154,6 +400,10 @@ fn is_shared(repo: &Repo, path: &Path) -> bool {
 impl Plan {
     pub fn writes(&self) -> bool {
         self.change.is_some()
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     pub fn apply(&self) -> io::Result<()> {
@@ -167,9 +417,5 @@ impl Plan {
             }
             Some(Change::Add { before, after }) => write::replace(&self.path, before, after),
         }
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.path
     }
 }

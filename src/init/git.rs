@@ -19,6 +19,10 @@ pub struct Repo {
     pub common: PathBuf,
     /// Where git looks for hooks, following `core.hooksPath`.
     pub hooks: PathBuf,
+    /// Every worktree of the repo, the main one first.
+    pub worktrees: Vec<PathBuf>,
+    /// This folder from the top, empty at the top.
+    prefix: String,
 }
 
 /// The lines git prints for `args`, run in `root`.
@@ -49,11 +53,24 @@ impl Repo {
         let [hooks] = hooks.as_slice() else {
             return Err("git didn't say where its hooks are".to_string());
         };
+        let prefix = lines(root, &["rev-parse", "--show-prefix"])?.concat();
+        let worktrees = lines(&top, &["worktree", "list", "--porcelain"])?
+            .iter()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .map(PathBuf::from)
+            .collect();
         Ok(Repo {
             common: PathBuf::from(common),
             hooks: PathBuf::from(hooks),
+            prefix: prefix.trim_end_matches('/').to_string(),
+            worktrees,
             top,
         })
+    }
+
+    /// The folder `init` runs in, when that is inside the repo rather than its top.
+    pub fn folder(&self) -> Option<&str> {
+        (!self.prefix.is_empty()).then_some(&self.prefix)
     }
 }
 

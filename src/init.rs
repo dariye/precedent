@@ -59,10 +59,7 @@ fn setup(root: &Path, said: &mut Said) {
         }
     };
     let hook = match &git {
-        Git::Repo(repo) => match hook::plan(root, repo) {
-            Ok(plan) => Some(plan),
-            Err(why) => return said.fail(2, format!("precedent: {why}")),
-        },
+        Git::Repo(repo) => Some(hook::plan(root, repo)),
         _ => None,
     };
 
