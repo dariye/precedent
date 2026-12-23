@@ -54,13 +54,13 @@ Exit code 0 is a pass, 1 is a fail, and 2 means `check` couldn't run (§8). A mi
 
 ## 11. Changed decisions: **list the code citing them, never block**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.6. The CLI can't tell a wording fix from a real change, and one decision can be cited in 50 places. `impact` compares the branch with main and lists every place citing a decision that changed. CI prints the list on the PR, and the skill has the builder and reviewer go through it.
-**Refused:** warning until each place is edited or acknowledged, and blocking until every citing file is edited.
+Decided 2026-12-23. Reasoning: precedent-6vi.6, and RFC 0001, which an agent accepted for the user overnight. The CLI can't tell a wording fix from a real change, and one decision can be cited in 50 places. `impact` compares the working tree with the commit where the branch left main, so work not committed yet counts. It lists every place citing a decision that changed: code, tests and the records §9 checks. It takes no flag for the base (§21), so when main can't be found the error says what to fetch. CI prints the list in the job's log and on its summary page, which the PR links to, and that step never fails the job. The skill has the builder and reviewer go through it.
+**Refused:** warning until each place is edited or acknowledged, blocking until every citing file is edited, comparing only commits, a `--base` flag, and a comment on the PR, which needs a token that can write to it.
 
 ## 12. Decisions with no test: **a `**No test:**` line, shown only by `coverage`**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.7. A missing test is normal between deciding and building, and a warning there would push people to write a throwaway reason. `coverage` lists a decision with the line as deliberate, with its reason, and any other decision no test cites as a gap. The skill runs it during review.
-**Refused:** a `check` warning when both the line and a test are missing, and a list of exceptions in `precedent.toml`.
+Decided 2026-12-23. Reasoning: precedent-6vi.7, and RFC 0001, which an agent accepted for the user overnight. A missing test is normal between deciding and building, and a warning there would push people to write a throwaway reason. `coverage` lists a decision with the line as deliberate, with its reason, and any other decision no test cites as a gap. A test is a file under a `tests` path. The cost: a test written inside a code file doesn't count, so its decision shows as a gap. A line with no reason is still a gap, and a line on a decision that a test cites is listed as out of date. The skill runs it during review.
+**Refused:** a `check` warning when both the line and a test are missing, a list of exceptions in `precedent.toml`, and finding test code inside source files, which differs for each language.
 
 ## 13. RFC states: **Draft, Accepted or Refused, with an optional `Built:` line**
 
@@ -70,7 +70,7 @@ The status is the Status item in the RFC's first list, and the first of the word
 
 ## 14. Beads: **optional, and `init` offers to set it up**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.9. Beads holds the working record behind an RFC: its tasks, design notes, evidence and reasoning. The repo holds what a reader needs, because beads may not be in git. The CLI reads a bead id as plain text and never looks it up, so a clone and CI get the same result. `init --beads` sets beads up in the repo. If `bd` isn't installed, it prints the install command, and the skill offers to run it, because the CLI doesn't use the network (§7).
+Decided 2026-12-23. Reasoning: precedent-6vi.9, and RFC 0002, which an agent accepted for the user overnight. Beads holds the working record behind an RFC: its tasks, design notes, evidence and reasoning. The repo holds what a reader needs, because beads may not be in git. The CLI reads a bead id as plain text and never looks it up, so a clone and CI get the same result. `init --beads` sets beads up in the repo, with its files kept out of git and no agent files written. A repo that wants beads in git sets it up itself. If `bd` isn't installed, it prints the install command, and the skill offers to run it, because the CLI doesn't use the network (§7).
 **Refused:** requiring beads, and checking bead ids when beads is present.
 
 ## 15. GitHub remote: **private now, public later**
@@ -101,3 +101,22 @@ Decided 2026-12-23. Reasoning: precedent-mup. The problem is the one big organis
 
 Decided 2026-12-23. Reasoning: precedent-mup. How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The four checks in `PRODUCT.md` say when precedent itself is finished. The skill asks for the trail, and `check` stays quiet when it's missing (§6).
 **Refused:** a `check` warning for a decision with no reason.
+
+## 21. Developer experience: **plain, simple and human**
+
+Decided 2026-12-23 by the user: "the devx needs to be plain, simple and human." It covers the commands, flags, output, errors, `precedent.toml`, the README and the skill. That means few flags, defaults that work, output a person understands on first read, and errors that say what to do next.
+
+## 22. `status`, `impact` and `coverage`: **they report, and `check` stays the only gate**
+
+Decided 2026-12-23 by an agent the user asked to decide overnight. Reasoning: RFC 0001. A second command that fails on `check`'s errors would be a second gate, so the three only say how many there are and that their list may be incomplete. They do stop when the decisions file can't be read, because an empty list would read as nothing to do. Only `status` takes `--json`, because the skill is its one reader (§21). `check` counts the citations under each path, because a wrong folder that exists would otherwise pass with no sign that nothing was read.
+**Refused:** failing on `check`'s errors, which would make a second gate, `--json` on `impact` and `coverage`, a version number in the JSON, and a warning for a folder with no citations, which would fail a new repo under `--strict`.
+
+## 23. What `init` writes: **only what is missing, from a guess it prints**
+
+Decided 2026-12-23 by an agent the user asked to decide overnight. Reasoning: RFC 0002. `init` asks no questions and takes no flag but `--beads` (§14, §21). It guesses the layout, writes `precedent.toml`, and prints what it wrote, what it left alone and what to do next, because the file is meant to be read and corrected (§8). It never replaces or deletes a file. The one file it adds to is a git hook that is already there, as a marked block. With no decisions file it writes one with no entry, which is not writing a decision (§7). The hook lets a commit through when `precedent` isn't installed and says so, because CI still checks. The CI job is its own file and waits for the first release, because there is nothing to install before then.
+**Refused:** asking questions, which stops agents and scripts, stopping when there is no decisions file, replacing a hook, editing an existing workflow file, and reading the end of a folder's name, which takes `latest` for tests.
+
+## 24. The skill: **the old skill's jobs, installed in one place, settled by the user**
+
+Decided 2026-12-23 by an agent the user asked to decide overnight. Reasoning: RFC 0003. `skill install` takes no flags and has one place to write (§21). It never removes `storyboard` and never writes over a file someone edited, because neither can be undone. The skill does the eight jobs `storyboard` did. It drops what a decision refused or the CLI now does: the second format (§6), superseded marks and amendment notes (§1), the Withdrawn status (§13), the short forms such as `/decide` (§17), the scripts and the one-time shortening command. A decision is written only when the user confirmed it in one restated line, or asked someone to decide in their place. Then the entry says who decided, so the user can find it and overturn it. An RFC is never accepted in the session that drafted it.
+**Refused:** `--project`, `--dir` and `--force` flags, removing the old skill for the user, writing over edited files, and letting only the user's own confirmation count, which would forbid a decision the user handed over.

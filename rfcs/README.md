@@ -4,6 +4,6 @@ Proposals that change `PRODUCT.md` or `DECISIONS.md`. A draft is a proposal, not
 
 | RFC | Title | Status | Decision |
 | --- | --- | --- | --- |
-| [0001](0001-status-impact-coverage.md) | status, impact and coverage | Draft | |
-| [0002](0002-init.md) | init | Draft | |
-| [0003](0003-skill.md) | The skill and skill install | Draft | |
+| [0001](0001-status-impact-coverage.md) | status, impact and coverage | Accepted 2026-12-23 | §11, §12, §22 |
+| [0002](0002-init.md) | init | Accepted 2026-12-23 | §14, §23 |
+| [0003](0003-skill.md) | The skill and skill install | Accepted 2026-12-23 | §24 |
