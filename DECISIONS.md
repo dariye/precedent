@@ -63,3 +63,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.7. A missing test is normal between
 
 Decided 2026-12-23. Reasoning: precedent-6vi.8. Approval and progress are separate facts, and RFCs are often built in parts. The line says what shipped and when, such as `Built: 2026-12-03, slices 1-4`. The builder adds it in the PR that finishes the work, so the user's merge confirms it. `status` lists accepted RFCs without it as not marked built, and `check` says nothing.
 **Refused:** Built as a third status, and leaving progress to beads.
+
+## 14. Beads: **optional, and `init` offers to set it up**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.9. Beads holds the working record behind an RFC: its tasks, design notes, evidence and reasoning. The repo holds what a reader needs, because beads may not be in git. The CLI reads a bead id as plain text and never looks it up, so a clone and CI get the same result. `init --beads` sets beads up in the repo. If `bd` isn't installed, it prints the install command, and the skill offers to run it, because the CLI doesn't use the network (§7).
+**Refused:** requiring beads, and checking bead ids when beads is present.

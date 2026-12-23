@@ -29,6 +29,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - Every finding points at a file, and a line where there is one, and says how to fix it. **Proposed.**
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
 - The CLI never edits a decision or a rule (§7).
+- Beads is optional. A bead id is plain text to the CLI, never looked up and never reported. `init --beads` sets beads up, or prints the install command when `bd` is missing. The skill offers to run that command (§14).
+- Anything a reader needs to follow a decision or build an RFC is in the repo, not only in beads (§14).
 - A pass is never described as proof that code follows a decision (§7).
 
 ## Commands
@@ -39,5 +41,5 @@ All **Proposed**. Each waits on the decisions its build task needs.
 - `status --json`: what the skill reads.
 - `impact`: the code and tests citing each decision this branch changed. `impact §7` shows one decision.
 - `coverage`: decisions no test cites, split into deliberate and gaps.
-- `init`: set up a repo.
+- `init`: set up a repo. `init --beads` sets up beads too.
 - `skill install`: install the matching skill.
