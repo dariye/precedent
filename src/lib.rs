@@ -1,0 +1,9 @@
+//! precedent: checks that rules, decisions, RFCs, code and tests agree.
+
+mod check;
+pub mod citations;
+pub mod config;
+pub mod files;
+pub mod records;
+
+pub use check::{Finding, Level, Report, check};
