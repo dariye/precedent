@@ -296,8 +296,9 @@ fn scanned(repo: &Repo) -> String {
         }
     }
     if let Some(entries) = &repo.decisions {
+        // "in the file", so the count isn't taken for how many decisions are cited.
         parts.push(format!(
-            "{} ({}, {})",
+            "{} ({}, {} in the file)",
             repo.decisions_path,
             count(entries.len(), "decision"),
             cited(Kind::Decisions)

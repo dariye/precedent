@@ -76,7 +76,7 @@ fn check_shows_the_citations_found_under_each_path() {
     let t = repo();
     assert_eq!(
         scanned(&t),
-        "Scanned PRODUCT.md (1 citation), DECISIONS.md (2 decisions, 1 citation), rfcs (2 RFCs, 3 citations), src (1 file, 0 citations), tests (1 file, 3 citations)."
+        "Scanned PRODUCT.md (1 citation), DECISIONS.md (2 decisions, 1 citation in the file), rfcs (2 RFCs, 3 citations), src (1 file, 0 citations), tests (1 file, 3 citations)."
     );
 }
 
@@ -150,7 +150,7 @@ fn an_entry_keeps_its_title_choice_lines_text_and_date() {
     let t = repo();
     t.write(
         "DECISIONS.md",
-        "# Decisions\n\n## 1. Loan `length`: **two weeks**\n\nDecided 2025-01-15.\n\n## 2. Late fees \u{2014} **none**\n\nText.\n## 2. Holds\n",
+        "# Decisions\n\n## 1. Loan `length`: **two weeks**\n\nDecided 2025-01-15.\n\n## 2. Late fees \u{2014} **none**\n\nText.\n## 2. Holds\n## 3. Fines: **small** and **rare**\n",
     );
     let entries = Repo::load(t.path()).unwrap().decisions.unwrap();
     let got: Vec<_> = entries
@@ -180,6 +180,7 @@ fn an_entry_keeps_its_title_choice_lines_text_and_date() {
             ),
             ("2", "Late fees", 7, 9, None, Some("none")),
             ("2", "Holds", 10, 10, None, None),
+            ("3", "Fines", 11, 11, None, Some("small rare")),
         ]
     );
     assert_eq!(
@@ -243,7 +244,7 @@ fn an_rfc_keeps_its_title_built_line_and_the_decisions_it_names() {
     t.write(
         "rfcs/0001-loans.md",
         format!(
-            "# {}: Loans\n\n- **Status**: Accepted\n- **Decision**: {}, {}\n- **built**: 2025-02-01, part A\n  and more\n",
+            "# {}: Loans\n\n- **built**: 2025-02-01, part A\n  and more\n- **Status**: Accepted\n- **Decision**: {}, {}\n",
             rfc("0001"),
             decision(1),
             decision(2)
@@ -294,4 +295,21 @@ fn an_rfc_keeps_its_title_built_line_and_the_decisions_it_names() {
             ),
         ]
     );
+}
+
+// `Built:` says what shipped on its own line, so nothing below that line is part of it (§13).
+#[test]
+fn a_built_line_ends_where_its_line_does() {
+    let cases = [
+        ("- Built: 2025-02-01\n  - part A\n", Some("2025-02-01")),
+        ("- Built: 2025-02-01\n\n  Later text.\n", Some("2025-02-01")),
+        ("- Built:\n  - part A\n", None),
+        ("- Built:\n\n  Later text.\n", None),
+    ];
+    for (item, want) in cases {
+        let t = repo();
+        t.write("rfcs/0002-holds.md", format!("- Status: Draft\n{item}"));
+        let model = Repo::load(t.path()).unwrap();
+        assert_eq!(rfcs(&model)[1].built.as_deref(), want, "{item:?}");
+    }
 }
