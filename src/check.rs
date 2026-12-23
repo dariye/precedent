@@ -133,7 +133,10 @@ fn load(path: &Path) -> Loaded {
 }
 
 fn label(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
+    match path.to_string_lossy().replace('\\', "/") {
+        shown if shown.is_empty() => ".".to_string(),
+        shown => shown,
+    }
 }
 
 fn count(n: usize, word: &str) -> String {

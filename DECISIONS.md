@@ -65,7 +65,7 @@ Decided 2026-12-23. Reasoning: precedent-6vi.7. A missing test is normal between
 ## 13. RFC states: **Draft, Accepted or Refused, with an optional `Built:` line**
 
 Decided 2026-12-23. Reasoning: precedent-6vi.8, precedent-m1c. Approval and progress are separate facts, and RFCs are often built in parts. The line says what shipped and when, such as `Built: 2026-12-03, slices 1-4`. The builder adds it in the PR that finishes the work, so the user's merge confirms it. `status` lists accepted RFCs without it as not marked built, and `check` says nothing.
-The status is the Status item in the RFC's first list, and the first of the words draft, accepted or refused in it, in any case, wins. So "Part A accepted 2026-12-03" is Accepted, and a status holding both draft and accepted counts as Draft when that comes first. A status with none of the three is a warning (§10). The decision an RFC became is any `§N` in its header or in the index's Decision column.
+The status is the Status item in the RFC's first list, and the first of the words draft, accepted or refused in it, in any case, wins. So "Part A accepted 2025-05-01" is Accepted, and a status holding both draft and accepted counts as Draft when that comes first. A status with none of the three is a warning (§10). The decision an RFC became is any `§N` in its header or in the index's Decision column.
 **Refused:** Built as a third status, leaving progress to beads, exact words only, which would turn "Part A accepted" into an unknown status, and silence on a status it doesn't know, which would hide an accepted RFC.
 
 ## 14. Beads: **optional, and `init` offers to set it up**

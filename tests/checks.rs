@@ -348,6 +348,12 @@ fn the_git_folder_and_a_git_file_are_never_read() {
     );
     t.write(".git/hooks/sample", format!("# {}\n", decision(99)));
     assert!(findings(&t).is_empty());
+    // The whole repo is listed, and the summary names it as a dot.
+    assert!(
+        run(t.path(), &["check"])
+            .out
+            .contains("Scanned DECISIONS.md (1 decision), . (")
+    );
     let t = repo(&[(".git", &format!("gitdir: {}\n", decision(99)))]);
     t.write(
         "precedent.toml",
