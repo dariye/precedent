@@ -32,10 +32,15 @@ struct Raw {
     ignore: Option<Vec<Spanned<String>>>,
 }
 
-/// Reads `precedent.toml` in `root`. The error says why `check` can't run.
+/// Reads `precedent.toml` in `root`. The error says why a command can't run.
 pub fn load(root: &Path) -> Result<Config, String> {
     let text = std::fs::read_to_string(root.join("precedent.toml")).map_err(|e| {
-        format!("can't read precedent.toml in {}: {e}. Run check from the repo root, or create a precedent.toml there that lists decisions and the other keys you use.", root.display())
+        let what = if e.kind() == std::io::ErrorKind::NotFound {
+            format!("there is no precedent.toml in {}", root.display())
+        } else {
+            format!("can't read precedent.toml in {}: {}", root.display(), e.kind())
+        };
+        format!("{what}. Run precedent from the repo root, or create a precedent.toml there with a line such as decisions = \"DECISIONS.md\".")
     })?;
     parse(&text)
 }
