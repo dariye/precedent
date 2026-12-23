@@ -6,5 +6,6 @@ kind = "unknown-rfc"
 level = "error"
 file = "src/reminders.py"
 line = 3
+cites = "RFC 0099"
 problem = "RFC 0099 is cited but rfcs has no RFC 0099. The §4 after it is not a decision citation and gets no finding of its own."
 fix = "Cite an existing RFC, or add RFC 0099."

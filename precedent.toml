@@ -1,0 +1,5 @@
+rules = "PRODUCT.md"
+decisions = "DECISIONS.md"
+rfcs = "rfcs"
+code = ["src", "scripts"]
+tests = ["tests"]

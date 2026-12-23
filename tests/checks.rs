@@ -1,0 +1,881 @@
+//! Cases that need their own folder: bad config, missing and unreadable files, which files are read.
+//! Citations are built as the tests run, so this file never holds one that `check` would read.
+
+mod common;
+
+use common::{Temp, copy_dir, examples_dir, run, run_with_home};
+use precedent::{Finding, Level, check};
+
+const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
+
+fn decision(n: u32) -> String {
+    format!("§{n}")
+}
+
+fn rfc(n: &str) -> String {
+    format!("RFC {n}")
+}
+
+/// A small repo with one decision and one code folder.
+fn repo(extra: &[(&str, &str)]) -> Temp {
+    let t = Temp::new("repo");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    t.write("DECISIONS.md", DECISIONS);
+    t.write("src/a.py", "x = 1\n");
+    for (path, content) in extra {
+        t.write(path, content);
+    }
+    t
+}
+
+fn findings(t: &Temp) -> Vec<Finding> {
+    check(t.path()).unwrap().findings
+}
+
+fn one(found: &[Finding], kind: &str, file: &str) {
+    assert_eq!(
+        found.len(),
+        1,
+        "expected one {kind} in {file}, got {found:#?}"
+    );
+    assert_eq!(found[0].kind, kind);
+    assert_eq!(found[0].file, file);
+}
+
+#[test]
+fn a_repo_with_nothing_wrong_passes() {
+    let t = repo(&[]);
+    assert!(findings(&t).is_empty());
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}{}", out.out, out.err);
+    assert!(out.out.contains("The links and records hold up."));
+    assert!(
+        !out.out.contains("follows"),
+        "a pass must never claim the code follows a decision"
+    );
+}
+
+#[test]
+fn a_config_that_cannot_be_used_stops_with_exit_code_2() {
+    let cases: [(&str, Option<&str>, &str); 9] = [
+        ("no precedent.toml", None, "precedent.toml"),
+        ("broken toml", Some("decisions = "), "precedent.toml"),
+        (
+            "an unknown key",
+            Some("decisions = \"DECISIONS.md\"\ndecison = \"x\"\n"),
+            "decison",
+        ),
+        ("no decisions key", Some("code = [\"src\"]\n"), "decisions"),
+        (
+            "a list where a path goes",
+            Some("decisions = [\"DECISIONS.md\"]\n"),
+            "decisions",
+        ),
+        (
+            "an absolute path",
+            Some("decisions = \"/etc/hosts\"\n"),
+            "decisions lists /etc/hosts, which is an absolute path",
+        ),
+        (
+            "a path that goes up",
+            Some("decisions = \"DECISIONS.md\"\ncode = [\"src\", \"../outside\"]\n"),
+            "code lists ../outside",
+        ),
+        (
+            "a path that goes up in the middle",
+            Some("decisions = \"DECISIONS.md\"\nignore = [\"src/../src\"]\n"),
+            "ignore lists src/../src",
+        ),
+        (
+            "a path where a list goes",
+            Some("decisions = \"DECISIONS.md\"\ncode = \"src\"\n"),
+            "code",
+        ),
+    ];
+    for (what, config, mention) in cases {
+        let t = repo(&[]);
+        match config {
+            Some(text) => t.write("precedent.toml", text),
+            None => std::fs::remove_file(t.path().join("precedent.toml")).unwrap(),
+        }
+        let err = check(t.path())
+            .err()
+            .unwrap_or_else(|| panic!("{what}: should not run"));
+        assert!(
+            err.contains(mention),
+            "{what}: {err:?} should mention {mention:?}"
+        );
+        let out = run(t.path(), &["check"]);
+        assert_eq!(out.code, 2, "{what}: exit code, {}{}", out.out, out.err);
+        assert!(out.err.contains(mention), "{what}: stderr {:?}", out.err);
+    }
+}
+
+#[test]
+fn a_missing_decisions_file_is_one_error_and_hides_what_depends_on_it() {
+    let t = repo(&[("src/b.py", &format!("# {}\n", decision(99)))]);
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    one(&findings(&t), "missing-path", "precedent.toml");
+}
+
+#[test]
+fn a_missing_rfcs_folder_is_one_error_and_hides_what_depends_on_it() {
+    let t = repo(&[("src/b.py", &format!("# {}\n", rfc("0099")))]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    one(&findings(&t), "missing-path", "precedent.toml");
+}
+
+#[test]
+fn a_missing_rules_file_is_one_error() {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\n",
+    );
+    one(&findings(&t), "missing-path", "precedent.toml");
+}
+
+#[test]
+fn citing_an_rfc_with_no_rfcs_key_is_an_error_that_says_so() {
+    let t = repo(&[("src/b.py", &format!("# {}\n", rfc("0012")))]);
+    let found = findings(&t);
+    one(&found, "unknown-rfc", "src/b.py");
+    assert!(
+        found[0].problem.contains("no RFC folder"),
+        "{}",
+        found[0].problem
+    );
+    assert_eq!(found[0].line, Some(1));
+}
+
+#[test]
+fn keys_left_out_are_named_in_the_summary() {
+    let t = repo(&[]);
+    let out = run(t.path(), &["check"]);
+    assert!(
+        out.out
+            .contains("Not listed in precedent.toml: rules, rfcs, tests, ignore."),
+        "{}",
+        out.out
+    );
+}
+
+#[test]
+fn a_zero_byte_in_the_rules_decisions_or_an_rfc_is_an_error() {
+    let bad = b"## 1. Loan length: **two weeks**\0\n";
+    let t = repo(&[
+        ("PRODUCT.md", "# Rules\n"),
+        ("rfcs/README.md", "# RFCs\n"),
+        ("rfcs/0001-a.md", "- **Status**: Draft\n"),
+    ]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    for file in ["PRODUCT.md", "DECISIONS.md", "rfcs/0001-a.md"] {
+        let t2 = Temp::new("zero");
+        copy_dir(t.path(), t2.path());
+        t2.write(file, bad);
+        let found = findings(&t2);
+        let reported: Vec<_> = found
+            .iter()
+            .filter(|f| f.kind == "unreadable-file" && f.level == Level::Error)
+            .collect();
+        assert_eq!(reported.len(), 1, "{file}: {found:#?}");
+        assert_eq!(reported[0].file, file);
+    }
+}
+
+#[test]
+fn a_zero_byte_in_code_is_skipped_and_counted_not_an_error() {
+    let t = repo(&[]);
+    t.write("src/blob.dat", b"a\0 see \xc2\xa7999");
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+    assert!(out.out.contains("1 file that isn't text"), "{}", out.out);
+}
+
+#[test]
+fn text_that_is_not_utf8_is_an_error_wherever_it_sits() {
+    let t = repo(&[]);
+    t.write("src/old.py", b"# caf\xe9 \xa7 1\n");
+    one(&findings(&t), "unreadable-file", "src/old.py");
+    let t = repo(&[]);
+    t.write("PRODUCT.md", b"# caf\xe9\n");
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\n",
+    );
+    one(&findings(&t), "unreadable-file", "PRODUCT.md");
+}
+
+#[test]
+fn a_file_under_both_code_and_tests_is_read_once() {
+    let t = repo(&[("src/b.py", &format!("# {}\n", decision(99)))]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\ntests = [\"src\"]\n",
+    );
+    one(&findings(&t), "unknown-decision", "src/b.py");
+}
+
+#[test]
+fn the_same_files_always_give_the_same_output() {
+    let repo = examples_dir().join("two-unknown-decisions").join("repo");
+    let first = run(&repo, &["check"]);
+    for _ in 0..5 {
+        let again = run(&repo, &["check"]);
+        assert_eq!(first.out, again.out);
+    }
+    assert_eq!(first.code, 1);
+}
+
+#[test]
+fn clean_variations_passes_outside_any_git_repo_and_counts_what_it_left_out() {
+    let t = Temp::new("variations");
+    copy_dir(
+        &examples_dir().join("clean-variations").join("repo"),
+        t.path(),
+    );
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}{}", out.out, out.err);
+    assert!(
+        out.out.contains(
+            "Left out 1 file named by .gitignore, 1 file that isn't text, 1 link to a folder and 0 files in the docs/proposals folder."
+        ),
+        "{}",
+        out.out
+    );
+}
+
+/// A repo whose only citation of a missing decision sits in `src/a.py`.
+fn repo_with_bad_file() -> Temp {
+    repo(&[("src/a.py", &format!("# {}\n", decision(99)))])
+}
+
+fn assert_still_read(t: &Temp, home: &std::path::Path) {
+    let out = run_with_home(t.path(), &["check"], home);
+    assert_eq!(
+        out.code, 1,
+        "the file should still be read:\n{}{}",
+        out.out, out.err
+    );
+    assert!(out.out.contains("src/a.py:1: error:"), "{}", out.out);
+}
+
+#[test]
+fn a_file_named_only_in_git_info_exclude_is_still_read() {
+    let t = repo_with_bad_file();
+    t.write(".git/info/exclude", "a.py\n");
+    assert_still_read(&t, &std::env::temp_dir().join("precedent-no-home"));
+}
+
+#[test]
+fn a_file_named_only_in_a_dot_ignore_file_is_still_read() {
+    let t = repo_with_bad_file();
+    t.write(".ignore", "a.py\n");
+    assert_still_read(&t, &std::env::temp_dir().join("precedent-no-home"));
+}
+
+#[test]
+fn a_file_named_only_in_the_global_ignore_file_is_still_read() {
+    let t = repo_with_bad_file();
+    let home = Temp::new("home");
+    home.write(".config/git/ignore", "a.py\n");
+    assert_still_read(&t, home.path());
+}
+
+#[test]
+fn a_file_named_only_by_a_parent_folders_gitignore_is_still_read() {
+    let parent = Temp::new("parent");
+    parent.write(".gitignore", "a.py\n");
+    let inner = parent.path().join("inner");
+    let t = repo_with_bad_file();
+    copy_dir(t.path(), &inner);
+    let out = run(&inner, &["check"]);
+    assert_eq!(out.code, 1, "{}{}", out.out, out.err);
+}
+
+#[test]
+fn a_file_named_by_the_repos_own_gitignore_is_left_out_and_counted() {
+    let t = repo_with_bad_file();
+    t.write(".gitignore", "a.py\n");
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}{}", out.out, out.err);
+    assert!(
+        out.out.contains("Left out 1 file named by .gitignore"),
+        "{}",
+        out.out
+    );
+}
+
+#[test]
+fn a_link_to_a_folder_is_not_followed() {
+    let t = repo(&[("elsewhere/b.py", &format!("# {}\n", decision(99)))]);
+    std::os::unix::fs::symlink("../elsewhere", t.path().join("src/shared")).unwrap();
+    assert!(findings(&t).is_empty());
+}
+
+#[test]
+fn a_hidden_folder_and_a_file_with_no_extension_are_read() {
+    let t = repo(&[("src/.jobs/run", &format!("# {}\n", decision(99)))]);
+    one(&findings(&t), "unknown-decision", "src/.jobs/run");
+}
+
+#[test]
+fn findings_come_out_sorted_by_file_then_line() {
+    // The finding in precedent.toml is made first, and the citation sits above the warning it follows.
+    let t = Temp::new("sorted");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ntests = [\"gone\"]\n",
+    );
+    t.write(
+        "DECISIONS.md",
+        format!(
+            "# Decisions\n\n_See {}._\n\n## 1. Loan length: **two weeks**\n",
+            decision(99)
+        ),
+    );
+    let order: Vec<_> = findings(&t)
+        .iter()
+        .map(|f| (f.file.clone(), f.line))
+        .collect();
+    let want = [
+        ("DECISIONS.md", Some(3)),
+        ("DECISIONS.md", Some(5)),
+        ("precedent.toml", Some(2)),
+    ];
+    assert_eq!(order, want.map(|(f, l)| (f.to_string(), l)));
+}
+
+#[test]
+fn the_git_folder_and_a_git_file_are_never_read() {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\".\"]\n",
+    );
+    t.write(".git/hooks/sample", format!("# {}\n", decision(99)));
+    assert!(findings(&t).is_empty());
+    // The whole repo is listed, and the summary names it as a dot.
+    assert!(
+        run(t.path(), &["check"])
+            .out
+            .contains("Scanned DECISIONS.md (1 decision), . (")
+    );
+    let t = repo(&[(".git", &format!("gitdir: {}\n", decision(99)))]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\".\"]\n",
+    );
+    assert!(findings(&t).is_empty());
+}
+
+/// A repo with one RFC, whose header status and body are given.
+fn repo_with_rfc(status: &str, body: &str) -> Temp {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\n",
+    );
+    t.write("rfcs/README.md", "# RFCs\n\n| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | A | - | |\n");
+    t.write(
+        "rfcs/0001-a.md",
+        format!("# A\n\n- **Status**: {status}\n\n{body}\n"),
+    );
+    t
+}
+
+#[test]
+fn citations_in_an_rfc_with_an_unknown_status_are_not_checked() {
+    let t = repo_with_rfc("Parked", &format!("This leans on {}.", decision(99)));
+    one(&findings(&t), "rfc-unknown-status", "rfcs/0001-a.md");
+}
+
+#[test]
+fn a_status_with_both_draft_and_accepted_counts_as_the_first() {
+    let t = repo_with_rfc(
+        "Draft, to be accepted by the shop",
+        &format!("This leans on {}.", decision(99)),
+    );
+    assert!(findings(&t).is_empty());
+}
+
+#[test]
+fn bold_before_the_colon_is_a_title_not_a_choice() {
+    // No colon at all, and bold only before the colon.
+    for heading in ["## 1. **Loan length**", "## 1. **Loan**: two weeks"] {
+        let t = repo(&[]);
+        t.write(
+            "DECISIONS.md",
+            format!("# Decisions\n\n{heading}\n\nDecided 2025-01-15.\n"),
+        );
+        let found = findings(&t);
+        one(&found, "decision-without-choice", "DECISIONS.md");
+        assert_eq!(found[0].line, Some(3), "{heading}");
+    }
+}
+
+#[test]
+fn a_section_after_a_link_counts_unless_the_link_is_an_rfc() {
+    let rfc_link = format!("[{}](x.md) {}", rfc("0001"), decision(99));
+    let other_link = format!("[the log](x.md) {}", decision(99));
+    let t = repo_with_rfc("Draft", "Text.");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    t.write("src/a.py", format!("# {rfc_link}\n"));
+    assert!(
+        findings(&t).is_empty(),
+        "a link between an RFC and its section"
+    );
+    t.write("src/a.py", format!("# {other_link}\n"));
+    one(&findings(&t), "unknown-decision", "src/a.py");
+}
+
+#[test]
+fn a_reader_that_stops_early_does_not_change_the_exit_code() {
+    use std::io::Read;
+    let many: String = (0..5000)
+        .map(|i| format!("# {} {i}\n", decision(99)))
+        .collect();
+    let t = repo(&[("src/many.py", &many)]);
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_precedent"))
+        .arg("check")
+        .current_dir(t.path())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut out = child.stdout.take().unwrap();
+    let mut first = [0u8; 10];
+    out.read_exact(&mut first).unwrap();
+    drop(out);
+    let done = child.wait_with_output().unwrap();
+    assert_eq!(
+        done.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    assert!(
+        done.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+}
+
+fn config_with_code() -> &'static str {
+    "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n"
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_is_reported_at_the_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    let t = repo(&[("src/secret/x.py", "x = 1\n")]);
+    let dir = t.path().join("src/secret");
+    let _restore = Restore(dir.clone());
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&dir).is_ok() {
+        return; // running as root, where nothing is unreadable
+    }
+    let found = findings(&t);
+    one(&found, "unreadable-file", "src/secret");
+    assert!(
+        !found[0].problem.contains(t.path().to_str().unwrap()),
+        "{}",
+        found[0].problem
+    );
+}
+
+#[test]
+fn a_named_pipe_is_an_error_and_is_never_opened() {
+    let t = repo(&[]);
+    let made = std::process::Command::new("mkfifo")
+        .arg(t.path().join("src/pipe"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_precedent"))
+        .arg("check")
+        .current_dir(t.path())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let start = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > std::time::Duration::from_secs(10) {
+            child.kill().unwrap();
+            panic!("check hung on a named pipe");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("src/pipe: error:"));
+}
+
+#[test]
+fn one_leading_byte_order_mark_is_ignored_in_every_kind_of_file() {
+    let bom = "\u{feff}";
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    t.write(
+        "PRODUCT.md",
+        format!(
+            "{bom}# Rules\n\n- Loans last two weeks, see {}.\n",
+            decision(1)
+        ),
+    );
+    t.write(
+        "DECISIONS.md",
+        format!("{bom}## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n"),
+    );
+    t.write("rfcs/README.md", format!("{bom}| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | A | Accepted | |\n"));
+    t.write(
+        "rfcs/0001-a.md",
+        format!(
+            "{bom}- **Status**: Accepted\n- **Decision**: {}\n",
+            decision(1)
+        ),
+    );
+    t.write("src/a.py", format!("{bom}# {}\n", decision(1)));
+    assert!(findings(&t).is_empty(), "{:#?}", findings(&t));
+    assert!(
+        run(t.path(), &["check"])
+            .out
+            .contains("DECISIONS.md (1 decision)")
+    );
+}
+
+#[test]
+fn a_leading_zero_in_a_decision_number_is_part_of_the_number() {
+    let t = repo(&[]);
+    t.write(
+        "DECISIONS.md",
+        "# Decisions\n\n## 07. Loan length: **two weeks**\n\nDecided 2025-01-15.\n",
+    );
+    t.write("src/a.py", format!("# {}\n", decision(7)));
+    one(&findings(&t), "unknown-decision", "src/a.py");
+    t.write("src/a.py", format!("# §{}\n", "07"));
+    assert!(findings(&t).is_empty());
+}
+
+#[test]
+fn a_rfc_number_that_is_not_four_digits_says_so_in_the_fix() {
+    let t = repo_with_rfc("Draft", "Text.");
+    t.write("precedent.toml", config_with_code());
+    t.write("src/a.py", format!("# {}\n", rfc("012")));
+    let found = findings(&t);
+    one(&found, "unknown-rfc", "src/a.py");
+    assert!(found[0].fix.contains("four digits"), "{}", found[0].fix);
+}
+
+#[test]
+fn the_index_decision_is_read_from_the_decision_column_only() {
+    let t = repo_with_rfc("Accepted", "Text.");
+    t.write("rfcs/README.md", format!("| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | Loans, see {} | Accepted | |\n", decision(1)));
+    one(
+        &findings(&t),
+        "accepted-rfc-without-decision",
+        "rfcs/0001-a.md",
+    );
+}
+
+#[test]
+fn a_level_three_heading_is_not_a_decision() {
+    let t = repo(&[("src/b.py", &format!("# {}\n", decision(6)))]);
+    t.write("DECISIONS.md", "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n\n### 6. Step: **x**\n\nDecided 2025-01-16.\n");
+    one(&findings(&t), "unknown-decision", "src/b.py");
+}
+
+#[test]
+fn an_unnumbered_heading_ends_the_entry_before_it() {
+    let t = repo(&[]);
+    t.write(
+        "DECISIONS.md",
+        "# Decisions\n\n## 1. Loan length: **two weeks**\n\n## Notes\n\nDecided 2025-01-15.\n",
+    );
+    let found = findings(&t);
+    one(&found, "decision-without-date", "DECISIONS.md");
+    assert_eq!(found[0].line, Some(3));
+}
+
+/// A repo whose whole tree is listed as code, and whose record files each hold a broken citation.
+fn repo_listing_everything_as_code() -> Temp {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\".\"]\n",
+    );
+    t.write(
+        "PRODUCT.md",
+        format!("# Rules\n\nWrite a citation as `{}`.\n", decision(99)),
+    );
+    t.write(
+        "rfcs/README.md",
+        "| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | A | Draft | |\n",
+    );
+    t.write(
+        "rfcs/0001-a.md",
+        format!("- **Status**: Draft\n\nLeans on {}.\n", decision(98)),
+    );
+    t
+}
+
+#[test]
+fn a_record_file_inside_a_listed_code_folder_is_read_once_as_a_record() {
+    let t = repo_listing_everything_as_code();
+    assert!(findings(&t).is_empty(), "{:#?}", findings(&t));
+    // A broken citation in the decisions file is reported once, not once as a record and once as code.
+    t.write(
+        "DECISIONS.md",
+        format!("{DECISIONS}\nIt follows {}.\n", decision(99)),
+    );
+    one(&findings(&t), "unknown-decision", "DECISIONS.md");
+    // An ordinary file in the same folder is still read.
+    t.write("DECISIONS.md", DECISIONS);
+    t.write("notes.txt", format!("see {}\n", decision(99)));
+    one(&findings(&t), "unknown-decision", "notes.txt");
+}
+
+#[test]
+fn files_kept_out_because_they_are_rfc_files_are_counted_in_the_summary() {
+    // The whole repo is the rfcs folder, so the file in src is left out and counted.
+    let t = repo(&[("src/a.py", &format!("# {}\n", decision(99)))]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \".\"\ncode = [\"src\"]\n",
+    );
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+    assert!(
+        out.out.contains("and 1 file in the . folder."),
+        "{}",
+        out.out
+    );
+    // A code folder listed inside the rfcs folder.
+    let t = repo(&[
+        ("rfcs/tools/a.py", &format!("# {}\n", decision(99))),
+        ("rfcs/tools/b.py", "x = 1\n"),
+    ]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"rfcs/tools\"]\n",
+    );
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+    assert!(
+        out.out.contains("and 2 files in the rfcs folder."),
+        "{}",
+        out.out
+    );
+}
+
+#[test]
+fn a_citation_with_a_leading_zero_is_not_the_decision_without_one() {
+    // Only decision 7 exists, and the citation has a leading zero.
+    let t = repo(&[]);
+    t.write(
+        "DECISIONS.md",
+        "# Decisions\n\n## 7. Loan length: **two weeks**\n\nDecided 2025-01-15.\n",
+    );
+    t.write("src/a.py", format!("# §{}\n", "07"));
+    one(&findings(&t), "unknown-decision", "src/a.py");
+}
+
+/// Runs the same checks twice: with and without an RFC citation in the code.
+fn rfcs_unreadable_gives_one_error(t: &Temp, why: &str) {
+    for cite in [false, true] {
+        let body = if cite {
+            format!("# {}\n", rfc("0001"))
+        } else {
+            "x = 1\n".to_string()
+        };
+        t.write("src/a.py", body);
+        let found = findings(t);
+        one(&found, "unreadable-file", "rfcs");
+        assert!(found[0].problem.contains(why), "{}", found[0].problem);
+        assert!(
+            !found[0].problem.contains(t.path().to_str().unwrap()),
+            "{}",
+            found[0].problem
+        );
+        assert!(!found[0].fix.trim().is_empty());
+        assert_eq!(found[0].level, Level::Error);
+        // The summary must not claim the folder holds no RFCs when it could not be read.
+        let out = run(t.path(), &["check"]);
+        assert_eq!(out.code, 1, "{}{}", out.out, out.err);
+        assert!(!out.out.contains("0 RFC"), "{}", out.out);
+    }
+}
+
+#[test]
+fn an_rfcs_path_that_is_a_file_is_one_unreadable_error() {
+    let t = repo(&[("rfcs", "not a folder\n")]);
+    t.write("precedent.toml", config_with_code());
+    rfcs_unreadable_gives_one_error(&t, "not a directory");
+}
+
+#[test]
+fn an_rfcs_folder_that_cannot_be_opened_is_one_unreadable_error() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    let t = repo(&[("rfcs/README.md", "# RFCs\n")]);
+    t.write("precedent.toml", config_with_code());
+    let dir = t.path().join("rfcs");
+    let _restore = Restore(dir.clone());
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&dir).is_ok() {
+        return; // running as root
+    }
+    rfcs_unreadable_gives_one_error(&t, "permission denied");
+}
+
+#[test]
+fn a_strict_failure_from_warnings_alone_says_so() {
+    let warn = examples_dir().join("decision-without-date").join("repo");
+    let strict = run(&warn, &["check", "--strict"]);
+    assert_eq!(strict.code, 1);
+    assert!(
+        strict.out.contains("Failed only because of --strict"),
+        "{}",
+        strict.out
+    );
+    assert!(!run(&warn, &["check"]).out.contains("--strict"));
+    let error = examples_dir().join("unknown-decision-in-code").join("repo");
+    assert!(
+        !run(&error, &["check", "--strict"])
+            .out
+            .contains("Failed only because of --strict")
+    );
+}
+
+#[test]
+fn a_missing_precedent_toml_says_to_run_from_the_repo_root() {
+    let t = Temp::new("empty");
+    let err = check(t.path()).err().unwrap();
+    assert!(err.contains("repo root"), "{err}");
+}
+
+#[test]
+fn a_key_with_the_wrong_shape_says_which_shape_it_takes() {
+    let cases = [
+        (
+            "code = \"src\"\n",
+            "code takes a list of paths, such as code = [\"src\"]",
+        ),
+        (
+            "tests = \"tests\"\n",
+            "tests takes a list of paths, such as tests = [\"tests\"]",
+        ),
+        (
+            "ignore = \"src/vendor\"\n",
+            "ignore takes a list of paths, such as ignore = [\"src/vendor\"]",
+        ),
+        (
+            "rules = [\"PRODUCT.md\"]\n",
+            "rules takes one path, such as rules = \"PRODUCT.md\"",
+        ),
+        (
+            "rfcs = [\"rfcs\"]\n",
+            "rfcs takes one path, such as rfcs = \"rfcs\"",
+        ),
+    ];
+    for (line, want) in cases {
+        let t = repo(&[]);
+        t.write(
+            "precedent.toml",
+            format!("decisions = \"DECISIONS.md\"\n{line}"),
+        );
+        let err = check(t.path()).err().unwrap();
+        assert!(err.contains(want), "{err:?} should contain {want:?}");
+    }
+    let t = repo(&[]);
+    t.write("precedent.toml", "decisions = [\"DECISIONS.md\"]\n");
+    let err = check(t.path()).err().unwrap();
+    assert!(
+        err.contains("decisions takes one path, such as decisions = \"DECISIONS.md\""),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_path_that_goes_up_is_worded_so_it_does_not_run_into_the_full_stop() {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"../outside\"]\n",
+    );
+    let err = check(t.path()).err().unwrap();
+    assert!(
+        err.contains("which is a path that uses .. to go up. Paths"),
+        "{err}"
+    );
+    assert!(!err.contains("... "), "{err}");
+}
+
+#[test]
+fn an_rfc_index_that_is_a_broken_link_is_one_error_at_the_link() {
+    // Accepted, with no decision in its header: the index may name it, and the index can't be read.
+    let t = repo(&[("rfcs/0001-loans.md", "# Loans\n\n- Status: Accepted\n")]);
+    t.write("precedent.toml", config_with_code());
+    std::os::unix::fs::symlink("gone.md", t.path().join("rfcs/README.md")).unwrap();
+    let found = findings(&t);
+    one(&found, "unreadable-file", "rfcs/README.md");
+    assert!(found[0].problem.contains("gone.md"), "{}", found[0].problem);
+    assert_eq!(run(t.path(), &["check"]).code, 1);
+}
+
+#[test]
+fn a_listed_path_in_a_folder_that_cannot_be_entered_says_it_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    struct Restore(std::path::PathBuf);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    let t = repo(&[("docs/DECISIONS.md", DECISIONS)]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"docs/DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    let dir = t.path().join("docs");
+    let _restore = Restore(dir.clone());
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o644)).unwrap();
+    if std::fs::metadata(dir.join("DECISIONS.md")).is_ok() {
+        return; // running as root
+    }
+    let found = findings(&t);
+    one(&found, "unreadable-file", "precedent.toml");
+    assert!(
+        found[0].problem.contains("can't be read"),
+        "{}",
+        found[0].problem
+    );
+    assert!(!found[0].problem.contains("doesn't exist"));
+    assert_eq!(run(t.path(), &["check"]).code, 1);
+}

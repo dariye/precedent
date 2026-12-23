@@ -1,0 +1,11 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "src/loans.py"
+line = 3
+cites = "§99"
+problem = "§99 is cited but DECISIONS.md has no entry 99. Backticks don't make a citation in code an example."
+fix = "Cite an existing decision, or add entry 99."

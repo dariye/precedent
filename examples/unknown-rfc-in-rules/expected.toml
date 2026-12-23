@@ -6,5 +6,6 @@ kind = "unknown-rfc"
 level = "error"
 file = "PRODUCT.md"
 line = 8
+cites = "RFC 0099"
 problem = "RFC 0099 is cited in the rules file but rfcs has no RFC 0099."
 fix = "Cite an existing RFC, or add RFC 0099."

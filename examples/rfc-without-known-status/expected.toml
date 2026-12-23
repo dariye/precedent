@@ -1,0 +1,10 @@
+check = "pass"
+strict = "fail"
+
+[[finding]]
+kind = "rfc-unknown-status"
+level = "warning"
+file = "rfcs/0013-ladders.md"
+line = 3
+problem = "RFC 0013 has a status that is none of Draft, Accepted or Refused. The index row saying Draft is not read for this."
+fix = "Set the status in the header to Draft, Accepted or Refused."

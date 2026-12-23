@@ -1,0 +1,3 @@
+#!/bin/sh
+# Sends the nightly reminders, see §99.
+echo reminders

@@ -22,9 +22,15 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 - Never pass by weakening a rule, a check or an example. If one can't be met, say which and why.
 - A new check starts with an example that breaks the rule. After it passes, break the check on purpose and confirm a test fails.
 - Examples are made up. Never copy text from a real project.
-- Write "the user", never a name. No em dashes, except the example headings that show §6 accepts them.
+- Write "the user", never a name. No em dashes, except the example headings that show §6 accepts them and the example RFC status line that shows §13 does.
 - Never skip git hooks. `scripts/leak-check` must pass.
 
 ## Checks
 
-`scripts/leak-check`. The Rust commands join this list with the first build task.
+Run all of these before review. CI runs the same, in this order (`.github/workflows/ci.yml`):
+
+- `scripts/leak-check`
+- `cargo fmt --check`
+- `cargo clippy --all-targets --locked -- -D warnings`
+- `cargo test --locked`
+- `cargo run --locked -- check --strict`: this repo passes its own check.
