@@ -12,11 +12,11 @@ precedent is a way of writing those decisions down, a command-line tool that che
 
 The examples are from a made-up library's repo.
 
-`precedent check` fails when something cites a decision or RFC that doesn't exist, or a record is broken. Exit code 0 is a pass, 1 a fail, and 2 means it couldn't run. A pass means the links and records hold up, not that the code follows a decision.
+`precedent check` fails when something cites a decision or RFC that doesn't exist, or a record is broken. Exit code 0 is a pass, 1 a fail, and 2 means it couldn't run. A pass means the links and records hold up, not that the code follows a decision. Each count of citations is how many that path holds.
 
 ```console
 $ precedent check
-Scanned PRODUCT.md (2 citations), DECISIONS.md (4 decisions, 0 citations), rfcs (3 RFCs, 3 citations), src (2 files, 3 citations), tests (1 file, 1 citation).
+Scanned PRODUCT.md (2 citations), DECISIONS.md (4 decisions, 0 citations in the file), rfcs (3 RFCs, 3 citations), src (2 files, 3 citations), tests (1 file, 1 citation).
 Ignored src/vendor. Left out 0 files named by .gitignore, 0 files that aren't text, 0 links to folders and 0 files in the rfcs folder.
 0 errors, 0 warnings.
 The links and records hold up.
@@ -45,15 +45,17 @@ Check: 0 errors, 0 warnings.
 
 ```console
 $ precedent impact
-Compared with 5d7873c, where this branch left main.
+Compared with 11c3f42, where this branch left main.
 
 §1 changed: Loan length
   code
-    loans.py:1
+    src/loans.py:3
   tests
-    test_loans.py:1
+    tests/test_loans.py:5
+  records
+    PRODUCT.md:7
 
-1 decision changed, cited in 2 places. Check that each place still holds.
+1 decision changed, cited in 3 places. Check that each place still holds.
 ```
 
 `precedent coverage` lists the decisions no test cites. A decision that needs no test says why in its entry, on a line starting `**No test:**`.
