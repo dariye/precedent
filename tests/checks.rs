@@ -406,3 +406,17 @@ fn bold_before_the_colon_is_a_title_not_a_choice() {
         assert_eq!(found[0].line, Some(3), "{heading}");
     }
 }
+
+#[test]
+fn a_section_after_a_link_counts_unless_the_link_is_an_rfc() {
+    let rfc_link = format!("[{}](x.md) {}", rfc("0001"), decision(99));
+    let other_link = format!("[the log](x.md) {}", decision(99));
+    let t = repo_with_rfc("Draft", "Text.");
+    t.write("src/a.py", format!("# {rfc_link}\n"));
+    assert!(
+        findings(&t).is_empty(),
+        "a link between an RFC and its section"
+    );
+    t.write("src/a.py", format!("# {other_link}\n"));
+    one(&findings(&t), "unknown-decision", "src/a.py");
+}

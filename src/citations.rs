@@ -3,9 +3,9 @@
 use regex::Regex;
 use std::sync::LazyLock;
 
-/// Either an RFC number with its optional section (the section belongs to the RFC), or a bare decision.
+/// Either an RFC number with its optional link target and section (the section belongs to the RFC), or a bare decision.
 static CITATION: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\bRFC\s+(\d+)(?:\s*§\d+)?|§(\d+)").unwrap());
+    LazyLock::new(|| Regex::new(r"\bRFC\s+(\d+)(?:\]\([^)]*\))?(?:\s*§\d+)?|§(\d+)").unwrap());
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Cited {

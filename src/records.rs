@@ -220,35 +220,47 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
     let blanked = blank_code(text);
     let mut rows = Vec::new();
     let mut decision_column: Option<usize> = None;
-    let mut in_row: Option<(Range<usize>, Vec<String>)> = None;
+    // The row's range, its cells as text (code spans left out), and its first cell with code spans in.
+    let mut in_row: Option<(Range<usize>, Vec<String>, String)> = None;
     for (event, range) in parser(text) {
         match event {
             Event::Start(Tag::TableHead) => {
-                in_row = Some((range, Vec::new()));
+                in_row = Some((range, Vec::new(), String::new()));
             }
             Event::End(TagEnd::TableHead) => {
-                if let Some((_, cells)) = in_row.take() {
+                if let Some((_, cells, _)) = in_row.take() {
                     decision_column = cells
                         .iter()
                         .position(|c| c.trim().eq_ignore_ascii_case("decision"));
                 }
             }
-            Event::Start(Tag::TableRow) => in_row = Some((range, Vec::new())),
+            Event::Start(Tag::TableRow) => in_row = Some((range, Vec::new(), String::new())),
             Event::Start(Tag::TableCell) => {
-                if let Some((_, cells)) = in_row.as_mut() {
+                if let Some((_, cells, _)) = in_row.as_mut() {
                     cells.push(String::new());
                 }
             }
             Event::Text(t) => {
-                if let Some((_, cells)) = in_row.as_mut()
-                    && let Some(cell) = cells.last_mut()
+                if let Some((_, cells, first)) = in_row.as_mut() {
+                    if cells.len() == 1 {
+                        first.push_str(&t);
+                    }
+                    if let Some(cell) = cells.last_mut() {
+                        cell.push_str(&t);
+                    }
+                }
+            }
+            // A number in backticks is still the row's number, but a code span never names a decision.
+            Event::Code(t) => {
+                if let Some((_, cells, first)) = in_row.as_mut()
+                    && cells.len() == 1
                 {
-                    cell.push_str(&t);
+                    first.push_str(&t);
                 }
             }
             Event::End(TagEnd::TableRow) => {
-                if let Some((range, cells)) = in_row.take() {
-                    let Some(number) = cells.first().and_then(|c| FOUR_DIGITS.captures(c)) else {
+                if let Some((range, cells, first)) = in_row.take() {
+                    let Some(number) = FOUR_DIGITS.captures(&first) else {
                         continue;
                     };
                     let names_decision =

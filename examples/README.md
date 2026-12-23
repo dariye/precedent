@@ -92,7 +92,9 @@ A second passing repo with its own layout, so `clean` can stay as it is. Each ca
 - RFC 0003 writes its status label with an em dash, as one real repo does. It is the only line in the examples with an em dash outside a decision heading (§13).
 - `0001-demo.html` sits beside RFC 0001 and cites `§99`. It is not an RFC and not code (§6).
 - Decision 1 has a date and no word `Decided` (§6).
-- `RFC 6761 §4` has no decision 4 behind it (§9).
+- `RFC 6761 §4` has no decision 4 behind it, and `[RFC 0002](proposals/0002-evenings.md) §4` in the rules file has a link between the number and its section. A `§1` after a link that isn't an RFC still counts, so the rules file also cites `[the log](decisions/log.md) §1` (§9).
+- The index row for RFC 0003 shows `§99` in backticks in its title, so only accepted RFCs' index rows are read with code spans blanked (§9). The row for RFC 0004 writes its number in backticks (§6).
+- `0001notes.md` has no hyphen after the number, so it is not an RFC and its `§99` is not read (§6).
 - `app/cache/old.py` cites `§99` and is named by the repo's `.gitignore`, so it is left out and counted. It is in git because it was added with `git add -f` (§8).
 - `app/blob.dat` has a zero byte before its `§99`, so it isn't text. It is skipped and counted (§8).
 - `app/shared` is a link to `extras`, which isn't a listed folder and cites `§99`. Links to folders aren't followed (§8).
