@@ -1,0 +1,10 @@
+check = "pass"
+strict = "fail"
+
+[[finding]]
+kind = "decision-without-date"
+level = "warning"
+file = "DECISIONS.md"
+line = 10
+problem = "Entry 2 has no date. The date in entry 3 below it is not entry 2's."
+fix = "Add a line starting Decided and the date."

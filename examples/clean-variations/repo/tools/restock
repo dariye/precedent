@@ -1,0 +1,3 @@
+#!/bin/sh
+# Orders more bundles, see §1.
+echo restock

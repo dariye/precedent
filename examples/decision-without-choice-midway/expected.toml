@@ -1,0 +1,10 @@
+check = "pass"
+strict = "fail"
+
+[[finding]]
+kind = "decision-without-choice"
+level = "warning"
+file = "DECISIONS.md"
+line = 14
+problem = "Entry 3 has a title but no bold choice in its heading. The bold No test line below it is not a choice."
+fix = "Add the choice in bold after the title, as in ## 3. Title: **choice**."

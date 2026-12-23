@@ -1,0 +1,10 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "missing-path"
+level = "error"
+file = "precedent.toml"
+line = 6
+problem = "The ignore path src/gone is listed but doesn't exist."
+fix = "Create the folder, or take it out of precedent.toml."

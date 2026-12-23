@@ -1,0 +1,6 @@
+rules = "docs/rules.md"
+decisions = "docs/decisions/log.md"
+rfcs = "docs/proposals"
+code = ["app", "tools"]
+tests = ["spec"]
+ignore = ["app/generated"]

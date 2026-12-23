@@ -1,0 +1,11 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "rfcs/0012-reminders.md"
+line = 6
+cites = "§99"
+problem = "§99 is cited in an accepted RFC but DECISIONS.md has no entry 99."
+fix = "Cite an existing decision, or add entry 99."
