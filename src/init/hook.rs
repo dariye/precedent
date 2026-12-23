@@ -262,9 +262,7 @@ fn without_block(
     if husky {
         return leave(
             "Husky rewrites its hooks on every install, so the hook was left alone.".to_string(),
-            format!(
-                "Paste these lines at the top of {name}, or create that file with them:"
-            ),
+            format!("Paste these lines at the top of {name}, or create that file with them:"),
         );
     }
     if fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink()) {
@@ -351,7 +349,9 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
 
     // The marks are looked for before anything is refused, so that lines pasted as told
     // aren't asked for again.
-    let marks = content.as_deref().map_or(Marks::Neither, |c| marks(c, &block));
+    let marks = content
+        .as_deref()
+        .map_or(Marks::Neither, |c| marks(c, &block));
     let fix = "Delete the line that says \">>> precedent\" or \"<<< precedent\" and what belongs to it, then run precedent init again.";
     match marks {
         Marks::Whole if husky || runs(&plan.path) => {

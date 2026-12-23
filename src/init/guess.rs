@@ -39,9 +39,7 @@ fn listing(root: &Path, git: &Git) -> BTreeSet<PathBuf> {
                 .filter(|name| !name.is_empty() && !name.ends_with(b"/"))
                 .map(|name| PathBuf::from(std::ffi::OsString::from_vec(name.to_vec())))
                 // Git also lists files that were removed but not staged, and submodules.
-                .filter(|path| {
-                    fs::symlink_metadata(root.join(path)).is_ok_and(|m| !m.is_dir())
-                })
+                .filter(|path| fs::symlink_metadata(root.join(path)).is_ok_and(|m| !m.is_dir()))
                 .collect();
         }
     }
@@ -342,7 +340,9 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     match texts.len() + skill.len() + hidden.len() {
         0 => {}
         1 => report.push("Add it to precedent.toml if you want it checked.".to_string()),
-        _ => report.push("Add any of these to precedent.toml if you want them checked.".to_string()),
+        _ => {
+            report.push("Add any of these to precedent.toml if you want them checked.".to_string())
+        }
     }
     Ok(Guess {
         write_decisions,

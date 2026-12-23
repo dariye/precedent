@@ -74,7 +74,8 @@ impl Home {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let path = std::env::temp_dir().join(format!("precedent-bd-{}-{nanos}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("precedent-bd-{}-{nanos}", std::process::id()));
         // Fails if it is there already, so it is certainly empty and nobody else's.
         fs::DirBuilder::new().mode(0o700).create(&path)?;
         Ok(Home(path))

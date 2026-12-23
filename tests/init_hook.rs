@@ -74,7 +74,11 @@ fn hook(w: &World) -> PathBuf {
 
 fn commit_in(w: &World, cwd: &Path) -> Ran {
     w.git_in(cwd, &["add", "-A"]);
-    w.run_in(cwd, "git", &["commit", "-q", "--allow-empty", "-m", "change"])
+    w.run_in(
+        cwd,
+        "git",
+        &["commit", "-q", "--allow-empty", "-m", "change"],
+    )
 }
 
 fn commit(w: &World) -> Ran {
@@ -89,8 +93,16 @@ fn hook_checks_commits(w: &World, cwd: &Path) {
     fs::write(cwd.join("src/bad.py"), broken()).unwrap();
     let stopped = commit_in(w, cwd);
     assert_ne!(stopped.code, 0, "{}", stopped.both());
-    assert!(stopped.err.contains("src/bad.py:1: error:"), "{}", stopped.both());
-    assert!(stopped.err.contains("precedent: the commit was stopped."), "{}", stopped.both());
+    assert!(
+        stopped.err.contains("src/bad.py:1: error:"),
+        "{}",
+        stopped.both()
+    );
+    assert!(
+        stopped.err.contains("precedent: the commit was stopped."),
+        "{}",
+        stopped.both()
+    );
     fs::remove_file(cwd.join("src/bad.py")).unwrap();
 }
 
@@ -99,14 +111,24 @@ fn a_repo_with_no_hook_gets_one() {
     let w = repo("nohook");
     let ran = init(&w);
     assert!(
-        ran.out.contains("\nAdded precedent check to .git/hooks/pre-commit. It runs before each commit.\n"),
+        ran.out.contains(
+            "\nAdded precedent check to .git/hooks/pre-commit. It runs before each commit.\n"
+        ),
         "{}",
         ran.both()
     );
-    assert_eq!(fs::read_to_string(hook(&w)).unwrap(), format!("#!/bin/sh\n{BLOCK}"));
+    assert_eq!(
+        fs::read_to_string(hook(&w)).unwrap(),
+        format!("#!/bin/sh\n{BLOCK}")
+    );
     assert_ne!(mode(&hook(&w)) & 0o100, 0);
     let ran = again_changes_nothing(&w);
-    assert!(ran.out.contains(".git/hooks/pre-commit already runs precedent check.\n"), "{}", ran.both());
+    assert!(
+        ran.out
+            .contains(".git/hooks/pre-commit already runs precedent check.\n"),
+        "{}",
+        ran.both()
+    );
     hook_checks_commits(&w, &w.repo());
 }
 
@@ -123,7 +145,11 @@ fn an_old_hook_still_runs_and_the_check_comes_first() {
         assert_eq!(mode(&hook(&w)), 0o700);
         again_changes_nothing(&w);
         hook_checks_commits(&w, &w.repo());
-        assert_eq!(w.read("ran"), "old\n", "the old hook ran for the clean commit only");
+        assert_eq!(
+            w.read("ran"),
+            "old\n",
+            "the old hook ran for the clean commit only"
+        );
     }
 }
 
@@ -134,7 +160,12 @@ fn hooks_that_beads_manages_keep_their_section() {
     write_hook(&dir.join("pre-commit"), BEADS_HOOK, 0o755);
     w.git(&["config", "core.hooksPath", &dir.display().to_string()]);
     let ran = init(&w);
-    assert!(ran.out.contains("Added precedent check to .beads/hooks/pre-commit."), "{}", ran.both());
+    assert!(
+        ran.out
+            .contains("Added precedent check to .beads/hooks/pre-commit."),
+        "{}",
+        ran.both()
+    );
     let (first, rest) = BEADS_HOOK.split_once('\n').unwrap();
     assert_eq!(
         fs::read_to_string(dir.join("pre-commit")).unwrap(),
@@ -150,8 +181,18 @@ fn a_tracked_hooks_folder_is_worth_committing() {
     let w = repo("tracked");
     w.git(&["config", "core.hooksPath", ".githooks"]);
     let ran = init(&w);
-    assert!(ran.out.contains("Added precedent check to .githooks/pre-commit."), "{}", ran.both());
-    assert!(ran.out.contains("Commit .githooks/pre-commit so others get it too.\n"), "{}", ran.both());
+    assert!(
+        ran.out
+            .contains("Added precedent check to .githooks/pre-commit."),
+        "{}",
+        ran.both()
+    );
+    assert!(
+        ran.out
+            .contains("Commit .githooks/pre-commit so others get it too.\n"),
+        "{}",
+        ran.both()
+    );
     again_changes_nothing(&w);
     hook_checks_commits(&w, &w.repo());
 }
@@ -181,7 +222,10 @@ fn bytes_that_are_not_text_and_a_missing_last_newline_survive() {
     let w = repo("noline");
     write_hook(&hook(&w), "#!/bin/sh", 0o755);
     init(&w);
-    assert_eq!(fs::read_to_string(hook(&w)).unwrap(), format!("#!/bin/sh\n{BLOCK}"));
+    assert_eq!(
+        fs::read_to_string(hook(&w)).unwrap(),
+        format!("#!/bin/sh\n{BLOCK}")
+    );
 }
 
 #[test]
@@ -210,7 +254,10 @@ fn every_way_a_shell_is_named_gets_the_block() {
         let w = repo(&format!("shell{i}"));
         write_hook(&hook(&w), format!("{first}\n:\n"), 0o755);
         init(&w);
-        assert_eq!(fs::read_to_string(hook(&w)).unwrap(), format!("{first}\n{BLOCK}:\n"));
+        assert_eq!(
+            fs::read_to_string(hook(&w)).unwrap(),
+            format!("{first}\n{BLOCK}:\n")
+        );
     }
 }
 
@@ -235,7 +282,11 @@ fn a_config_that_cannot_be_used_stops_the_commit() {
     w.write("precedent.toml", "decisions = \n");
     let ran = commit(&w);
     assert_ne!(ran.code, 0, "{}", ran.both());
-    assert!(ran.err.contains("precedent.toml can't be used"), "{}", ran.both());
+    assert!(
+        ran.err.contains("precedent.toml can't be used"),
+        "{}",
+        ran.both()
+    );
 
     // A folder of that name is not a branch without one.
     fs::remove_file(w.repo().join("precedent.toml")).unwrap();
@@ -253,7 +304,12 @@ fn with_nothing_to_check_with_the_commit_goes_through_and_says_so() {
     fs::remove_file(w.repo().join("precedent.toml")).unwrap();
     let ran = commit(&w);
     assert_eq!(ran.code, 0, "{}", ran.both());
-    assert!(ran.err.contains("precedent: no precedent.toml on this branch, so nothing was checked."), "{}", ran.both());
+    assert!(
+        ran.err
+            .contains("precedent: no precedent.toml on this branch, so nothing was checked."),
+        "{}",
+        ran.both()
+    );
 
     let w = repo("notinstalled");
     init(&w);
@@ -261,7 +317,12 @@ fn with_nothing_to_check_with_the_commit_goes_through_and_says_so() {
     fs::remove_file(w.root.join("bin/precedent")).unwrap();
     let ran = commit(&w);
     assert_eq!(ran.code, 0, "{}", ran.both());
-    assert!(ran.err.contains("precedent: not installed, so nothing was checked."), "{}", ran.both());
+    assert!(
+        ran.err
+            .contains("precedent: not installed, so nothing was checked."),
+        "{}",
+        ran.both()
+    );
 }
 
 #[test]
@@ -286,12 +347,20 @@ fn the_block_works_in_every_shell_it_is_added_to() {
             w.write("src/bad.py", broken());
             let stopped = run();
             assert_eq!(stopped.code, 1, "{shell} {flags:?}: {}", stopped.both());
-            assert!(stopped.err.contains("src/bad.py:1: error:"), "{shell}: {}", stopped.both());
+            assert!(
+                stopped.err.contains("src/bad.py:1: error:"),
+                "{shell}: {}",
+                stopped.both()
+            );
             fs::remove_file(w.repo().join("src/bad.py")).unwrap();
             fs::rename(w.repo().join("precedent.toml"), w.repo().join("aside")).unwrap();
             let none = run();
             assert_eq!(none.code, 0, "{shell} {flags:?}: {}", none.both());
-            assert!(none.err.contains("nothing was checked"), "{shell}: {}", none.both());
+            assert!(
+                none.err.contains("nothing was checked"),
+                "{shell}: {}",
+                none.both()
+            );
             fs::rename(w.repo().join("aside"), w.repo().join("precedent.toml")).unwrap();
         }
     }
@@ -323,7 +392,13 @@ fn a_worktree_uses_hooks_kept_in_the_main_checkout() {
     let tree = w.root.join("tree");
     let ran = w.precedent_in(&tree, &["init"]);
     assert_eq!(ran.code, 0, "{}", ran.both());
-    assert!(fs::read_to_string(dir.join("pre-commit")).unwrap().contains(BLOCK), "{}", ran.both());
+    assert!(
+        fs::read_to_string(dir.join("pre-commit"))
+            .unwrap()
+            .contains(BLOCK),
+        "{}",
+        ran.both()
+    );
 }
 
 // A hook runs with these set. Following them would put the hook in some other repo.

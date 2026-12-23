@@ -144,7 +144,10 @@ impl World {
 fn add(path: &Path, found: &mut BTreeMap<PathBuf, (u32, Vec<u8>)>) {
     let meta = fs::symlink_metadata(path).unwrap();
     let content = if meta.is_symlink() {
-        fs::read_link(path).unwrap().into_os_string().into_encoded_bytes()
+        fs::read_link(path)
+            .unwrap()
+            .into_os_string()
+            .into_encoded_bytes()
     } else if meta.is_dir() {
         for entry in fs::read_dir(path).unwrap() {
             add(&entry.unwrap().path(), found);

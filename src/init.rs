@@ -43,7 +43,10 @@ pub fn run(with_beads: bool) -> ExitCode {
     let mut said = Said::default();
     match std::env::current_dir() {
         Ok(root) => setup(&root, with_beads, &mut said),
-        Err(e) => said.fail(2, format!("precedent: can't tell which folder this is: {e}")),
+        Err(e) => said.fail(
+            2,
+            format!("precedent: can't tell which folder this is: {e}"),
+        ),
     }
     // A reader that stops early is not a reason to change the result.
     let _ = io::stdout().lock().write_all(said.out.as_bytes());

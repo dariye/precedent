@@ -65,7 +65,11 @@ fn beads(w: &World) -> Ran {
 fn not_run(w: &World, cwd: &Path, says: &str) -> Ran {
     let ran = beads_in(w, cwd);
     assert_eq!(ran.code, 0, "{}", ran.both());
-    assert!(ran.out.contains(says), "missing {says:?} in:\n{}", ran.both());
+    assert!(
+        ran.out.contains(says),
+        "missing {says:?} in:\n{}",
+        ran.both()
+    );
     assert_eq!(calls(w), "", "bd was run:\n{}", ran.both());
     ran
 }
@@ -108,8 +112,14 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     assert!(line("XDG_CONFIG_HOME").starts_with(&home), "{calls}");
     assert!(!calls.contains("in home"), "{calls}");
     assert!(!calls.contains("the hook was already there"), "{calls}");
-    assert!(!Path::new(&home).exists(), "the temporary home is left behind");
-    assert_eq!(fs::read_dir(w.root.join("home")).unwrap().count(), home_before);
+    assert!(
+        !Path::new(&home).exists(),
+        "the temporary home is left behind"
+    );
+    assert_eq!(
+        fs::read_dir(w.root.join("home")).unwrap().count(),
+        home_before
+    );
     assert!(w.has(".git/hooks/pre-commit"), "{}", ran.both());
 }
 
@@ -121,7 +131,12 @@ fn a_second_run_leaves_beads_as_it_is() {
     let once = calls(&w);
     let ran = beads(&w);
     assert_eq!(ran.code, 0, "{}", ran.both());
-    assert!(ran.out.contains("Beads is already set up, so it was left as it is.\n"), "{}", ran.both());
+    assert!(
+        ran.out
+            .contains("Beads is already set up, so it was left as it is.\n"),
+        "{}",
+        ran.both()
+    );
     assert!(ran.out.ends_with("Nothing changed.\n"), "{}", ran.both());
     assert_eq!(calls(&w), once);
     assert_eq!(before, w.snapshot());
@@ -134,11 +149,16 @@ fn a_failing_bd_is_shown_and_everything_else_is_still_done() {
     let ran = beads(&w);
     assert_eq!(ran.code, 1, "{}", ran.both());
     assert!(
-        ran.err.contains("Error: no database\nBeads wasn't set up. Everything else was.\n"),
+        ran.err
+            .contains("Error: no database\nBeads wasn't set up. Everything else was.\n"),
         "{}",
         ran.both()
     );
-    assert!(w.has("precedent.toml") && w.has(".git/hooks/pre-commit"), "{}", ran.both());
+    assert!(
+        w.has("precedent.toml") && w.has(".git/hooks/pre-commit"),
+        "{}",
+        ran.both()
+    );
 }
 
 #[test]
@@ -167,7 +187,11 @@ fn outside_a_git_repo_bd_is_not_run_because_it_would_make_one() {
     let w = World::new("unreadable");
     stand_in(&w, "exit 99");
     w.write(".git", "gitdir: /nowhere/at/all\n");
-    not_run(&w, &w.repo(), "Beads wasn't set up, because git couldn't read this repo.\n");
+    not_run(
+        &w,
+        &w.repo(),
+        "Beads wasn't set up, because git couldn't read this repo.\n",
+    );
 }
 
 #[test]
@@ -187,7 +211,11 @@ fn in_a_worktree_or_a_subfolder_bd_is_not_run() {
 
     // Beads in the main checkout is found from a worktree.
     fs::create_dir(w.repo().join(".beads")).unwrap();
-    not_run(&w, &w.root.join("tree"), "Beads is already set up, so it was left as it is.\n");
+    not_run(
+        &w,
+        &w.root.join("tree"),
+        "Beads is already set up, so it was left as it is.\n",
+    );
 }
 
 #[test]
@@ -199,7 +227,10 @@ fn without_the_flag_bd_is_never_run() {
 
 #[test]
 fn a_hook_that_cannot_be_written_exits_2_and_still_says_what_happened_to_beads() {
-    for (tag, script) in [("lockedok", WORKS), ("lockedfail", "echo 'Error: no' >&2\nexit 1")] {
+    for (tag, script) in [
+        ("lockedok", WORKS),
+        ("lockedfail", "echo 'Error: no' >&2\nexit 1"),
+    ] {
         let w = repo(tag);
         stand_in(&w, script);
         let hooks = w.repo().join(".git/hooks");
@@ -211,7 +242,14 @@ fn a_hook_that_cannot_be_written_exits_2_and_still_says_what_happened_to_beads()
         assert_eq!(ran.code, 2, "{}", ran.both());
         assert!(ran.out.contains("Wrote precedent.toml:"), "{}", ran.both());
         assert!(ran.err.contains("couldn't write"), "{}", ran.both());
-        assert!(ran.both().contains("eads"), "nothing about beads:\n{}", ran.both());
-        assert_eq!(fs::read_to_string(hooks.join("pre-commit")).unwrap(), "#!/bin/sh\n");
+        assert!(
+            ran.both().contains("eads"),
+            "nothing about beads:\n{}",
+            ran.both()
+        );
+        assert_eq!(
+            fs::read_to_string(hooks.join("pre-commit")).unwrap(),
+            "#!/bin/sh\n"
+        );
     }
 }

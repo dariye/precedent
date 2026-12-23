@@ -18,7 +18,11 @@ fn ok(ran: &Ran) {
 }
 
 fn says(ran: &Ran, text: &str) {
-    assert!(ran.out.contains(text), "missing {text:?} in:\n{}", ran.both());
+    assert!(
+        ran.out.contains(text),
+        "missing {text:?} in:\n{}",
+        ran.both()
+    );
 }
 
 #[test]
@@ -70,9 +74,18 @@ Left out .github, because hidden folders usually hold settings.
 Add any of these to precedent.toml if you want them checked.
 ";
     assert!(ran.out.starts_with(expected), "{}", ran.both());
-    says(&ran, "Next: read precedent.toml and correct anything it got wrong, then run precedent check.\n");
-    says(&ran, "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.\n");
-    says(&ran, "precedent isn't released yet, so CI has to build it from source first.\n");
+    says(
+        &ran,
+        "Next: read precedent.toml and correct anything it got wrong, then run precedent check.\n",
+    );
+    says(
+        &ran,
+        "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.\n",
+    );
+    says(
+        &ran,
+        "precedent isn't released yet, so CI has to build it from source first.\n",
+    );
     let toml = w.read("precedent.toml");
     for line in [
         "rules = \"PRODUCT.md\"",
@@ -82,8 +95,14 @@ Add any of these to precedent.toml if you want them checked.
         "tests = [\"Tests\"]",
         "# ignore = [\"src/vendor\"]",
     ] {
-        let at = toml.lines().position(|l| l == line).unwrap_or_else(|| panic!("no {line} in:\n{toml}"));
-        assert!(toml.lines().nth(at - 1).unwrap().starts_with("# "), "no comment above {line}:\n{toml}");
+        let at = toml
+            .lines()
+            .position(|l| l == line)
+            .unwrap_or_else(|| panic!("no {line} in:\n{toml}"));
+        assert!(
+            toml.lines().nth(at - 1).unwrap().starts_with("# "),
+            "no comment above {line}:\n{toml}"
+        );
     }
     check_passes(&w);
 }
@@ -100,10 +119,19 @@ fn the_skills_own_folders_are_left_out_and_named() {
     w.write("precedents/a.py", "x = 1\n");
     let ran = w.init();
     ok(&ran);
-    says(&ran, "Left out StoryBoard and precedent, because they hold the skill's notes, not code.\n");
-    says(&ran, "Add any of these to precedent.toml if you want them checked.\n");
+    says(
+        &ran,
+        "Left out StoryBoard and precedent, because they hold the skill's notes, not code.\n",
+    );
+    says(
+        &ran,
+        "Add any of these to precedent.toml if you want them checked.\n",
+    );
     let toml = w.read("precedent.toml");
-    assert!(toml.contains("\ncode = [\"precedents\", \"src\"]\n"), "{toml}");
+    assert!(
+        toml.contains("\ncode = [\"precedents\", \"src\"]\n"),
+        "{toml}"
+    );
 }
 
 #[test]
@@ -150,7 +178,10 @@ fn records_in_docs_are_found_and_the_root_wins() {
     w.write("DECISIONS.md", DECISIONS);
     let ran = w.init();
     ok(&ran);
-    says(&ran, "Both PRODUCT.md and docs/PRODUCT.md exist. precedent.toml uses the one at the root.\n");
+    says(
+        &ran,
+        "Both PRODUCT.md and docs/PRODUCT.md exist. precedent.toml uses the one at the root.\n",
+    );
     assert!(w.read("precedent.toml").contains("rules = \"PRODUCT.md\""));
 }
 
@@ -192,7 +223,10 @@ fn what_git_would_not_clone_is_not_listed() {
     fs::create_dir(w.repo().join("rfcs")).unwrap();
     let ran = w.init();
     ok(&ran);
-    says(&ran, "git ignores PRODUCT.md, so it was left out of precedent.toml.\n");
+    says(
+        &ran,
+        "git ignores PRODUCT.md, so it was left out of precedent.toml.\n",
+    );
     let toml = w.read("precedent.toml");
     assert!(toml.contains("code = [\"src\"]"), "{toml}");
     assert!(toml.contains("\n# rules = "), "{toml}");
@@ -228,7 +262,10 @@ fn an_existing_config_means_nothing_is_guessed_again() {
     let before = w.snapshot();
     let ran = w.init();
     ok(&ran);
-    says(&ran, "precedent.toml is already here, so it was left as it is.\n");
+    says(
+        &ran,
+        "precedent.toml is already here, so it was left as it is.\n",
+    );
     says(&ran, "Nothing changed.\n");
     assert_eq!(before, w.snapshot());
 }
@@ -241,7 +278,10 @@ fn a_config_that_cannot_be_used_is_reported_and_left() {
     let ran = w.init();
     ok(&ran);
     says(&ran, "precedent.toml can't be used");
-    says(&ran, "Next: fix precedent.toml, then run precedent check.\n");
+    says(
+        &ran,
+        "Next: fix precedent.toml, then run precedent check.\n",
+    );
     assert_eq!(w.read("precedent.toml"), "decisions = \n");
     assert!(!w.has("DECISIONS.md"));
 }
@@ -278,7 +318,8 @@ fn check_without_a_config_points_at_init() {
     let ran = w.precedent_in(&w.repo(), &["check"]);
     assert_eq!(ran.code, 2);
     assert!(
-        ran.err.contains("Run precedent init to create one, or go to the repo root"),
+        ran.err
+            .contains("Run precedent init to create one, or go to the repo root"),
         "{}",
         ran.err
     );
