@@ -23,8 +23,6 @@ pub struct Finding {
     /// Relative to the repo root, with `/` between parts.
     pub file: String,
     pub line: Option<usize>,
-    /// Place in the line, to order findings that share a line.
-    col: usize,
     pub problem: String,
     pub fix: String,
 }
@@ -157,7 +155,6 @@ impl Run<'_> {
             level,
             file: file.to_string(),
             line,
-            col: 0,
             problem,
             fix: fix.to_string(),
         });
@@ -199,7 +196,6 @@ impl Run<'_> {
     /// An error for every citation of a decision or RFC that doesn't exist.
     fn cite(&mut self, known: &Known, file: &str, text: &str, first_line: usize) {
         for found in citations::find(text) {
-            let before = self.findings.len();
             let line = Some(first_line + found.line - 1);
             match found.cited {
                 Cited::Decision(n) => {
@@ -246,9 +242,6 @@ impl Run<'_> {
                     }
                     _ => {}
                 },
-            }
-            for f in &mut self.findings[before..] {
-                f.col = found.col;
             }
         }
     }
@@ -557,8 +550,7 @@ pub fn check(root: &Path) -> Result<Report, String> {
     }
 
     let mut findings = run.findings;
-    findings.sort_by(|a, b| {
-        (&a.file, a.line.unwrap_or(0), a.col).cmp(&(&b.file, b.line.unwrap_or(0), b.col))
-    });
+    // Findings on one line are made left to right, and the sort keeps their order.
+    findings.sort_by(|a, b| (&a.file, a.line.unwrap_or(0)).cmp(&(&b.file, b.line.unwrap_or(0))));
     Ok(Report { findings, summary })
 }

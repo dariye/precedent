@@ -311,3 +311,77 @@ fn a_hidden_folder_and_a_file_with_no_extension_are_read() {
     let t = repo(&[("src/.jobs/run", &format!("# {}\n", decision(99)))]);
     one(&findings(&t), "unknown-decision", "src/.jobs/run");
 }
+
+#[test]
+fn findings_come_out_sorted_by_file_then_line() {
+    // The finding in precedent.toml is made first, and the citation sits above the warning it follows.
+    let t = Temp::new("sorted");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ntests = [\"gone\"]\n",
+    );
+    t.write(
+        "DECISIONS.md",
+        format!(
+            "# Decisions\n\n_See {}._\n\n## 1. Loan length: **two weeks**\n",
+            decision(99)
+        ),
+    );
+    let order: Vec<_> = findings(&t)
+        .iter()
+        .map(|f| (f.file.clone(), f.line))
+        .collect();
+    let want = [
+        ("DECISIONS.md", Some(3)),
+        ("DECISIONS.md", Some(5)),
+        ("precedent.toml", Some(2)),
+    ];
+    assert_eq!(order, want.map(|(f, l)| (f.to_string(), l)));
+}
+
+#[test]
+fn the_git_folder_and_a_git_file_are_never_read() {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\".\"]\n",
+    );
+    t.write(".git/hooks/sample", format!("# {}\n", decision(99)));
+    assert!(findings(&t).is_empty());
+    let t = repo(&[(".git", &format!("gitdir: {}\n", decision(99)))]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\".\"]\n",
+    );
+    assert!(findings(&t).is_empty());
+}
+
+/// A repo with one RFC, whose header status and body are given.
+fn repo_with_rfc(status: &str, body: &str) -> Temp {
+    let t = repo(&[]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\n",
+    );
+    t.write("rfcs/README.md", "# RFCs\n\n| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | A | - | |\n");
+    t.write(
+        "rfcs/0001-a.md",
+        format!("# A\n\n- **Status**: {status}\n\n{body}\n"),
+    );
+    t
+}
+
+#[test]
+fn citations_in_an_rfc_with_an_unknown_status_are_not_checked() {
+    let t = repo_with_rfc("Parked", &format!("This leans on {}.", decision(99)));
+    one(&findings(&t), "rfc-unknown-status", "rfcs/0001-a.md");
+}
+
+#[test]
+fn a_status_with_both_draft_and_accepted_counts_as_the_first() {
+    let t = repo_with_rfc(
+        "Draft, to be accepted by the shop",
+        &format!("This leans on {}.", decision(99)),
+    );
+    assert!(findings(&t).is_empty());
+}

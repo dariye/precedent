@@ -19,17 +19,14 @@ pub enum Cited {
 pub struct Found {
     /// 1-based, counted from the first line of the text.
     pub line: usize,
-    /// Byte position in the line, to order findings that share a line.
-    pub col: usize,
     pub cited: Cited,
 }
 
-/// Every citation in `text`, line by line. An RFC number with no leading zero is not this repo's RFC and is left out.
+/// Every citation in `text`, line by line and left to right. An RFC number with no leading zero is not this repo's RFC and is left out.
 pub fn find(text: &str) -> Vec<Found> {
     let mut found = Vec::new();
     for (i, line) in text.lines().enumerate() {
         for m in CITATION.captures_iter(line) {
-            let whole = m.get(0).unwrap();
             let cited = if let Some(n) = m.get(1) {
                 if !n.as_str().starts_with('0') {
                     continue;
@@ -38,11 +35,7 @@ pub fn find(text: &str) -> Vec<Found> {
             } else {
                 Cited::Decision(m[2].to_string())
             };
-            found.push(Found {
-                line: i + 1,
-                col: whole.start(),
-                cited,
-            });
+            found.push(Found { line: i + 1, cited });
         }
     }
     found
