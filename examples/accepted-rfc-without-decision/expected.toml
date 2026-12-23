@@ -1,0 +1,10 @@
+check = "pass"
+strict = "fail"
+
+[[finding]]
+kind = "accepted-rfc-without-decision"
+level = "warning"
+file = "rfcs/0013-ladders.md"
+line = 3
+problem = "RFC 0013 is Accepted but names no decision, in its header or in its index row."
+fix = "Name the decision it became, or set the status back to Draft."

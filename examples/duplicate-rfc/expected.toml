@@ -1,0 +1,9 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "duplicate-rfc"
+level = "error"
+file = "rfcs/0013-waitlist.md"
+problem = "RFC 0013 appears in two files, 0013-ladders.md and 0013-waitlist.md. The second file is the one reported."
+fix = "Renumber one of the two RFCs."
