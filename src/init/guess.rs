@@ -1,0 +1,337 @@
+//! Guesses the layout from what is in the folder, and writes it out as `precedent.toml` (§23).
+
+use super::git::{self, Git};
+use crate::files;
+use std::collections::BTreeSet;
+use std::fs;
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Component, Path, PathBuf};
+
+pub const DECISIONS: &str = "# Decisions\n\nWrite one entry for each decision, as `## 1. Title: **choice**`, with the date under it.\n";
+
+pub struct Guess {
+    /// There is no decisions file, so an empty one goes at the root.
+    pub write_decisions: bool,
+    /// The text of `precedent.toml`.
+    pub toml: String,
+    /// What was found and what was left out, one line each.
+    pub report: Vec<String>,
+}
+
+/// The files that a clone would have, or close to it: everything git doesn't ignore.
+/// Without git, everything the folder's own `.gitignore` files don't name.
+fn listing(root: &Path, git: &Git) -> BTreeSet<PathBuf> {
+    if matches!(git, Git::Repo(_)) {
+        let args = [
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ];
+        if let Ok(out) = git::run(root, &args)
+            && out.status.success()
+        {
+            return out
+                .stdout
+                .split(|&b| b == 0)
+                // A name ending in a slash is another repo, which a clone would not bring along.
+                .filter(|name| !name.is_empty() && !name.ends_with(b"/"))
+                .map(|name| PathBuf::from(std::ffi::OsString::from_vec(name.to_vec())))
+                // Git also lists files that were removed but not staged, and submodules.
+                .filter(|path| {
+                    fs::symlink_metadata(root.join(path)).is_ok_and(|m| !m.is_dir())
+                })
+                .collect();
+        }
+    }
+    files::walk(root, &[PathBuf::new()], &[], true)
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// The names in `dir` that are `name` in any case: the exact one first, then in sorted order.
+fn named(dir: &Path, name: &str) -> Vec<String> {
+    let mut found: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.eq_ignore_ascii_case(name))
+        .collect();
+    found.sort_by_key(|n| (n != name, n.clone()));
+    found
+}
+
+fn is_real_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
+}
+
+/// The places a record is looked for: the root, then `docs`.
+fn places(root: &Path) -> Vec<String> {
+    let docs = named(root, "docs")
+        .into_iter()
+        .filter(|d| is_real_folder(&root.join(d)))
+        .map(|d| format!("{d}/"));
+    std::iter::once(String::new()).chain(docs).collect()
+}
+
+/// A rules file, decisions file or RFC folder: the one to list, and one git ignores.
+struct Found {
+    listed: Option<String>,
+    ignored: Option<String>,
+}
+
+fn find(
+    root: &Path,
+    name: &str,
+    is_kind: impl Fn(&Path) -> bool,
+    in_git: impl Fn(&str) -> bool,
+    report: &mut Vec<String>,
+) -> Found {
+    let mut listed: Vec<String> = Vec::new();
+    let mut ignored = None;
+    for place in places(root) {
+        let here: Vec<String> = named(&root.join(&place), name)
+            .into_iter()
+            .map(|n| format!("{place}{n}"))
+            .filter(|p| is_kind(&root.join(p)))
+            .collect();
+        let kept: Vec<&String> = here.iter().filter(|p| in_git(p)).collect();
+        if let Some(first) = kept.first() {
+            if kept.len() > 1 {
+                let all: Vec<&str> = kept.iter().map(|p| p.as_str()).collect();
+                report.push(format!(
+                    "There is more than one {name} ({}). precedent.toml uses {first}.",
+                    all.join(", ")
+                ));
+            }
+            listed.push((*first).clone());
+        } else if ignored.is_none() {
+            ignored = here.first().cloned();
+        }
+    }
+    if let [first, second, ..] = listed.as_slice()
+        && !first.contains('/')
+    {
+        report.push(format!(
+            "Both {first} and {second} exist. precedent.toml uses the one at the root."
+        ));
+    }
+    Found {
+        listed: listed.into_iter().next(),
+        ignored,
+    }
+}
+
+/// The top folders that hold a file, sorted into what they are.
+#[derive(Default)]
+struct Folders {
+    code: Vec<String>,
+    tests: Vec<String>,
+    texts: Vec<String>,
+    hidden: Vec<String>,
+}
+
+fn folders(
+    root: &Path,
+    listing: &BTreeSet<PathBuf>,
+    rfcs: Option<&str>,
+    report: &mut Vec<String>,
+) -> Folders {
+    let top: BTreeSet<_> = listing
+        .iter()
+        .filter_map(|path| {
+            let mut parts = path.components();
+            let first = parts.next()?;
+            parts.next()?;
+            match first {
+                Component::Normal(name) => Some(name.to_os_string()),
+                _ => None,
+            }
+        })
+        .filter(|name| is_real_folder(&root.join(name)))
+        .collect();
+    let mut found = Folders::default();
+    for name in top {
+        let Ok(name) = name.into_string() else {
+            report.push("A folder whose name isn't UTF-8 was left out.".to_string());
+            continue;
+        };
+        if name == ".git" || Some(name.as_str()) == rfcs {
+            continue;
+        }
+        let is = |other: &str| name.eq_ignore_ascii_case(other);
+        let into = if name.starts_with('.') {
+            &mut found.hidden
+        } else if is("docs") || is("examples") {
+            &mut found.texts
+        } else if ["test", "tests", "spec", "specs"].iter().any(|t| is(t)) {
+            &mut found.tests
+        } else {
+            &mut found.code
+        };
+        into.push(name);
+    }
+    found
+}
+
+/// "a", "a and b", "a, b and c".
+fn and(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+fn quoted(value: &str) -> String {
+    toml::Value::String(value.to_string()).to_string()
+}
+
+fn list(values: &[String]) -> String {
+    toml::Value::Array(values.iter().cloned().map(toml::Value::String).collect()).to_string()
+}
+
+/// One key of `precedent.toml` with its comment. A key with no value is shown commented out.
+fn key(out: &mut String, comment: &str, name: &str, value: Option<String>, example: &str) {
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    let line = match value {
+        Some(value) => format!("{name} = {value}"),
+        None => format!("# {name} = {example}"),
+    };
+    out.push_str(&format!("# {comment}\n{line}\n"));
+}
+
+pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
+    fs::read_dir(root).map_err(|e| format!("can't read this folder: {e}."))?;
+    let listing = listing(root, git);
+    let in_git = |path: &str| listing.contains(Path::new(path));
+    let has_file = |path: &str| listing.iter().any(|p| p.starts_with(path));
+    let is_file = |path: &Path| fs::metadata(path).is_ok_and(|m| m.is_file());
+    let mut notes = Vec::new();
+
+    let rules = find(root, "PRODUCT.md", is_file, in_git, &mut notes);
+    let decisions = find(root, "DECISIONS.md", is_file, in_git, &mut notes);
+    let rfcs = find(root, "rfcs", is_real_folder, has_file, &mut notes).listed;
+
+    let write_decisions = decisions.listed.is_none() && decisions.ignored.is_none();
+    if write_decisions && let Some(taken) = named(root, "DECISIONS.md").first() {
+        return Err(format!(
+            "{taken} is here but isn't a file that can be read, so nothing was written. Move it and run precedent init again."
+        ));
+    }
+    let decisions_path = match (&decisions.listed, &decisions.ignored) {
+        (Some(path), _) => path.clone(),
+        (None, Some(path)) => {
+            notes.push(format!(
+                "git ignores {path}, so others and CI won't have it."
+            ));
+            path.clone()
+        }
+        (None, None) => "DECISIONS.md".to_string(),
+    };
+    if rules.listed.is_none() {
+        notes.push(match &rules.ignored {
+            Some(path) => format!("git ignores {path}, so it was left out of precedent.toml."),
+            None => "No PRODUCT.md was found, so there is no rules line.".to_string(),
+        });
+    }
+    if rfcs.is_none() {
+        notes.push("No rfcs folder was found, so there is no rfcs line.".to_string());
+    }
+    let folders = folders(root, &listing, rfcs.as_deref(), &mut notes);
+    if folders.code.is_empty() {
+        notes.push(
+            "No code folder was found. Add one to precedent.toml when you have it.".to_string(),
+        );
+    }
+
+    let mut toml = String::new();
+    let some_list = |v: &[String]| (!v.is_empty()).then(|| list(v));
+    key(
+        &mut toml,
+        "The rules your product follows. Decisions cited in it are checked.",
+        "rules",
+        rules.listed.as_deref().map(quoted),
+        "\"PRODUCT.md\"",
+    );
+    key(
+        &mut toml,
+        "The numbered decisions that everything else cites.",
+        "decisions",
+        Some(quoted(&decisions_path)),
+        "",
+    );
+    key(
+        &mut toml,
+        "The folder of RFCs, one file for each.",
+        "rfcs",
+        rfcs.as_deref().map(quoted),
+        "\"rfcs\"",
+    );
+    key(
+        &mut toml,
+        "Folders with code. precedent check reads every citation in them.",
+        "code",
+        some_list(&folders.code),
+        "[\"src\"]",
+    );
+    key(
+        &mut toml,
+        "Folders with tests. Their citations show which decisions have a test.",
+        "tests",
+        some_list(&folders.tests),
+        "[\"tests\"]",
+    );
+    key(
+        &mut toml,
+        "Paths inside those folders that precedent should not read.",
+        "ignore",
+        None,
+        "[\"src/vendor\"]",
+    );
+
+    let mut report = vec!["Wrote precedent.toml:".to_string()];
+    let code = folders.code.join(", ");
+    let tests = folders.tests.join(", ");
+    for (name, value) in [
+        ("rules", rules.listed.as_deref().unwrap_or_default()),
+        ("decisions", decisions_path.as_str()),
+        ("rfcs", rfcs.as_deref().unwrap_or_default()),
+        ("code", code.as_str()),
+        ("tests", tests.as_str()),
+    ] {
+        if !value.is_empty() {
+            report.push(format!("  {name:<11}{value}"));
+        }
+    }
+    report.extend(notes);
+    let (texts, hidden) = (&folders.texts, &folders.hidden);
+    if !texts.is_empty() {
+        let their = if texts.len() == 1 { "its" } else { "their" };
+        report.push(format!(
+            "Left out {}, because {their} text often shows citations as examples.",
+            and(texts)
+        ));
+    }
+    if !hidden.is_empty() {
+        report.push(format!(
+            "Left out {}, because hidden folders usually hold settings.",
+            and(hidden)
+        ));
+    }
+    match texts.len() + hidden.len() {
+        0 => {}
+        1 => report.push("Add it to precedent.toml if you want it checked.".to_string()),
+        _ => report.push("Add any of these to precedent.toml if you want them checked.".to_string()),
+    }
+    Ok(Guess {
+        write_decisions,
+        toml,
+        report,
+    })
+}

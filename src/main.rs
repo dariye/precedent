@@ -20,10 +20,19 @@ enum Command {
         #[arg(long)]
         strict: bool,
     },
+    /// Set up precedent in the current folder. It never replaces a file.
+    Init {
+        /// Set up beads too, with its files kept out of git.
+        #[arg(long)]
+        beads: bool,
+    },
 }
 
 fn main() -> ExitCode {
-    let Command::Check { strict } = Cli::parse().command;
+    let strict = match Cli::parse().command {
+        Command::Init { beads } => return precedent::init::run(beads),
+        Command::Check { strict } => strict,
+    };
     let root = match std::env::current_dir() {
         Ok(dir) => dir,
         Err(e) => {

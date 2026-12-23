@@ -4,6 +4,7 @@ mod check;
 pub mod citations;
 pub mod config;
 pub mod files;
+pub mod init;
 pub mod records;
 pub mod repo;
 

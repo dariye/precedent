@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 //! Helpers shared by the test files: temporary folders, copying, running the binary.
 
+pub mod world;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -35,7 +35,10 @@ struct Raw {
 /// Reads `precedent.toml` in `root`. The error says why `check` can't run.
 pub fn load(root: &Path) -> Result<Config, String> {
     let text = std::fs::read_to_string(root.join("precedent.toml")).map_err(|e| {
-        format!("can't read precedent.toml in {}: {e}. Run check from the repo root, or create a precedent.toml there that lists decisions and the other keys you use.", root.display())
+        if e.kind() == std::io::ErrorKind::NotFound {
+            return format!("There is no precedent.toml in {}. Run precedent init to create one, or go to the repo root and try again.", root.display());
+        }
+        format!("can't read precedent.toml in {}: {e}. Make it a file you can read, or go to the repo root and try again.", root.display())
     })?;
     parse(&text)
 }
