@@ -1,6 +1,7 @@
 """Loans for the tool library."""
 
-LOAN_DAYS = 14  # §99
+LOAN_DAYS = 14  # see §99 before changing this
+MAX_RENEWALS = 1  # §2
 
 
 def due_in_days(days_out):

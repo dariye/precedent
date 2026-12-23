@@ -53,7 +53,8 @@ Each case is placed so that misreading it produces a finding.
 
 - `RFC 0012 §4` cites the RFC, not decision 4, which doesn't exist (§9).
 - `RFC 6761` has no leading zero, so it is ignored (§9).
-- `§1` sits mid-line with no reason beside it (§9).
+- `§1` sits mid-line with words around it in `src/loans.py`, and bare at the end of a comment in the test. Neither has a reason beside it (§9).
+- Decision 2, whose heading uses an em dash, is cited as `§2` in `src/loans.py`, so a checker that misses that heading reports an unknown decision (§6).
 - Decision headings use a colon and an em dash (§6).
 - Decision 2 has no reason, refused options or bead link (§6).
 - A bead id in decision 1 is plain text (§14).
