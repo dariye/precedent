@@ -1,13 +1,16 @@
 //! `precedent init` (§23): guesses the layout, writes what is missing and adds the check to the
 //! pre-commit hook. It never replaces or deletes a file. Everything is worked out first and
-//! written after, so a failure while working it out writes nothing.
+//! written after, so a failure while working it out writes nothing. The exception is `--beads`:
+//! `bd` runs before the hook is worked out, so that the block goes in after whatever it does.
 
+mod beads;
 mod git;
 mod guess;
 mod hook;
 mod write;
 
 use crate::config;
+use beads::Beads;
 use git::Git;
 use std::fs;
 use std::io::{self, Write};
@@ -35,10 +38,10 @@ impl Said {
     }
 }
 
-pub fn run(_beads: bool) -> ExitCode {
+pub fn run(with_beads: bool) -> ExitCode {
     let mut said = Said::default();
     match std::env::current_dir() {
-        Ok(root) => setup(&root, &mut said),
+        Ok(root) => setup(&root, with_beads, &mut said),
         Err(e) => said.fail(2, format!("precedent: can't tell which folder this is: {e}")),
     }
     // A reader that stops early is not a reason to change the result.
@@ -47,7 +50,7 @@ pub fn run(_beads: bool) -> ExitCode {
     ExitCode::from(said.code)
 }
 
-fn setup(root: &Path, said: &mut Said) {
+fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     let git = Git::look(root);
     let kept = fs::symlink_metadata(root.join("precedent.toml")).is_ok();
     let guess = if kept {
@@ -58,6 +61,7 @@ fn setup(root: &Path, said: &mut Said) {
             Err(why) => return said.fail(2, format!("precedent: {why}")),
         }
     };
+    let beads = with_beads.then(|| beads::setup(root, &git));
     let hook = match &git {
         Git::Repo(repo) => Some(hook::plan(root, repo)),
         _ => None,
@@ -104,6 +108,17 @@ fn setup(root: &Path, said: &mut Said) {
         _ => said.line("This isn't a git repo, so no hook was added."),
     }
 
+    match &beads {
+        None => {}
+        Some(Beads::Left(why)) => said.line(why),
+        Some(Beads::SetUp) => said.line(
+            "Set up beads in .beads. It also told git to ignore *.db files on this machine, in .git/info/exclude.",
+        ),
+        Some(Beads::Failed(why)) => {
+            said.fail(1, format!("{why}\nBeads wasn't set up. Everything else was."));
+        }
+    }
+
     if guess.is_some() {
         said.line("");
         said.line(
@@ -113,7 +128,10 @@ fn setup(root: &Path, said: &mut Said) {
         said.line("");
         said.line("Next: run precedent check.");
     } else {
-        return said.line("Nothing changed.");
+        if !matches!(beads, Some(Beads::SetUp)) {
+            said.line("Nothing changed.");
+        }
+        return;
     }
     said.line(
         "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.",

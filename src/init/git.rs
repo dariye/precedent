@@ -19,6 +19,8 @@ pub struct Repo {
     pub common: PathBuf,
     /// Where git looks for hooks, following `core.hooksPath`.
     pub hooks: PathBuf,
+    /// This worktree's own git folder, which is the shared one in the main checkout.
+    git_dir: PathBuf,
     /// Every worktree of the repo, the main one first.
     pub worktrees: Vec<PathBuf>,
     /// This folder from the top, empty at the top.
@@ -42,9 +44,15 @@ impl Repo {
         let absolute = "--path-format=absolute";
         let folders = lines(
             root,
-            &["rev-parse", absolute, "--show-toplevel", "--git-common-dir"],
+            &[
+                "rev-parse",
+                absolute,
+                "--show-toplevel",
+                "--git-common-dir",
+                "--git-dir",
+            ],
         )?;
-        let [top, common] = folders.as_slice() else {
+        let [top, common, git_dir] = folders.as_slice() else {
             return Err("git didn't say where this repo is".to_string());
         };
         let top = PathBuf::from(top);
@@ -63,9 +71,23 @@ impl Repo {
             common: PathBuf::from(common),
             hooks: PathBuf::from(hooks),
             prefix: prefix.trim_end_matches('/').to_string(),
+            git_dir: PathBuf::from(git_dir),
             worktrees,
             top,
         })
+    }
+
+    /// Whether this is a worktree added to a repo, rather than its main checkout.
+    pub fn is_linked(&self) -> bool {
+        self.git_dir != self.common
+    }
+
+    pub fn main_checkout(&self) -> &Path {
+        match self.worktrees.first() {
+            // A submodule lists its git folder there, so only a linked worktree looks it up.
+            Some(first) if self.is_linked() => first,
+            _ => &self.top,
+        }
     }
 
     /// The folder `init` runs in, when that is inside the repo rather than its top.
