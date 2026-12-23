@@ -78,3 +78,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.10. Draft PRs and CI both need a re
 
 Decided 2026-12-23. Reasoning: precedent-6vi.11. A product constitution is the rules, decisions and RFCs a repo already keeps in markdown. statute does the same job for how agents behave, and LLP is a fuller way of writing linked docs. Neither reads the user's files as they are, shows what a changed decision touches, or lists decisions no test cites. The README says so plainly.
 **Refused:** adding `impact` and `coverage` to LLP instead, and supporting LLP's format as well.
+
+## 17. Sharing: **MIT or Apache-2.0, released with `dist`**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.12. It covers easy installs with the least to maintain. `dist` builds the Mac and Linux binaries, the install script and the Homebrew formula, and mise installs from the same GitHub release. The Homebrew tap is created when the first public release is ready. The skill is called `precedent`, and `/storyboard` stays as an alias.
+**Refused:** a release workflow written by hand, and crates.io as the only way to install.

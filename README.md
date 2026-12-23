@@ -4,7 +4,7 @@ A command-line tool that checks your product constitution: the rules, decisions 
 
 It will find code and tests citing a decision that's gone, show what a changed decision touches, and list decisions no test cites.
 
-**Status:** nothing to install yet. The open decisions are being settled one at a time. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
+**Status:** nothing to install yet. The first decisions are settled and the build is next. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
 
 ## Similar tools
 
