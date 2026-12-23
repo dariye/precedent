@@ -58,3 +58,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.6. The CLI can't tell a wording fix
 
 Decided 2026-12-23. Reasoning: precedent-6vi.7. A missing test is normal between deciding and building, and a warning there would push people to write a throwaway reason. `coverage` lists a decision with the line as deliberate, with its reason, and any other decision no test cites as a gap. The skill runs it during review.
 **Refused:** a `check` warning when both the line and a test are missing, and a list of exceptions in `precedent.toml`.
+
+## 13. RFC states: **Draft, Accepted or Refused, with an optional `Built:` line**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.8. Approval and progress are separate facts, and RFCs are often built in parts. The line says what shipped and when, such as `Built: 2026-12-03, slices 1-4`. The builder adds it in the PR that finishes the work, so the user's merge confirms it. `status` lists accepted RFCs without it as not marked built, and `check` says nothing.
+**Refused:** Built as a third status, and leaving progress to beads.
