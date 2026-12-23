@@ -1,0 +1,9 @@
+check = "pass"
+strict = "fail"
+
+[[finding]]
+kind = "rfc-not-in-index"
+level = "warning"
+file = "rfcs/0013-ladders.md"
+problem = "RFC 0013 has no row in rfcs/README.md."
+fix = "Add a row for RFC 0013 to the index."

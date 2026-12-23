@@ -1,0 +1,9 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unreadable-file"
+level = "error"
+file = "src/rates.py"
+problem = "The file can't be read: it is a link to missing-rates.py, which doesn't exist."
+fix = "Remove the link, or point it at a file that exists."

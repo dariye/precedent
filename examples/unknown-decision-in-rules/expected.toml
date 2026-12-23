@@ -1,0 +1,10 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "PRODUCT.md"
+line = 7
+problem = "§99 is cited in the rules file but DECISIONS.md has no entry 99."
+fix = "Cite an existing decision, or add entry 99."

@@ -1,0 +1,10 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "missing-path"
+level = "error"
+file = "precedent.toml"
+line = 5
+problem = "The tests path checks is listed but doesn't exist."
+fix = "Create the folder, or take it out of precedent.toml."

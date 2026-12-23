@@ -36,18 +36,18 @@ Decided 2026-12-23. Reasoning: precedent-6vi.2. The same files always give the s
 
 ## 8. Repo layout: **declared in `precedent.toml`, written by `init`**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.3. Nothing is guessed at check time, so a wrong guess can't skip a folder and still pass. A listed path that doesn't exist is an error, and `check` prints what it scanned.
-**Refused:** detection on every run, and unwritten defaults.
+Decided 2026-12-23. Reasoning: precedent-6vi.3, precedent-l94. Nothing is guessed at check time, so a wrong guess can't skip a folder and still pass. The keys are `rules`, `decisions`, `rfcs`, `code`, `tests` and `ignore`, with paths relative to the repo root: one path for `rules`, `decisions` and `rfcs`, and a list for `code`, `tests` and `ignore`. The rules file is scanned for citations too, because a rule can cite a decision that's gone, just as code can. A listed path that doesn't exist is an error, and `check` prints what it scanned.
+**Refused:** detection on every run, unwritten defaults, and leaving the rules file out.
 
-## 9. Citations: **any `§N` in code or tests counts, no reason required**
+## 9. Citations: **any `§N` in code, tests or the rules file counts, no reason required**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.4. Existing code already cites this way, nearly always with a reason beside it. An RFC number with a leading zero, like `RFC 0012`, is the repo's own, and any other RFC number is ignored. `RFC 0012 §4` cites the RFC, not decision 4.
+Decided 2026-12-23. Reasoning: precedent-6vi.4, precedent-l94. Existing code already cites this way, nearly always with a reason beside it. An RFC number with a leading zero, like `RFC 0012`, is the repo's own, and any other RFC number is ignored. `RFC 0012 §4` cites the RFC, not decision 4.
 **Refused:** a strict marker such as `@ref`, and reporting a citation that has no reason.
 
 ## 10. Findings: **errors block, warnings don't**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.5. Errors are broken references, duplicate numbers, a listed path that doesn't exist, and files that can't be read. Warnings are missing details: a choice, a date, an RFC index row, or the decision an accepted RFC became. `check --strict` makes warnings block too, and this repo runs it from the start.
-**Refused:** a baseline file of old findings, and a full clean-up before a repo can start.
+Decided 2026-12-23. Reasoning: precedent-6vi.5, precedent-can, precedent-qes. Errors are broken references, duplicate numbers for decisions and for RFCs, a listed path that doesn't exist, and files that can't be read. A broken link in a listed folder counts as a file that can't be read, and is reported at the link. Warnings are missing details: a choice, a date, an RFC index row, or the decision an accepted RFC became. `check --strict` makes warnings block too, and this repo runs it from the start.
+**Refused:** a baseline file of old findings, a full clean-up before a repo can start, letting two RFCs share a number, and skipping a broken link without a finding.
 
 ## 11. Changed decisions: **list the code citing them, never block**
 
