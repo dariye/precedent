@@ -1,0 +1,30 @@
+# Agents in this repo
+
+precedent checks that rules, decisions, RFCs, code and tests agree. It is built with its own method, so these rules apply to it too.
+
+## Read first
+
+- `PRODUCT.md`: the rules. Never build from a line marked **Proposed**.
+- `DECISIONS.md`: what is settled. It wins where anything disagrees.
+- `docs/build-plan.md`: the order of work and why.
+- `bd ready`: what can start now. Run `bd prime` for the workflow. Beads is local to the main checkout and isn't in git.
+
+## Decisions
+
+- Beads labelled `needs-user` are the user's to settle, one at a time and in order. Bring options and a recommendation. Never settle one yourself, and never build past one.
+- When the user settles one: record their answer on the bead, close it, write or rewrite the entry in `DECISIONS.md` with a one-line reason, and update `PRODUCT.md` in the same commit.
+- If the work needs a rule nobody has written, draft an RFC and stop.
+- The agent that drafts an RFC doesn't accept it, the one that accepts it doesn't build it, and the one that builds it doesn't review it.
+
+## Building
+
+- Work in a worktree on a task branch. The user approves the plan and merges. Hand-off files go in `.handoff/`, which git ignores.
+- Never pass by weakening a rule, a check or an example. If one can't be met, say which and why.
+- A new check starts with an example that breaks the rule. After it passes, break the check on purpose and confirm a test fails.
+- Examples are made up. Never copy text from a real project.
+- Write "the user", never a name. No em dashes.
+- Never skip git hooks. `scripts/leak-check` must pass.
+
+## Checks
+
+`scripts/leak-check`. The Rust commands join this list with the first build task.

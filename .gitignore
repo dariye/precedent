@@ -1,0 +1,6 @@
+.DS_Store
+/target/
+/.handoff/
+/.paseo-setup.log
+.beads/
+*.gate.lock*
