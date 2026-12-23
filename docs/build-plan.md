@@ -27,7 +27,7 @@ It checks that rules, decisions, RFCs, code and tests still agree. The CLI is in
 9. **Beads:** required or optional? My pick: optional.
 10. **GitHub:** a private remote now? Draft PRs and CI both need one. My pick: yes, public later.
 11. **Difference from `statute` and LLP:** `statute` is also Rust, but compiles agent rules into `AGENTS.md`. Study it before going public.
-12. **Sharing:** licence, Homebrew, mise, release tooling, and what happens to `/storyboard`.
+12. **Sharing:** licence, Homebrew, mise, release tooling, and what happens to `/storyboard`. Settled: `precedent` replaces it (§17).
 
 ## Step 3: build, one Paseo task and PR each
 1. **Failing examples:** small made-up repos, each breaking one rule. Never copies of real projects. (needs 1, 4, 5)
@@ -35,14 +35,14 @@ It checks that rules, decisions, RFCs, code and tests still agree. The CLI is in
 3. **`status --json`, `impact` and `coverage`.** (needs 6, 7, 9)
 4. **`init`:** adds to the beads git hooks and never replaces them. (needs 3, 9)
 5. **The skill,** plus `skill install`, reading the CLI's JSON. (needs 2, 12)
-6. **Releases:** Homebrew, mise and an install script. (needs 11, 12)
+6. **Releases:** Homebrew, mise, an install script and crates.io. (needs 11, 12)
 
 Each task: the lead plans, the user approves, one model family builds, another reviews, the user merges.
 
 ## Step 4: use it on real repos
 - Run it read-only on three of the user's own repos. Check every finding by hand and fix false alarms first.
 - Then turn it on in each repo through its own PR. One of them needs an RFC, because its checks forbid rewriting a decision.
-- Update the storyboard skill and workflow templates to match. Work repos stay out.
+- Replace the storyboard skill with `precedent`, and update the workflow templates to match. Work repos stay out.
 
 ## Done when
 - Every rule has an example that fails without its check.

@@ -40,9 +40,9 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `impact`: the code and tests citing each decision this branch changed. `impact §7` shows one decision (§11).
 - `coverage`: decisions no test cites, split into deliberate and gaps (§12).
 - `init`: set up a repo. `init --beads` sets up beads too (§8, §14).
-- `skill install`: install the matching skill, `precedent`, with `/storyboard` as an alias (§17).
+- `skill install`: install the matching skill, `precedent`. It replaces `storyboard` (§17).
 
 ## Sharing
 
 - Licensed under MIT or Apache-2.0, whichever the person using it prefers (§17).
-- Installs on Mac and Linux from Homebrew, mise or an install script, without needing Rust (§17).
+- Installs on Mac and Linux from Homebrew, mise or an install script, without needing Rust. `cargo install precedent` works too (§17).
