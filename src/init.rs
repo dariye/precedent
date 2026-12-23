@@ -34,7 +34,8 @@ impl Said {
     fn fail(&mut self, code: u8, why: impl AsRef<str>) {
         self.err.push_str(why.as_ref());
         self.err.push('\n');
-        self.code = code;
+        // Not being able to write matters more than a failing `bd`.
+        self.code = self.code.max(code);
     }
 }
 
@@ -67,24 +68,28 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         _ => None,
     };
 
+    let mut unusable = false;
     match &guess {
         None => {
             said.line("precedent.toml is already here, so it was left as it is.");
             if let Err(why) = config::load(root) {
                 said.line(why);
+                unusable = true;
             }
         }
         Some(guess) => {
             if guess.write_decisions {
                 let path = root.join("DECISIONS.md");
                 if let Err(e) = write::create(&path, guess::DECISIONS.as_bytes(), 0o666) {
-                    return cannot_write(said, "DECISIONS.md", &e);
+                    cannot_write(said, "DECISIONS.md", &e);
+                    return say_beads(said, beads.as_ref());
                 }
                 said.line("Wrote DECISIONS.md, an empty file for your decisions.");
             }
             let path = root.join("precedent.toml");
             if let Err(e) = write::create(&path, guess.toml.as_bytes(), 0o666) {
-                return cannot_write(said, "precedent.toml", &e);
+                cannot_write(said, "precedent.toml", &e);
+                return say_beads(said, beads.as_ref());
             }
             for line in &guess.report {
                 said.line(line);
@@ -95,7 +100,8 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     match (&git, &hook) {
         (_, Some(hook)) => {
             if let Err(e) = hook.apply() {
-                return cannot_write(said, &hook.path().display().to_string(), &e);
+                cannot_write(said, &hook.path().display().to_string(), &e);
+                return say_beads(said, beads.as_ref());
             }
             for line in &hook.says {
                 said.line(line);
@@ -108,16 +114,7 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         _ => said.line("This isn't a git repo, so no hook was added."),
     }
 
-    match &beads {
-        None => {}
-        Some(Beads::Left(why)) => said.line(why),
-        Some(Beads::SetUp) => said.line(
-            "Set up beads in .beads. It also told git to ignore *.db files on this machine, in .git/info/exclude.",
-        ),
-        Some(Beads::Failed(why)) => {
-            said.fail(1, format!("{why}\nBeads wasn't set up. Everything else was."));
-        }
-    }
+    say_beads(said, beads.as_ref());
 
     if guess.is_some() {
         said.line("");
@@ -126,7 +123,11 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         );
     } else if hook.as_ref().is_some_and(hook::Plan::writes) {
         said.line("");
-        said.line("Next: run precedent check.");
+        said.line(if unusable {
+            "Next: fix precedent.toml, then run precedent check."
+        } else {
+            "Next: run precedent check."
+        });
     } else {
         if !matches!(beads, Some(Beads::SetUp)) {
             said.line("Nothing changed.");
@@ -137,6 +138,24 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.",
     );
     said.line("precedent isn't released yet, so CI has to build it from source first.");
+}
+
+fn say_beads(said: &mut Said, beads: Option<&Beads>) {
+    match beads {
+        None => {}
+        Some(Beads::Left(why)) => said.line(why),
+        Some(Beads::SetUp) => said.line(
+            "Set up beads in .beads. It also told git to ignore *.db files on this machine, in .git/info/exclude.",
+        ),
+        Some(Beads::Failed(why)) => {
+            let rest = if said.code == 0 {
+                " Everything else was."
+            } else {
+                ""
+            };
+            said.fail(1, format!("{why}\nBeads wasn't set up.{rest}"));
+        }
+    }
 }
 
 fn cannot_write(said: &mut Said, path: &str, e: &io::Error) {

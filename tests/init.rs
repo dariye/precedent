@@ -8,11 +8,6 @@ use std::fs;
 
 const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
 
-/// A citation built as the test runs, so this repo's own check doesn't read it.
-fn decision(n: u32) -> String {
-    format!("§{n}")
-}
-
 fn check_passes(w: &World) {
     let ran = w.precedent_in(&w.repo(), &["check", "--strict"]);
     assert_eq!(ran.code, 0, "{}", ran.both());
@@ -228,6 +223,7 @@ fn a_config_that_cannot_be_used_is_reported_and_left() {
     let ran = w.init();
     ok(&ran);
     says(&ran, "precedent.toml can't be used");
+    says(&ran, "Next: fix precedent.toml, then run precedent check.\n");
     assert_eq!(w.read("precedent.toml"), "decisions = \n");
     assert!(!w.has("DECISIONS.md"));
 }

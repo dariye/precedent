@@ -196,3 +196,22 @@ fn without_the_flag_bd_is_never_run() {
     assert_eq!(w.init().code, 0);
     assert_eq!(calls(&w), "");
 }
+
+#[test]
+fn a_hook_that_cannot_be_written_exits_2_and_still_says_what_happened_to_beads() {
+    for (tag, script) in [("lockedok", WORKS), ("lockedfail", "echo 'Error: no' >&2\nexit 1")] {
+        let w = repo(tag);
+        stand_in(&w, script);
+        let hooks = w.repo().join(".git/hooks");
+        fs::create_dir_all(&hooks).unwrap();
+        fs::write(hooks.join("pre-commit"), "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&hooks, fs::Permissions::from_mode(0o555)).unwrap();
+        let ran = beads(&w);
+        fs::set_permissions(&hooks, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(ran.code, 2, "{}", ran.both());
+        assert!(ran.out.contains("Wrote precedent.toml:"), "{}", ran.both());
+        assert!(ran.err.contains("couldn't write"), "{}", ran.both());
+        assert!(ran.both().contains("eads"), "nothing about beads:\n{}", ran.both());
+        assert_eq!(fs::read_to_string(hooks.join("pre-commit")).unwrap(), "#!/bin/sh\n");
+    }
+}
