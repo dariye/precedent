@@ -1,0 +1,255 @@
+//! `init --beads` (§14): how `bd` is run, and when it isn't. `bd` here is always a stand-in that
+//! writes down how it was called.
+
+mod common;
+
+use common::world::{Ran, World};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
+
+/// A `bd` that records its call, does what `script` says and nothing else.
+fn stand_in(w: &World, script: &str) {
+    let record = w.root.join("record").display().to_string();
+    let path = w.root.join("stub/bd");
+    fs::write(
+        &path,
+        format!(
+            "#!/bin/sh
+{{
+  echo \"args $*\"
+  echo \"pwd $(pwd -P)\"
+  echo \"HOME $HOME\"
+  echo \"XDG_CONFIG_HOME $XDG_CONFIG_HOME\"
+  echo \"BD_DISABLE_METRICS $BD_DISABLE_METRICS\"
+  echo \"BEADS_DIR ${{BEADS_DIR-unset}}\"
+  echo \"GIT_CONFIG_GLOBAL ${{GIT_CONFIG_GLOBAL-unset}}\"
+  for f in \"$HOME\"/* \"$HOME\"/.[!.]*; do [ -e \"$f\" ] && echo \"in home $f\"; done
+  [ -e .git/hooks/pre-commit ] && echo \"the hook was already there\"
+}} >> '{record}'
+: > \"$HOME/state\"
+{script}
+"
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+const WORKS: &str = "mkdir .beads";
+
+fn repo(tag: &str) -> World {
+    let w = World::new(tag);
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    stand_in(&w, WORKS);
+    w
+}
+
+fn calls(w: &World) -> String {
+    fs::read_to_string(w.root.join("record")).unwrap_or_default()
+}
+
+fn beads_in(w: &World, cwd: &Path) -> Ran {
+    w.precedent_in(cwd, &["init", "--beads"])
+}
+
+fn beads(w: &World) -> Ran {
+    beads_in(w, &w.repo())
+}
+
+/// `bd` is not run, `init` still finishes, and it says why.
+fn not_run(w: &World, cwd: &Path, says: &str) -> Ran {
+    let ran = beads_in(w, cwd);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.out.contains(says),
+        "missing {says:?} in:\n{}",
+        ran.both()
+    );
+    assert_eq!(calls(w), "", "bd was run:\n{}", ran.both());
+    ran
+}
+
+#[test]
+fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
+    let w = repo("runs");
+    let home_before = fs::read_dir(w.root.join("home")).unwrap().count();
+    let mut command = w.command("precedent", &w.repo());
+    command
+        .args(["init", "--beads"])
+        .env("BEADS_DIR", w.root.join("elsewhere"))
+        .env("BD_DISABLE_METRICS", "0");
+    let ran = World::finish(command);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.out.contains("\nSet up beads in .beads. It also told git to ignore *.db files on this machine, in .git/info/exclude.\n"),
+        "{}",
+        ran.both()
+    );
+    let calls = calls(&w);
+    let line = |name: &str| {
+        calls
+            .lines()
+            .find_map(|l| l.strip_prefix(name))
+            .unwrap_or_else(|| panic!("no {name} in {calls}"))
+            .trim()
+            .to_string()
+    };
+    assert_eq!(
+        line("args"),
+        "init --stealth --skip-agents --skip-hooks --init-if-missing --non-interactive"
+    );
+    assert_eq!(line("pwd"), w.repo().display().to_string());
+    assert_eq!(line("BD_DISABLE_METRICS"), "1");
+    assert_eq!(line("BEADS_DIR"), "unset");
+    assert_eq!(line("GIT_CONFIG_GLOBAL"), "unset");
+    let home = line("HOME");
+    assert_ne!(Path::new(&home), w.root.join("home"));
+    assert!(line("XDG_CONFIG_HOME").starts_with(&home), "{calls}");
+    assert!(!calls.contains("in home"), "{calls}");
+    assert!(!calls.contains("the hook was already there"), "{calls}");
+    assert!(
+        !Path::new(&home).exists(),
+        "the temporary home is left behind"
+    );
+    assert_eq!(
+        fs::read_dir(w.root.join("home")).unwrap().count(),
+        home_before
+    );
+    assert!(w.has(".git/hooks/pre-commit"), "{}", ran.both());
+}
+
+#[test]
+fn a_second_run_leaves_beads_as_it_is() {
+    let w = repo("twice");
+    assert_eq!(beads(&w).code, 0);
+    let before = w.snapshot();
+    let once = calls(&w);
+    let ran = beads(&w);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.out
+            .contains("Beads is already set up, so it was left as it is.\n"),
+        "{}",
+        ran.both()
+    );
+    assert!(ran.out.ends_with("Nothing changed.\n"), "{}", ran.both());
+    assert_eq!(calls(&w), once);
+    assert_eq!(before, w.snapshot());
+}
+
+#[test]
+fn a_failing_bd_is_shown_and_everything_else_is_still_done() {
+    let w = repo("fails");
+    stand_in(&w, "echo 'Error: no database' >&2\nexit 3");
+    let ran = beads(&w);
+    assert_eq!(ran.code, 1, "{}", ran.both());
+    assert!(
+        ran.err
+            .contains("Error: no database\nBeads wasn't set up. Everything else was.\n"),
+        "{}",
+        ran.both()
+    );
+    assert!(
+        w.has("precedent.toml") && w.has(".git/hooks/pre-commit"),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn a_missing_bd_says_how_to_install_it() {
+    let w = repo("missing");
+    fs::remove_file(w.root.join("stub/bd")).unwrap();
+    let ran = not_run(
+        &w,
+        &w.repo(),
+        "Beads isn't installed. Install it with brew install beads, then run precedent init --beads again. See https://github.com/gastownhall/beads\n",
+    );
+    assert!(w.has("precedent.toml"), "{}", ran.both());
+}
+
+#[test]
+fn outside_a_git_repo_bd_is_not_run_because_it_would_make_one() {
+    let w = World::new("plain");
+    stand_in(&w, "exit 99");
+    not_run(
+        &w,
+        &w.repo(),
+        "This isn't a git repo, so beads wasn't set up. Run git init, then precedent init --beads.\n",
+    );
+    assert!(!w.has(".git"));
+
+    let w = World::new("unreadable");
+    stand_in(&w, "exit 99");
+    w.write(".git", "gitdir: /nowhere/at/all\n");
+    not_run(
+        &w,
+        &w.repo(),
+        "Beads wasn't set up, because git couldn't read this repo.\n",
+    );
+}
+
+#[test]
+fn in_a_worktree_or_a_subfolder_bd_is_not_run() {
+    let w = repo("linked");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let from_main = format!(
+        "Run precedent init --beads from the main checkout, {}, because beads keeps its files there.\n",
+        w.repo().display()
+    );
+    not_run(&w, &w.root.join("tree"), &from_main);
+    assert!(!w.root.join("tree/.beads").exists());
+    w.write("sub/a.py", "x = 1\n");
+    not_run(&w, &w.repo().join("sub"), &from_main);
+
+    // Beads in the main checkout is found from a worktree.
+    fs::create_dir(w.repo().join(".beads")).unwrap();
+    not_run(
+        &w,
+        &w.root.join("tree"),
+        "Beads is already set up, so it was left as it is.\n",
+    );
+}
+
+#[test]
+fn without_the_flag_bd_is_never_run() {
+    let w = repo("noflag");
+    assert_eq!(w.init().code, 0);
+    assert_eq!(calls(&w), "");
+}
+
+#[test]
+fn a_hook_that_cannot_be_written_exits_2_and_still_says_what_happened_to_beads() {
+    for (tag, script) in [
+        ("lockedok", WORKS),
+        ("lockedfail", "echo 'Error: no' >&2\nexit 1"),
+    ] {
+        let w = repo(tag);
+        stand_in(&w, script);
+        let hooks = w.repo().join(".git/hooks");
+        fs::create_dir_all(&hooks).unwrap();
+        fs::write(hooks.join("pre-commit"), "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&hooks, fs::Permissions::from_mode(0o555)).unwrap();
+        let ran = beads(&w);
+        fs::set_permissions(&hooks, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(ran.code, 2, "{}", ran.both());
+        assert!(ran.out.contains("Wrote precedent.toml:"), "{}", ran.both());
+        assert!(ran.err.contains("couldn't write"), "{}", ran.both());
+        assert!(
+            ran.both().contains("eads"),
+            "nothing about beads:\n{}",
+            ran.both()
+        );
+        assert_eq!(
+            fs::read_to_string(hooks.join("pre-commit")).unwrap(),
+            "#!/bin/sh\n"
+        );
+    }
+}

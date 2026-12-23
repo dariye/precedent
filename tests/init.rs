@@ -1,0 +1,326 @@
+//! `init` (§23): what it writes, what it leaves alone, and what the hook it adds does.
+//! Every repo here is made up and lives in a temporary folder.
+
+mod common;
+
+use common::world::{Ran, World};
+use std::fs;
+
+const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
+
+fn check_passes(w: &World) {
+    let ran = w.precedent_in(&w.repo(), &["check", "--strict"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+}
+
+fn ok(ran: &Ran) {
+    assert_eq!(ran.code, 0, "{}", ran.both());
+}
+
+fn says(ran: &Ran, text: &str) {
+    assert!(
+        ran.out.contains(text),
+        "missing {text:?} in:\n{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn the_tests_see_no_bd_and_no_settings_from_this_machine() {
+    let w = World::new("closed");
+    w.git_init();
+    let bd = w.run_in(&w.repo(), "sh", &["-c", "command -v bd"]);
+    assert_ne!(bd.code, 0, "{}", bd.both());
+    let settings = w.git(&["config", "--list", "--show-origin"]);
+    let outside: Vec<&str> = settings
+        .out
+        .lines()
+        .filter(|l| !l.starts_with("file:.git/config"))
+        .collect();
+    assert!(outside.is_empty(), "{outside:?}");
+}
+
+/// A repo with each kind of folder `init` has to tell apart.
+fn library(w: &World) {
+    w.write("PRODUCT.md", "# Product\n");
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("rfcs/README.md", "# RFCs\n");
+    w.write("src/loans.py", "x = 1\n");
+    w.write("scripts/run.sh", "echo\n");
+    w.write("latest/notes.py", "x = 2\n");
+    w.write("Tests/loans.py", "x = 3\n");
+    w.write("docs/guide.md", "Cite like this.\n");
+    w.write("examples/a.py", "x = 4\n");
+    w.write(".github/workflows/ci.yml", "on: push\n");
+    w.write("README.md", "# Library\n");
+}
+
+#[test]
+fn a_first_run_writes_the_config_from_what_is_there() {
+    let w = World::new("first");
+    w.git_init();
+    library(&w);
+    let ran = w.init();
+    ok(&ran);
+    let expected = "\
+Wrote precedent.toml:
+  rules      PRODUCT.md
+  decisions  DECISIONS.md
+  rfcs       rfcs
+  code       latest, scripts, src
+  tests      Tests
+Left out docs and examples, because their text often shows citations as examples.
+Left out .github, because hidden folders usually hold settings.
+Add any of these to precedent.toml if you want them checked.
+";
+    assert!(ran.out.starts_with(expected), "{}", ran.both());
+    says(
+        &ran,
+        "Next: read precedent.toml and correct anything it got wrong, then run precedent check.\n",
+    );
+    says(
+        &ran,
+        "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.\n",
+    );
+    says(
+        &ran,
+        "precedent isn't released yet, so CI has to build it from source first.\n",
+    );
+    let toml = w.read("precedent.toml");
+    for line in [
+        "rules = \"PRODUCT.md\"",
+        "decisions = \"DECISIONS.md\"",
+        "rfcs = \"rfcs\"",
+        "code = [\"latest\", \"scripts\", \"src\"]",
+        "tests = [\"Tests\"]",
+        "# ignore = [\"src/vendor\"]",
+    ] {
+        let at = toml
+            .lines()
+            .position(|l| l == line)
+            .unwrap_or_else(|| panic!("no {line} in:\n{toml}"));
+        assert!(
+            toml.lines().nth(at - 1).unwrap().starts_with("# "),
+            "no comment above {line}:\n{toml}"
+        );
+    }
+    check_passes(&w);
+}
+
+// The skill keeps its logs and hand-over page in these, so they aren't code.
+#[test]
+fn the_skills_own_folders_are_left_out_and_named() {
+    let w = World::new("skill");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w.write("precedent/log.md", "notes\n");
+    w.write("StoryBoard/page.html", "<p>\n");
+    w.write("precedents/a.py", "x = 1\n");
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        "Left out StoryBoard and precedent, because they hold the skill's notes, not code.\n",
+    );
+    says(
+        &ran,
+        "Add any of these to precedent.toml if you want them checked.\n",
+    );
+    let toml = w.read("precedent.toml");
+    assert!(
+        toml.contains("\ncode = [\"precedents\", \"src\"]\n"),
+        "{toml}"
+    );
+}
+
+#[test]
+fn a_new_folder_gets_an_empty_decisions_file_and_is_told_what_is_missing() {
+    let w = World::new("new");
+    let ran = w.init();
+    ok(&ran);
+    let expected = "\
+Wrote DECISIONS.md, an empty file for your decisions.
+Wrote precedent.toml:
+  decisions  DECISIONS.md
+No PRODUCT.md was found, so there is no rules line.
+No rfcs folder was found, so there is no rfcs line.
+No code folder was found. Add one to precedent.toml when you have it.
+This isn't a git repo, so no hook was added.
+";
+    assert!(ran.out.starts_with(expected), "{}", ran.both());
+    assert!(w.read("DECISIONS.md").starts_with("# Decisions\n"));
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("\n# rules = \"PRODUCT.md\"\n"), "{toml}");
+    assert!(toml.contains("\n# code = [\"src\"]\n"), "{toml}");
+    check_passes(&w);
+}
+
+#[test]
+fn records_in_docs_are_found_and_the_root_wins() {
+    let w = World::new("docs");
+    w.git_init();
+    w.write("docs/PRODUCT.md", "# Product\n");
+    w.write("docs/DECISIONS.md", DECISIONS);
+    w.write("docs/rfcs/README.md", "# RFCs\n");
+    let ran = w.init();
+    ok(&ran);
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("rules = \"docs/PRODUCT.md\""), "{toml}");
+    assert!(toml.contains("decisions = \"docs/DECISIONS.md\""), "{toml}");
+    assert!(toml.contains("rfcs = \"docs/rfcs\""), "{toml}");
+    check_passes(&w);
+
+    let w = World::new("both");
+    w.git_init();
+    w.write("PRODUCT.md", "# Product\n");
+    w.write("docs/PRODUCT.md", "# Product\n");
+    w.write("DECISIONS.md", DECISIONS);
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        "Both PRODUCT.md and docs/PRODUCT.md exist. precedent.toml uses the one at the root.\n",
+    );
+    assert!(w.read("precedent.toml").contains("rules = \"PRODUCT.md\""));
+}
+
+// On a Mac a wrongly cased name would pass here and fail on Linux, so the text itself is checked.
+#[test]
+fn a_record_is_named_the_way_it_is_on_disk() {
+    let w = World::new("case");
+    w.git_init();
+    w.write("Decisions.md", DECISIONS);
+    w.write("Product.md", "# Product\n");
+    w.write("RFCs/README.md", "# RFCs\n");
+    ok(&w.init());
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("decisions = \"Decisions.md\""), "{toml}");
+    assert!(toml.contains("rules = \"Product.md\""), "{toml}");
+    assert!(toml.contains("rfcs = \"RFCs\""), "{toml}");
+    assert!(!toml.contains("code = [\"RFCs\"]"), "{toml}");
+}
+
+#[test]
+fn what_git_would_not_clone_is_not_listed() {
+    let w = World::new("ignored");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w.write("local-notes/a.txt", "mine\n");
+    w.write("scratch/a.txt", "mine\n");
+    w.write("build/a.txt", "out\n");
+    w.write(".gitignore", "build/\n");
+    w.write("PRODUCT.md", "# Product\n");
+    w.write(".git/info/exclude", "local-notes/\nPRODUCT.md\n");
+    fs::write(w.root.join("home/ignore"), "scratch/\n").unwrap();
+    let ignore = w.root.join("home/ignore");
+    fs::write(
+        w.root.join("home/.gitconfig"),
+        format!("[core]\n\texcludesFile = {}\n", ignore.display()),
+    )
+    .unwrap();
+    fs::create_dir(w.repo().join("rfcs")).unwrap();
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        "git ignores PRODUCT.md, so it was left out of precedent.toml.\n",
+    );
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("code = [\"src\"]"), "{toml}");
+    assert!(toml.contains("\n# rules = "), "{toml}");
+    assert!(toml.contains("\n# rfcs = "), "{toml}");
+
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "--no-verify", "-m", "start"]);
+    w.git(&["clone", "-q", ".", "../clone"]);
+    let ran = w.precedent_in(&w.root.join("clone"), &["check", "--strict"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+}
+
+#[test]
+fn a_folder_name_with_a_quote_still_loads() {
+    let w = World::new("quote");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("it's \"odd\"/a.py", "x = 1\n");
+    ok(&w.init());
+    check_passes(&w);
+}
+
+#[test]
+fn an_existing_config_means_nothing_is_guessed_again() {
+    let w = World::new("kept");
+    w.git_init();
+    w.write("src/a.py", "x = 1\n");
+    ok(&w.init());
+    fs::remove_file(w.repo().join("DECISIONS.md")).unwrap();
+    w.write("notes/choices.md", DECISIONS);
+    w.write("precedent.toml", "decisions = \"notes/choices.md\"\n");
+    w.write("more/a.py", "x = 1\n");
+    let before = w.snapshot();
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        "precedent.toml is already here, so it was left as it is.\n",
+    );
+    says(&ran, "Nothing changed.\n");
+    assert_eq!(before, w.snapshot());
+}
+
+#[test]
+fn a_config_that_cannot_be_used_is_reported_and_left() {
+    let w = World::new("broken");
+    w.git_init();
+    w.write("precedent.toml", "decisions = \n");
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, "precedent.toml can't be used");
+    says(
+        &ran,
+        "Next: fix precedent.toml, then run precedent check.\n",
+    );
+    assert_eq!(w.read("precedent.toml"), "decisions = \n");
+    assert!(!w.has("DECISIONS.md"));
+}
+
+#[test]
+fn a_decisions_file_that_is_not_a_file_stops_before_anything_is_written() {
+    let w = World::new("notfile");
+    w.git_init();
+    fs::create_dir(w.repo().join("decisions.md")).unwrap();
+    let before = w.snapshot();
+    let ran = w.init();
+    assert_eq!(ran.code, 2, "{}", ran.both());
+    assert!(ran.err.contains("decisions.md"), "{}", ran.both());
+    assert_eq!(before, w.snapshot());
+}
+
+#[test]
+fn a_file_that_cannot_be_written_is_named_and_exits_2() {
+    let w = World::new("readonly");
+    let lock = |mode| {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(w.repo(), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    lock(0o555);
+    let ran = w.init();
+    lock(0o755);
+    assert_eq!(ran.code, 2, "{}", ran.both());
+    assert!(ran.err.contains("DECISIONS.md"), "{}", ran.both());
+}
+
+#[test]
+fn check_without_a_config_points_at_init() {
+    let w = World::new("hint");
+    let ran = w.precedent_in(&w.repo(), &["check"]);
+    assert_eq!(ran.code, 2);
+    assert!(
+        ran.err
+            .contains("Run precedent init to create one, or go to the repo root"),
+        "{}",
+        ran.err
+    );
+}

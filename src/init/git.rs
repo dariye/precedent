@@ -1,0 +1,136 @@
+//! What git says about the folder `init` runs in.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+pub enum Git {
+    /// No `.git` here or above.
+    None,
+    /// There is a repo, or there may be one, but git couldn't say. Holds git's own message.
+    Failed(String),
+    Repo(Repo),
+}
+
+pub struct Repo {
+    /// The top of the working files this folder is in.
+    pub top: PathBuf,
+    /// The git folder that all worktrees share.
+    pub common: PathBuf,
+    /// Where git looks for hooks, following `core.hooksPath`.
+    pub hooks: PathBuf,
+    /// This worktree's own git folder, which is the shared one in the main checkout.
+    git_dir: PathBuf,
+    /// Every worktree of the repo, the main one first.
+    pub worktrees: Vec<PathBuf>,
+    /// This folder from the top, empty at the top.
+    prefix: String,
+}
+
+/// The lines git prints for `args`, run in `root`.
+fn lines(root: &Path, args: &[&str]) -> Result<Vec<String>, String> {
+    let out = run(root, args).map_err(|e| format!("git couldn't be run: {e}"))?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    match String::from_utf8(out.stdout) {
+        Ok(text) => Ok(text.lines().map(str::to_string).collect()),
+        Err(_) => Err("a path in this repo isn't UTF-8".to_string()),
+    }
+}
+
+impl Repo {
+    fn look(root: &Path) -> Result<Repo, String> {
+        let absolute = "--path-format=absolute";
+        let folders = lines(
+            root,
+            &[
+                "rev-parse",
+                absolute,
+                "--show-toplevel",
+                "--git-common-dir",
+                "--git-dir",
+            ],
+        )?;
+        let [top, common, git_dir] = folders.as_slice() else {
+            return Err("git didn't say where this repo is".to_string());
+        };
+        let top = PathBuf::from(top);
+        // From the top, because that is where a relative `core.hooksPath` starts.
+        let hooks = lines(&top, &["rev-parse", absolute, "--git-path", "hooks"])?;
+        let [hooks] = hooks.as_slice() else {
+            return Err("git didn't say where its hooks are".to_string());
+        };
+        let prefix = lines(root, &["rev-parse", "--show-prefix"])?.concat();
+        let worktrees = lines(&top, &["worktree", "list", "--porcelain"])?
+            .iter()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .map(PathBuf::from)
+            .collect();
+        Ok(Repo {
+            common: PathBuf::from(common),
+            hooks: PathBuf::from(hooks),
+            prefix: prefix.trim_end_matches('/').to_string(),
+            git_dir: PathBuf::from(git_dir),
+            worktrees,
+            top,
+        })
+    }
+
+    /// Whether this is a worktree added to a repo, rather than its main checkout.
+    pub fn is_linked(&self) -> bool {
+        self.git_dir != self.common
+    }
+
+    pub fn main_checkout(&self) -> &Path {
+        match self.worktrees.first() {
+            // A submodule lists its git folder there, so only a linked worktree looks it up.
+            Some(first) if self.is_linked() => first,
+            _ => &self.top,
+        }
+    }
+
+    /// The folder `init` runs in, when that is inside the repo rather than its top.
+    pub fn folder(&self) -> Option<&str> {
+        (!self.prefix.is_empty()).then_some(&self.prefix)
+    }
+}
+
+/// Runs git in `root`, without the variables a hook sets, which would point it at another repo.
+pub fn run(root: &Path, args: &[&str]) -> io::Result<Output> {
+    Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_COMMON_DIR")
+        .stdin(Stdio::null())
+        .output()
+}
+
+impl Git {
+    pub fn look(root: &Path) -> Git {
+        let inside = match run(root, &["rev-parse", "--is-inside-work-tree"]) {
+            Ok(out) => out,
+            Err(e) => return Git::Failed(format!("git couldn't be run: {e}")),
+        };
+        if inside.status.success() && inside.stdout.starts_with(b"true") {
+            return Repo::look(root).map_or_else(Git::Failed, Git::Repo);
+        }
+        // Git answers "not a repo" and "I won't read this repo" with the same exit code.
+        if !inside.status.success()
+            && !root
+                .ancestors()
+                .any(|a| a.join(".git").symlink_metadata().is_ok())
+        {
+            return Git::None;
+        }
+        let said = String::from_utf8_lossy(&inside.stderr).trim().to_string();
+        Git::Failed(if said.is_empty() {
+            "this folder has no working files, because it is inside git's own folder".to_string()
+        } else {
+            said
+        })
+    }
+}

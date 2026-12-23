@@ -1,0 +1,126 @@
+//! `init --beads` (§14): runs `bd` so that nothing outside the repo changes, or says why not.
+//!
+//! Left to itself `bd` edits the user's own settings and reports usage, and in a worktree or a
+//! plain folder it writes somewhere unexpected. So it runs only at the main checkout of a git
+//! repo, with reporting off and an empty home folder that is deleted afterwards.
+
+use super::git::Git;
+use std::fs;
+use std::io;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub enum Beads {
+    /// `bd` wasn't run, and this is why.
+    Left(String),
+    SetUp,
+    /// What `bd` said.
+    Failed(String),
+}
+
+const ALREADY: &str = "Beads is already set up, so it was left as it is.";
+const MISSING: &str = "Beads isn't installed. Install it with brew install beads, then run precedent init --beads again. See https://github.com/gastownhall/beads";
+
+fn has_beads(folder: &Path) -> bool {
+    fs::symlink_metadata(folder.join(".beads")).is_ok()
+}
+
+pub fn setup(root: &Path, git: &Git) -> Beads {
+    if has_beads(root) {
+        return Beads::Left(ALREADY.to_string());
+    }
+    let repo = match git {
+        Git::Repo(repo) => repo,
+        Git::None => {
+            return Beads::Left(
+                "This isn't a git repo, so beads wasn't set up. Run git init, then precedent init --beads."
+                    .to_string(),
+            );
+        }
+        Git::Failed(_) => {
+            return Beads::Left(
+                "Beads wasn't set up, because git couldn't read this repo.".to_string(),
+            );
+        }
+    };
+    let main = repo.main_checkout();
+    if has_beads(&repo.top) || has_beads(main) {
+        return Beads::Left(ALREADY.to_string());
+    }
+    if repo.is_linked() || repo.folder().is_some() {
+        return Beads::Left(format!(
+            "Run precedent init --beads from the main checkout, {}, because beads keeps its files there.",
+            main.display()
+        ));
+    }
+    match run(root) {
+        Ok(out) if out.status.success() => Beads::SetUp,
+        Ok(out) => {
+            let said = [out.stdout, out.stderr].concat();
+            Beads::Failed(String::from_utf8_lossy(&said).trim().to_string())
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Beads::Left(MISSING.to_string()),
+        Err(e) => Beads::Failed(format!("bd couldn't be run: {e}")),
+    }
+}
+
+/// An empty folder to be `bd`'s home, removed when it goes out of scope.
+struct Home(PathBuf);
+
+impl Home {
+    fn new() -> io::Result<Home> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let path =
+            std::env::temp_dir().join(format!("precedent-bd-{}-{nanos}", std::process::id()));
+        // Fails if it is there already, so it is certainly empty and nobody else's.
+        fs::DirBuilder::new().mode(0o700).create(&path)?;
+        Ok(Home(path))
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn run(root: &Path) -> io::Result<Output> {
+    let home = Home::new()?;
+    let mut command = Command::new("bd");
+    command
+        .args([
+            "init",
+            "--stealth",
+            "--skip-agents",
+            "--skip-hooks",
+            "--init-if-missing",
+            "--non-interactive",
+        ])
+        .current_dir(root)
+        .stdin(Stdio::null());
+    // Any of these could point bd, or the git it calls, at files outside the repo.
+    for (name, _) in std::env::vars_os() {
+        let name_text = name.to_string_lossy();
+        if ["BD_", "BEADS_", "DOLT_", "GIT_"]
+            .iter()
+            .any(|p| name_text.starts_with(p))
+        {
+            command.env_remove(&name);
+        }
+    }
+    command.env("BD_DISABLE_METRICS", "1");
+    for name in [
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+    ] {
+        command.env(name, &home.0);
+    }
+    command.output()
+}

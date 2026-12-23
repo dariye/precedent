@@ -21,6 +21,12 @@ enum Command {
         #[arg(long)]
         strict: bool,
     },
+    /// Set up precedent in the current folder. It never replaces a file.
+    Init {
+        /// Set up beads too, with its files kept out of git.
+        #[arg(long)]
+        beads: bool,
+    },
     /// Show the layout, the decisions and RFCs, and what check finds.
     Status {
         /// Print the same facts as JSON.
@@ -47,11 +53,16 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
         Command::Status { json } => (precedent::status(root, json)?, 0),
         Command::Coverage => (precedent::coverage(root)?, 0),
         Command::Impact { decision } => (precedent::impact(root, decision.as_deref())?, 0),
+        Command::Init { .. } => unreachable!("init runs before this"),
     })
 }
 
 fn main() -> ExitCode {
-    let command = Cli::parse().command;
+    // init writes its own output and picks its own exit code.
+    let command = match Cli::parse().command {
+        Command::Init { beads } => return precedent::init::run(beads),
+        other => other,
+    };
     let ran = std::env::current_dir()
         .map_err(|e| format!("can't tell which folder this is: {e}"))
         .and_then(|root| run(command, &root));

@@ -7,6 +7,7 @@ mod coverage;
 pub mod files;
 mod git;
 mod impact;
+pub mod init;
 pub mod records;
 pub mod repo;
 mod report;

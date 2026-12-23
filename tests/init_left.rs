@@ -1,0 +1,372 @@
+//! The hooks `init` leaves alone (§23): what it says, and that not one byte changes.
+
+mod common;
+
+use common::world::{Ran, World};
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::Path;
+
+const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
+
+fn repo(tag: &str) -> World {
+    let w = World::new(tag);
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w
+}
+
+fn write_hook(path: &Path, content: impl AsRef<[u8]>) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Runs `init` twice in `cwd`. Both say the same about the hook, and only the config is new.
+fn left_alone_in(w: &World, cwd: &Path, says: &str) -> Ran {
+    let first = w.precedent_in(cwd, &["init"]);
+    assert_eq!(first.code, 0, "{}", first.both());
+    assert!(
+        first.out.contains(says),
+        "missing {says:?} in:\n{}",
+        first.both()
+    );
+    let before = w.snapshot();
+    let again = w.precedent_in(cwd, &["init"]);
+    assert_eq!(again.code, 0, "{}", again.both());
+    assert_eq!(before, w.snapshot(), "{}", again.both());
+    assert!(again.out.contains(says), "{}", again.both());
+    assert!(
+        again.out.ends_with("Nothing changed.\n"),
+        "{}",
+        again.both()
+    );
+    first
+}
+
+/// Nothing that was in the repo or the home folder before is different after.
+fn left_alone(w: &World, says: &str) -> Ran {
+    let before = w.snapshot();
+    let ran = left_alone_in(w, &w.repo(), says);
+    let after = w.snapshot();
+    for (path, was) in &before {
+        // Folders gain the new files; their modes and every file must be as they were.
+        assert_eq!(after.get(path), Some(was), "{} changed", path.display());
+    }
+    ran
+}
+
+/// The lines it printed to paste, without their indent.
+fn pasted(ran: &Ran) -> String {
+    ran.out
+        .lines()
+        .skip_while(|l| !l.starts_with("  # >>> precedent"))
+        .take_while(|l| l.starts_with("  "))
+        .map(|l| format!("{}\n", &l[2..]))
+        .collect()
+}
+
+#[test]
+fn a_hook_that_is_not_a_shell_script_is_left_alone() {
+    let hooks = [
+        "#!/usr/bin/env python3\nprint(1)\n",
+        "#!/usr/bin/env fish\necho hi\n",
+        "#!/usr/bin/fish\necho hi\n",
+        "#!/bin/tcsh\necho hi\n",
+        "#!/bin/csh\necho hi\n",
+        "#!/usr/local/bin/pwsh\nWrite-Host hi\n",
+        "#!/usr/bin/env -S node\n",
+        "#!/usr/bin/env\n",
+        "echo no first line\n",
+        "",
+        "\u{7f}ELF\n",
+        // Starts as sh and hands itself to another program, which would read the block as its own.
+        "#!/bin/sh\n\":\" //; exec node \"$0\" \"$@\"\n",
+        "#!/bin/sh\nexec python3 \"$0\" \"$@\"\n",
+    ];
+    for (i, content) in hooks.into_iter().enumerate() {
+        let w = repo(&format!("notshell{i}"));
+        write_hook(&w.repo().join(".git/hooks/pre-commit"), content);
+        left_alone(
+            &w,
+            ".git/hooks/pre-commit isn't a shell script, so it was left alone. Make it run precedent check and stop the commit if that fails.\n",
+        );
+    }
+}
+
+#[test]
+fn part_of_the_block_is_not_completed_or_doubled() {
+    let cases = [
+        (
+            "#!/bin/sh\n# >>> precedent\n",
+            "has only part of the precedent block",
+        ),
+        (
+            "#!/bin/sh\n# <<< precedent\n",
+            "has only part of the precedent block",
+        ),
+        (
+            "#!/bin/sh\n# <<< precedent\n# >>> precedent\n",
+            "has the precedent marks more than once or in the wrong order",
+        ),
+        (
+            "#!/bin/sh\n# >>> precedent\n# <<< precedent\n# >>> precedent\n# <<< precedent\n",
+            "has the precedent marks more than once or in the wrong order",
+        ),
+    ];
+    for (i, (content, says)) in cases.into_iter().enumerate() {
+        let w = repo(&format!("part{i}"));
+        write_hook(&w.repo().join(".git/hooks/pre-commit"), content);
+        let ran = left_alone(&w, says);
+        assert!(
+            ran.out.contains("Delete the line that says \">>> precedent\" or \"<<< precedent\" and what belongs to it, then run precedent init again.\n"),
+            "{}",
+            ran.both()
+        );
+    }
+}
+
+#[test]
+fn a_hook_that_is_a_link_is_left_alone_with_the_file_it_points_at() {
+    let w = repo("link");
+    let shared = w.root.join("home/shared-hook");
+    write_hook(&shared, "#!/bin/sh\n:\n");
+    fs::create_dir_all(w.repo().join(".git/hooks")).unwrap();
+    symlink(&shared, w.repo().join(".git/hooks/pre-commit")).unwrap();
+    let ran = left_alone(
+        &w,
+        ".git/hooks/pre-commit is a link to another file, so it was left alone.\nPaste these lines after its first line:\n",
+    );
+
+    // Once the lines are pasted as told, it isn't asked for them again.
+    write_hook(&shared, format!("#!/bin/sh\n{}:\n", pasted(&ran)));
+    left_alone(&w, ".git/hooks/pre-commit already runs precedent check.\n");
+
+    let w = repo("dangling");
+    fs::create_dir_all(w.repo().join(".git/hooks")).unwrap();
+    symlink("nowhere", w.repo().join(".git/hooks/pre-commit")).unwrap();
+    left_alone(&w, "is a link to another file, so it was left alone.");
+}
+
+#[test]
+fn windows_line_endings_are_left_alone() {
+    for (i, content) in ["#!/bin/sh\r\necho\r\n", "#!/bin/sh\necho\r\n"]
+        .into_iter()
+        .enumerate()
+    {
+        let w = repo(&format!("crlf{i}"));
+        write_hook(&w.repo().join(".git/hooks/pre-commit"), content);
+        let ran = left_alone(
+            &w,
+            ".git/hooks/pre-commit has Windows line endings, so it was left alone.\n",
+        );
+        assert!(
+            pasted(&ran).ends_with("# <<< precedent\n"),
+            "{}",
+            ran.both()
+        );
+    }
+}
+
+#[test]
+fn husky_hooks_are_left_alone_and_its_own_file_is_named() {
+    let w = repo("husky");
+    write_hook(
+        &w.repo().join(".husky/_/pre-commit"),
+        "#!/usr/bin/env sh\n. \"$(dirname \"$0\")/h\"",
+    );
+    w.write(".husky/_/h", "#!/usr/bin/env sh\n");
+    w.write(".husky/pre-commit", "npm test\n");
+    w.git(&["config", "core.hooksPath", ".husky/_"]);
+    let ran = left_alone(
+        &w,
+        "Husky rewrites its hooks on every install, so the hook was left alone.\nPaste these lines at the top of .husky/pre-commit, or create that file with them:\n",
+    );
+    w.write(".husky/pre-commit", format!("{}npm test\n", pasted(&ran)));
+    left_alone(&w, ".husky/pre-commit already runs precedent check.\n");
+}
+
+#[test]
+fn a_hooks_folder_outside_the_repo_is_left_alone() {
+    let outside = "outside this repo, so they were left alone.\n";
+
+    let w = repo("homepath");
+    write_hook(&w.root.join("home/shared/pre-commit"), "#!/bin/sh\n:\n");
+    w.git(&["config", "core.hooksPath", "~/shared"]);
+    let ran = left_alone(&w, outside);
+    let shown = format!(
+        "paste these lines after the first line of {}:",
+        w.root.join("home/shared/pre-commit").display()
+    );
+    assert!(ran.out.contains(&shown), "{}", ran.both());
+
+    let w = repo("beside");
+    w.git(&["config", "core.hooksPath", "../other"]);
+    let ran = left_alone(&w, outside);
+    assert!(
+        ran.out
+            .contains("with #!/bin/sh as its first line, make it executable, and add these lines:"),
+        "{}",
+        ran.both()
+    );
+    assert!(!w.root.join("other").exists());
+
+    // The hooks folder is a link, so the file in it isn't one.
+    let w = repo("linkedfolder");
+    write_hook(&w.root.join("home/shared/pre-commit"), "#!/bin/sh\n:\n");
+    fs::remove_dir_all(w.repo().join(".git/hooks")).ok();
+    symlink(w.root.join("home/shared"), w.repo().join(".git/hooks")).unwrap();
+    left_alone(&w, outside);
+
+    let w = repo("devnull");
+    w.git(&["config", "core.hooksPath", "/dev/null"]);
+    left_alone(
+        &w,
+        "/dev/null isn't a folder, so git runs no hooks from it. No hook was added.\n",
+    );
+}
+
+#[test]
+fn a_hooks_folder_linked_to_a_folder_in_the_repo_is_inside_it() {
+    let w = repo("linkedin");
+    fs::create_dir(w.repo().join("myhooks")).unwrap();
+    fs::remove_dir_all(w.repo().join(".git/hooks")).ok();
+    symlink(w.repo().join("myhooks"), w.repo().join(".git/hooks")).unwrap();
+    let ran = w.init();
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(w.has("myhooks/pre-commit"), "{}", ran.both());
+}
+
+#[test]
+fn a_hook_that_is_not_a_file_is_left_alone_and_never_opened() {
+    let w = repo("folderhook");
+    fs::create_dir_all(w.repo().join(".git/hooks/pre-commit")).unwrap();
+    left_alone(
+        &w,
+        ".git/hooks/pre-commit isn't a file, so it was left alone.\n",
+    );
+}
+
+#[test]
+fn a_broken_repo_is_not_called_no_repo() {
+    let w = World::new("brokenrepo");
+    w.write(".git", "gitdir: /nowhere/at/all\n");
+    let ran = left_alone(
+        &w,
+        "The hook was left alone because git couldn't read this repo.\n",
+    );
+    assert!(ran.out.contains("not a git repository"), "{}", ran.both());
+
+    let w = repo("nogit");
+    fs::remove_file(w.root.join("tools/git")).unwrap();
+    let ran = w.init();
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(ran.out.contains("git couldn't be run"), "{}", ran.both());
+    assert!(
+        ran.out
+            .contains("The hook was left alone because git couldn't read this repo."),
+        "{}",
+        ran.both()
+    );
+}
+
+/// Stops the commit for a broken citation in `folder`, and lets a clean one through.
+fn printed_lines_work(w: &World, folder: &str) {
+    let commit = || {
+        w.git(&["add", "-A"]);
+        w.run_in(
+            &w.repo(),
+            "git",
+            &["commit", "-q", "--allow-empty", "-m", "change"],
+        )
+    };
+    let clean = commit();
+    assert_eq!(clean.code, 0, "{}", clean.both());
+    assert!(!clean.both().contains("precedent"), "{}", clean.both());
+    w.write(&format!("{folder}/src/bad.py"), format!("# See §{}\n", 99));
+    let stopped = commit();
+    assert_ne!(stopped.code, 0, "{}", stopped.both());
+    assert!(
+        stopped.err.contains("src/bad.py:1: error:"),
+        "{}",
+        stopped.both()
+    );
+    fs::remove_file(w.repo().join(folder).join("precedent.toml")).unwrap();
+    let none = commit();
+    assert_eq!(none.code, 0, "{}", none.both());
+    assert!(none.err.contains("nothing was checked"), "{}", none.both());
+}
+
+#[test]
+fn in_a_subfolder_the_hook_is_left_and_the_printed_lines_check_that_folder() {
+    for (i, folder) in ["sub", "tool's \"own\" $HOME folder"]
+        .into_iter()
+        .enumerate()
+    {
+        let w = World::new(&format!("sub{i}"));
+        w.git_init();
+        w.write(&format!("{folder}/DECISIONS.md"), DECISIONS);
+        w.write(&format!("{folder}/src/a.py"), "x = 1\n");
+        let hook = w.repo().join(".git/hooks/pre-commit");
+        write_hook(&hook, "#!/bin/sh\necho old >> ran\n");
+        let cwd = w.repo().join(folder);
+        let ran = left_alone_in(
+            &w,
+            &cwd,
+            "This folder is inside a bigger git repo, so the pre-commit hook was left alone.\n",
+        );
+        let shown = format!(
+            "add these lines after the first line of {}:",
+            hook.display()
+        );
+        assert!(ran.out.contains(&shown), "{}", ran.both());
+        assert_eq!(
+            fs::read_to_string(&hook).unwrap(),
+            "#!/bin/sh\necho old >> ran\n"
+        );
+
+        write_hook(
+            &hook,
+            format!("#!/bin/sh\n{}echo old >> ran\n", pasted(&ran)),
+        );
+        let again = w.precedent_in(&cwd, &["init"]);
+        assert!(
+            again.out.contains("already runs precedent check."),
+            "{}",
+            again.both()
+        );
+        printed_lines_work(&w, folder);
+    }
+}
+
+// The lines for a subfolder are not the block for the top, so the top still gets its own.
+#[test]
+fn the_top_of_the_repo_is_not_fooled_by_a_subfolders_lines() {
+    let w = repo("topsub");
+    let hook = w.repo().join(".git/hooks/pre-commit");
+    write_hook(
+        &hook,
+        "#!/bin/sh\n# >>> precedent in sub\n:\n# <<< precedent in sub\n",
+    );
+    let ran = w.init();
+    assert!(
+        ran.out.contains("Added precedent check to"),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn a_subfolder_with_no_hook_says_how_to_make_one() {
+    let w = World::new("subnone");
+    w.git_init();
+    w.write("sub/DECISIONS.md", DECISIONS);
+    let cwd = w.repo().join("sub");
+    let ran = left_alone_in(
+        &w,
+        &cwd,
+        "with #!/bin/sh as its first line, make it executable, and add these lines:",
+    );
+    assert!(!w.has(".git/hooks/pre-commit"), "{}", ran.both());
+}
