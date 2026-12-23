@@ -83,3 +83,7 @@ Decided 2026-12-23. Reasoning: precedent-6vi.11. A product constitution is the r
 
 Decided 2026-12-23. Reasoning: precedent-6vi.12. It covers easy installs with the least to maintain. `dist` builds the Mac and Linux binaries, the install script and the Homebrew formula, and mise installs from the same GitHub release. Each release also goes to crates.io, for people who already use Rust. The Homebrew tap is created when the first public release is ready. The skill is called `precedent` and replaces `storyboard`, with no alias.
 **Refused:** a release workflow written by hand, crates.io as the only way to install, and keeping `/storyboard` as an alias.
+
+## 18. Finding text: **says where it is and how to fix it**
+
+Decided 2026-12-23. Reasoning: precedent-094. Whoever reads a finding, person or agent, can act on it without looking up the rule. It names a file, and a line where there is one.

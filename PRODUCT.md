@@ -4,10 +4,10 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 ## Premise
 
-- **Problem:** agents change code without seeing the decision behind it, and nothing notices when the two stop agreeing. **Proposed** wording.
+- **Problem:** agents change code without seeing the decision behind it, and nothing notices when the two stop agreeing. **Proposed** wording (precedent-mup).
 - **For:** the user first, then other people who build with coding agents (§3).
 - **What it is:** a command-line tool that checks a product constitution, meaning whether rules, decisions, RFCs, code and tests still agree (§16), with a skill beside it for judgement: interviewing, writing decisions, classifying RFCs and review (§7).
-- **Done when:** every rule has an example that fails without its check, this repo passes its own check in CI, three of the user's own repos pass with no known false alarms, and a clean machine can install it from the README alone. **Proposed.**
+- **Done when:** every rule has an example that fails without its check, this repo passes its own check in CI, three of the user's own repos pass with no known false alarms, and a clean machine can install it from the README alone. **Proposed** (precedent-mup).
 
 ## Rules
 
@@ -20,13 +20,13 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `precedent.toml` says where the decisions, RFCs, code and tests are, and what to ignore. `init` detects these and writes the file. Every other command reads only the file (§8).
 - A path listed there that doesn't exist is an error. `check` prints what it scanned (§8).
 - The CLI is one Rust binary (§2).
-- It names no user, employer or private project in its code, examples or output. Examples are made up (§3). **Proposed.**
+- It names no user, employer or private project in its code, examples or output. Examples are made up (§3).
 - `check` fails on errors: a reference to a decision or RFC that doesn't exist, two entries with the same number, a listed path that doesn't exist, or a file it can't read (§10).
 - `check` passes with warnings: a decision with no choice or no date, an RFC missing from the index, or an accepted RFC that names no decision. With `--strict`, warnings fail too (§10).
 - This repo runs `check --strict` (§10).
 - When a branch changes a decision, `impact` lists the code and tests that cite it. That list is never an error or a warning, and CI prints it on the PR (§11).
 - A decision that needs no test says so in its entry: `**No test:** reason`. `coverage` lists those as deliberate and every other decision no test cites as a gap. `check` never reports a missing test (§12).
-- Every finding points at a file, and a line where there is one, and says how to fix it. **Proposed.**
+- Every finding points at a file, and a line where there is one, and says how to fix it (§18).
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
 - The CLI never edits a decision or a rule (§7).
 - Beads is optional. A bead id is plain text to the CLI, never looked up and never reported. `init --beads` sets beads up, or prints the install command when `bd` is missing. The skill offers to run that command (§14).
