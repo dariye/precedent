@@ -87,3 +87,13 @@ Decided 2026-12-23. Reasoning: precedent-6vi.12. It covers easy installs with th
 ## 18. Finding text: **says where it is and how to fix it**
 
 Decided 2026-12-23. Reasoning: precedent-094. Whoever reads a finding, person or agent, can act on it without looking up the rule. It names a file, and a line where there is one.
+
+## 19. Problem and product: **a framework for many agents building one product**
+
+Decided 2026-12-23. Reasoning: precedent-mup. The problem is the one big organisations have: decisions and taste don't reach whoever is doing the work. The answer is a way of writing down the product constitution, a command-line tool that checks it, and a skill for the judgement calls. It doesn't promise alignment, because a pass can't prove it (§7).
+**Refused:** describing it as only a command-line tool.
+
+## 20. Done: **four checks, and a trail of how we got here**
+
+Decided 2026-12-23. Reasoning: precedent-mup. How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The four checks in `PRODUCT.md` say when precedent itself is finished. The skill asks for the trail, and `check` stays quiet when it's missing (§6).
+**Refused:** a `check` warning for a decision with no reason.

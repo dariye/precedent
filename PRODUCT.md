@@ -4,13 +4,14 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 ## Premise
 
-- **Problem:** agents change code without seeing the decision behind it, and nothing notices when the two stop agreeing. **Proposed** wording (precedent-mup).
+- **Problem:** a product built by many agents has a big organisation's communication problem. Decisions and taste don't reach whoever is doing the work, and nothing notices when the code drifts from them. The more agents there are, the worse it gets (§19).
 - **For:** the user first, then other people who build with coding agents (§3).
-- **What it is:** a command-line tool that checks a product constitution, meaning whether rules, decisions, RFCs, code and tests still agree (§16), with a skill beside it for judgement: interviewing, writing decisions, classifying RFCs and review (§7).
-- **Done when:** every rule has an example that fails without its check, this repo passes its own check in CI, three of the user's own repos pass with no known false alarms, and a clean machine can install it from the README alone. **Proposed** (precedent-mup).
+- **What it is:** a framework for keeping many agents building to one product constitution (§16, §19). It has three parts: a way of writing down rules, decisions and RFCs, a command-line tool that checks they still agree with the code and tests, and a skill for judgement, such as interviewing, writing decisions, classifying RFCs and review (§7).
+- **Done when:** every rule has an example that fails without its check, this repo passes its own check in CI, three of the user's own repos pass with no known false alarms, and a clean machine can install it from the README alone (§20).
 
 ## Rules
 
+- How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The skill asks for it, and `check` never reports it missing (§6, §20).
 - A decision is rewritten in place. A replaced decision is never reported just because it isn't marked superseded (§1).
 - A decision is a numbered entry, `## 7. Title: **choice**`, with a date. An em dash works in place of the colon, because existing files use one. Code, tests and rules cite it as `§7`. Its reason, refused options and bead link are optional, so leaving them out is never a finding (§6).
 - An RFC starts with a bullet-list header (§6).
