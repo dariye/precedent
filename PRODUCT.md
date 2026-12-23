@@ -18,11 +18,11 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - An RFC's status is Draft, Accepted or Refused. An optional `Built:` line in the header says what shipped and when. `status` lists accepted RFCs without one as not marked built, and `check` never reports it (§13).
 - Any `§7` in code or tests is a citation, wherever it sits in the line. The CLI never asks for a reason. The skill does (§9).
 - `RFC 0012`, with a leading zero, is the repo's own RFC. Other RFC numbers are ignored. `RFC 0012 §4` cites only the RFC (§9).
-- `precedent.toml` says where the decisions, RFCs, code and tests are, and what to ignore. `init` detects these and writes the file. Every other command reads only the file (§8).
+- `precedent.toml` says where the rules, decisions, RFCs, code and tests are, and what to ignore. Its keys are `rules`, `decisions`, `rfcs`, `code`, `tests` and `ignore` (§8). `init` detects these and writes the file. Every other command reads only the file (§8).
 - A path listed there that doesn't exist is an error. `check` prints what it scanned (§8).
 - The CLI is one Rust binary (§2).
 - It names no user, employer or private project in its code, examples or output. Examples are made up (§3).
-- `check` fails on errors: a reference to a decision or RFC that doesn't exist, two entries with the same number, a listed path that doesn't exist, or a file it can't read (§10).
+- `check` fails on errors: a reference to a decision or RFC that doesn't exist, two decisions or two RFCs with the same number, a listed path that doesn't exist, or a file it can't read. A broken link in a listed folder is a file it can't read, reported at the link (§10).
 - `check` passes with warnings: a decision with no choice or no date, an RFC missing from the index, or an accepted RFC that names no decision. With `--strict`, warnings fail too (§10).
 - This repo runs `check --strict` (§10).
 - When a branch changes a decision, `impact` lists the code and tests that cite it. That list is never an error or a warning, and CI prints it on the PR (§11).
