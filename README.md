@@ -6,7 +6,7 @@ A product built by many agents has a big organisation's communication problem. D
 
 precedent is a way of writing those decisions down, a command-line tool that checks them, and a skill for the judgement calls. The tool will find code and tests citing a decision that's gone, show what a changed decision touches, and list decisions no test cites.
 
-**Status:** nothing to install yet. The first decisions are settled and the build is next. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
+**Status:** not released yet. `precedent check` works from source: `cargo run --locked -- check` in a repo with a `precedent.toml`, or `cargo build --release` for the binary. It checks that every citation of a decision or RFC points at one that exists, and that the records are complete. Exit code 0 is a pass, 1 a fail, and 2 means it couldn't run. A pass means the links and records hold up, not that the code follows a decision. `status`, `impact`, `coverage` and `init` come next. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
 
 ## Similar tools
 

@@ -27,4 +27,10 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 
 ## Checks
 
-`scripts/leak-check`. The Rust commands join this list with the first build task.
+Run all of these before review. CI runs the same, in this order (`.github/workflows/ci.yml`):
+
+- `scripts/leak-check`
+- `cargo fmt --check`
+- `cargo clippy --all-targets --locked -- -D warnings`
+- `cargo test --locked`
+- `cargo run --locked -- check --strict`: this repo passes its own check.
