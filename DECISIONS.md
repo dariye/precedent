@@ -68,3 +68,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.8. Approval and progress are separa
 
 Decided 2026-12-23. Reasoning: precedent-6vi.9. Beads holds the working record behind an RFC: its tasks, design notes, evidence and reasoning. The repo holds what a reader needs, because beads may not be in git. The CLI reads a bead id as plain text and never looks it up, so a clone and CI get the same result. `init --beads` sets beads up in the repo. If `bd` isn't installed, it prints the install command, and the skill offers to run it, because the CLI doesn't use the network (§7).
 **Refused:** requiring beads, and checking bead ids when beads is present.
+
+## 15. GitHub remote: **private now, public later**
+
+Decided 2026-12-23. Reasoning: precedent-6vi.10. Draft PRs and CI both need a remote, and nobody else needs to see an unfinished tool. The user makes it public once it passes on their own repos. Commits here use a GitHub no-reply address, because a public repo shows the author's email in every commit.
+**Refused:** public from the start, and staying local.
