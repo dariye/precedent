@@ -29,6 +29,34 @@ A link to a folder isn't followed. A broken link in a listed folder is a file th
 
 Anything that isn't a regular file, a folder or a link, such as a named pipe, is a file that can't be read. It is reported without being opened, because opening it could block for ever.
 
+## Citations and lists
+
+A citation is `§7`, or two signs and a number. Every number in a list is read.
+
+- Numbers are joined by a comma, `and`, `or`, `&`, or a comma with `and` or `or`, with at most one space on each side. A `+` joins only numbers that have their own sign.
+- A number with its own `§` always goes on the list, as in `§1, §2 and §3`.
+- After `§§`, bare numbers go on the list too, as in `§§1, 2 and 9`.
+- After a single `§`, bare numbers count in a range such as `§4-6`, or in a list that ends the line or is followed by `.` `;` `!` `?` `)` `]` `|` `*` `_`, a quote mark, a backtick or `-->`, with at most one space before it. A comma or colon doesn't end it.
+- A range is `-` or `–` with no spaces. After `§§`, one space on each side is allowed. An em dash is never a range.
+- A range counts every number from the first to the last, when both have one to three digits, no leading zero and the last is higher. Otherwise only the two written numbers count. A range counts once for each number in it, so `§4-6` is three.
+- A bare number isn't part of a list when it has four or more digits, or is part of a date, a time, a fraction, a decimal, a percentage or a word such as `5th`.
+- The `.2` in `§4.2` is skipped, so the list goes on after it.
+- A list right after an RFC number belongs to the RFC, so `RFC 0012 §2 and §4` cites no decision. `RFC 0012, §4` cites decision 4, because the comma comes before the first sign.
+- One sign and a space, as in `§ 7`, is how laws are written, and isn't a citation.
+
+What this costs:
+
+- `§1, 2 and 9 say` cites only `§1`. Write `§§1, 2 and 9` or `§1, §2 and §9`.
+- A list ends at the end of its line, so a bare number on the next line isn't read.
+- `§§1,2,9` cites only `§1`, because `2,9` looks like a decimal. Put a space after each comma.
+- `§§1 to 9` cites only `§1`. Write `§§1-9`.
+- `§§3 and 4, 5 minutes` cites 5, so does `§§3, 5-day loans`, and a law written `§§ 7-8` is read as decisions 7 and 8.
+- `§4.2-6` cites only 4. Write `§4-6`.
+- `§3.5` cites decision 3.
+- In a record, a code span is read as blank space. A list followed only by a code span counts as ending the line, so ``§3, 5 `days` `` cites 5.
+- Bold or a link around each number, as in `**§4**–**§6**`, cites the two ends and not the middle.
+- A range in a test counts for every decision in it in `coverage`, and can mark a `**No test:**` line out of date.
+
 ## What `check` counts
 
 `check` prints how many files it read under each listed path, and what it ignored. It counts what it left out: files named by `.gitignore`, files that aren't text, links to folders, and, when an `rfcs` folder is listed, files left out because they are in it.
