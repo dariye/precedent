@@ -109,6 +109,41 @@ fn marks(content: &[u8], block: &Block) -> Marks {
     }
 }
 
+/// The lines without their indent. Someone who pastes what `init` printed may keep its indent.
+fn unindented(content: &[u8]) -> Vec<&[u8]> {
+    let blank = |b: &u8| *b == b' ' || *b == b'\t';
+    content
+        .split(|&b| b == b'\n')
+        .map(|line| &line[line.iter().take_while(|b| blank(b)).count()..])
+        .collect()
+}
+
+/// Whether what sits between the marks is what `init` writes.
+fn as_written(content: &[u8], block: &Block) -> bool {
+    let ours = unindented(block.text.trim_end().as_bytes());
+    unindented(content)
+        .windows(ours.len())
+        .any(|window| window == ours)
+}
+
+/// Whether nothing that runs comes before the block, other folders' blocks aside.
+fn comes_first(content: &[u8], block: &Block) -> bool {
+    let mut in_another = false;
+    for line in unindented(content) {
+        if line.trim_ascii_end() == block.begin.as_bytes() {
+            break;
+        }
+        if line.starts_with(b"# >>> precedent") {
+            in_another = true;
+        } else if line.starts_with(b"# <<< precedent") {
+            in_another = false;
+        } else if !(in_another || line.is_empty() || line.starts_with(b"#")) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Whether the file is a script for one of the shells the block is written for.
 fn is_shell(content: &[u8]) -> bool {
     let Some(rest) = content.strip_prefix(b"#!") else {
@@ -406,7 +441,14 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
         .as_deref()
         .map_or(Marks::Neither, |c| marks(c, &block));
     let fix = "Delete the line that says \">>> precedent\" or \"<<< precedent\" and what belongs to it, then run precedent init again.";
+    let hook = content.as_deref().unwrap_or_default();
     match marks {
+        Marks::Whole if !as_written(hook, &block) => plan.says.push(format!(
+            "{name} has the precedent marks, but not the lines precedent writes between them, so it may not run. Delete them, marks included, then run precedent init again."
+        )),
+        Marks::Whole if !comes_first(hook, &block) => plan.says.push(format!(
+            "{name} has the precedent block, but not right after the first line, so it may never run. Move it there."
+        )),
         Marks::Whole if husky || runs(&plan.path) => {
             plan.says.push(format!("{name} already runs precedent check."));
         }

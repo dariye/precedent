@@ -155,6 +155,57 @@ fn part_of_the_block_is_not_completed_or_doubled() {
     }
 }
 
+/// The block as `init` writes it, marks and all.
+fn the_block() -> String {
+    let w = repo("theblock");
+    w.init();
+    w.read(".git/hooks/pre-commit")
+        .strip_prefix("#!/bin/sh\n")
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn a_block_that_may_never_run_is_not_said_to_run() {
+    let block = the_block();
+    let late = "has the precedent block, but not right after the first line, so it may never run. Move it there.\n";
+    let changed = "has the precedent marks, but not the lines precedent writes between them, so it may not run. Delete them, marks included, then run precedent init again.\n";
+    let edited = block.replace("exit 1", "exit 0");
+    let cases = [
+        (format!("#!/bin/sh\nexit 0\n{block}"), late),
+        (format!("#!/bin/sh\nnpm test\n\n{block}"), late),
+        (
+            "#!/bin/sh\n# >>> precedent\n# <<< precedent\n".to_string(),
+            changed,
+        ),
+        (format!("#!/bin/sh\n{edited}"), changed),
+    ];
+    for (i, (content, says)) in cases.into_iter().enumerate() {
+        let w = repo(&format!("misplaced{i}"));
+        write_hook(&w.repo().join(".git/hooks/pre-commit"), content);
+        let ran = left_alone(&w, &format!(".git/hooks/pre-commit {says}"));
+        assert!(!ran.out.contains("already runs"), "{}", ran.both());
+    }
+}
+
+#[test]
+fn comments_blank_lines_and_other_folders_blocks_may_come_first() {
+    let block = the_block();
+    let other = "# >>> precedent in sub\nexit 1\n# <<< precedent in sub\n";
+    let indented: String = block.lines().map(|l| format!("    {l}\n")).collect();
+    for (i, content) in [
+        format!("#!/bin/sh\n\n# Ours.\n{other}{block}npm test\n"),
+        format!("#!/bin/sh\n{indented}"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let w = repo(&format!("placed{i}"));
+        write_hook(&w.repo().join(".git/hooks/pre-commit"), content);
+        left_alone(&w, ".git/hooks/pre-commit already runs precedent check.\n");
+    }
+}
+
 #[test]
 fn a_hook_that_is_a_link_is_left_alone_with_the_file_it_points_at() {
     let w = repo("link");
