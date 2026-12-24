@@ -2,6 +2,7 @@
 
 - **Status**: Accepted 2026-12-23, by an agent the user asked to decide overnight
 - **Decision**: §24
+- **Built**: 2026-12-24, all of it
 
 The skill holds the judgement and the CLI holds the facts (§7). It replaces the `storyboard` skill (§17), so it has to cover what that one does. This is what was settled about where it is installed, what it covers and what it drops.
 
