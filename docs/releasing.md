@@ -27,7 +27,7 @@ The first two questions can change the repo's address. If it changes, update `re
 
 About step 3: the form only appears once `release.yml` is on `main`. `dry-run` builds all four targets on GitHub and publishes nothing. While the repo is private, Mac builds use up paid minutes faster than Linux ones.
 
-About step 4: anyone with write access, agents included, can start a real release from the form, from any branch, so before going public limit who can run workflows if your GitHub plan allows it (Settings, Actions, Policies, which GitHub calls "workflow execution protections": in public preview, with no plan named in its docs and nothing there about limiting by branch), and know that it can't stop an agent signed in as you.
+About step 4: anyone with write access, agents included, can start a real release from the form, from any branch. Before going public, limit that if your GitHub plan allows it: look under Settings, Actions, Policies for "workflow execution protections". GitHub's docs name no plan for it, and it can't stop an agent signed in as you.
 
 About step 5: the tap needs its README, because the release checks the repo out and an empty repo has nothing to check out.
 
