@@ -1,0 +1,475 @@
+//! The pre-commit hook `init` writes or adds to (§23), proved with real commits in temporary repos.
+
+mod common;
+
+use common::world::{Ran, World};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+const BLOCK: &str = r#"# >>> precedent
+# Added by precedent init. Checks the decisions and what cites them before each commit.
+if [ ! -e precedent.toml ] && [ ! -L precedent.toml ]; then
+  echo "precedent: no precedent.toml on this branch, so nothing was checked." >&2
+elif ! command -v precedent >/dev/null 2>&1; then
+  echo "precedent: not installed, so nothing was checked." >&2
+elif ! precedent_out=$(precedent check 2>&1); then
+  printf '%s\n' "$precedent_out" >&2
+  echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
+  exit 1
+fi
+# <<< precedent
+"#;
+
+const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
+
+/// The shape beads gives a hook: its own section from the second line.
+const BEADS_HOOK: &str = "#!/usr/bin/env sh
+# --- BEGIN BEADS INTEGRATION v1.3.1 ---
+echo beads >> ran
+# --- END BEADS INTEGRATION v1.3.1 ---
+";
+
+/// A citation of a decision that doesn't exist, built here so this repo's own check doesn't read it.
+fn broken() -> String {
+    format!("# See §{}\n", 99)
+}
+
+fn repo(tag: &str) -> World {
+    let w = World::new(tag);
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w
+}
+
+fn init(w: &World) -> Ran {
+    let ran = w.init();
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    ran
+}
+
+/// A second run says so, and changes no byte and no mode anywhere.
+fn again_changes_nothing(w: &World) -> Ran {
+    let before = w.snapshot();
+    let ran = init(w);
+    assert_eq!(before, w.snapshot(), "{}", ran.both());
+    assert!(ran.out.ends_with("Nothing changed.\n"), "{}", ran.both());
+    ran
+}
+
+fn write_hook(path: &Path, content: impl AsRef<[u8]>, mode: u32) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+fn mode(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o7777
+}
+
+fn hook(w: &World) -> PathBuf {
+    w.repo().join(".git/hooks/pre-commit")
+}
+
+fn commit_in(w: &World, cwd: &Path) -> Ran {
+    w.git_in(cwd, &["add", "-A"]);
+    w.run_in(
+        cwd,
+        "git",
+        &["commit", "-q", "--allow-empty", "-m", "change"],
+    )
+}
+
+fn commit(w: &World) -> Ran {
+    commit_in(w, &w.repo())
+}
+
+/// A clean commit goes through quietly, and a broken citation stops the next one.
+fn hook_checks_commits(w: &World, cwd: &Path) {
+    let clean = commit_in(w, cwd);
+    assert_eq!(clean.code, 0, "{}", clean.both());
+    assert!(!clean.both().contains("precedent"), "{}", clean.both());
+    fs::write(cwd.join("src/bad.py"), broken()).unwrap();
+    let stopped = commit_in(w, cwd);
+    assert_ne!(stopped.code, 0, "{}", stopped.both());
+    assert!(
+        stopped.err.contains("src/bad.py:1: error:"),
+        "{}",
+        stopped.both()
+    );
+    assert!(
+        stopped.err.contains("precedent: the commit was stopped."),
+        "{}",
+        stopped.both()
+    );
+    fs::remove_file(cwd.join("src/bad.py")).unwrap();
+}
+
+#[test]
+fn a_repo_with_no_hook_gets_one() {
+    let w = repo("nohook");
+    let ran = init(&w);
+    assert!(
+        ran.out.contains(
+            "\nAdded precedent check to .git/hooks/pre-commit. It runs before each commit.\n"
+        ),
+        "{}",
+        ran.both()
+    );
+    assert_eq!(
+        fs::read_to_string(hook(&w)).unwrap(),
+        format!("#!/bin/sh\n{BLOCK}")
+    );
+    assert_ne!(mode(&hook(&w)) & 0o100, 0);
+    let ran = again_changes_nothing(&w);
+    assert!(
+        ran.out
+            .contains(".git/hooks/pre-commit already runs precedent check.\n"),
+        "{}",
+        ran.both()
+    );
+    hook_checks_commits(&w, &w.repo());
+}
+
+// A block at the end would never be reached after `exit` or `exec`.
+#[test]
+fn an_old_hook_still_runs_and_the_check_comes_first() {
+    for (tag, last) in [("exit", "exit 0"), ("exec", "exec sh -c :")] {
+        let w = repo(tag);
+        let old = format!("#!/bin/sh\necho old >> ran\n{last}\n");
+        write_hook(&hook(&w), &old, 0o700);
+        init(&w);
+        let expected = format!("#!/bin/sh\n{BLOCK}echo old >> ran\n{last}\n");
+        assert_eq!(fs::read_to_string(hook(&w)).unwrap(), expected);
+        assert_eq!(mode(&hook(&w)), 0o700);
+        again_changes_nothing(&w);
+        hook_checks_commits(&w, &w.repo());
+        assert_eq!(
+            w.read("ran"),
+            "old\n",
+            "the old hook ran for the clean commit only"
+        );
+    }
+}
+
+#[test]
+fn hooks_that_beads_manages_keep_their_section() {
+    let w = repo("beads");
+    let dir = w.repo().join(".beads/hooks");
+    write_hook(&dir.join("pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["config", "core.hooksPath", &dir.display().to_string()]);
+    let ran = init(&w);
+    assert!(
+        ran.out
+            .contains("Added precedent check to .beads/hooks/pre-commit."),
+        "{}",
+        ran.both()
+    );
+    let (first, rest) = BEADS_HOOK.split_once('\n').unwrap();
+    assert_eq!(
+        fs::read_to_string(dir.join("pre-commit")).unwrap(),
+        format!("{first}\n{BLOCK}{rest}")
+    );
+    again_changes_nothing(&w);
+    hook_checks_commits(&w, &w.repo());
+    assert_eq!(w.read("ran"), "beads\n");
+}
+
+#[test]
+fn a_tracked_hooks_folder_is_worth_committing() {
+    let w = repo("tracked");
+    w.git(&["config", "core.hooksPath", ".githooks"]);
+    let ran = init(&w);
+    assert!(
+        ran.out
+            .contains("Added precedent check to .githooks/pre-commit."),
+        "{}",
+        ran.both()
+    );
+    assert!(
+        ran.out
+            .contains("Commit .githooks/pre-commit so others get it too.\n"),
+        "{}",
+        ran.both()
+    );
+    again_changes_nothing(&w);
+    hook_checks_commits(&w, &w.repo());
+}
+
+#[test]
+fn a_hooks_folder_that_is_missing_is_made() {
+    let w = World::new("template");
+    fs::create_dir(w.root.join("empty")).unwrap();
+    let template = format!("--template={}", w.root.join("empty").display());
+    w.git(&["init", "-q", "-b", "trunk", &template]);
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    assert!(!w.has(".git/hooks"));
+    init(&w);
+    hook_checks_commits(&w, &w.repo());
+}
+
+#[test]
+fn bytes_that_are_not_text_and_a_missing_last_newline_survive() {
+    let w = repo("bytes");
+    write_hook(&hook(&w), b"#!/bin/bash\n# caf\xe9\n:", 0o755);
+    init(&w);
+    let mut expected = format!("#!/bin/bash\n{BLOCK}").into_bytes();
+    expected.extend_from_slice(b"# caf\xe9\n:");
+    assert_eq!(fs::read(hook(&w)).unwrap(), expected);
+
+    let w = repo("noline");
+    write_hook(&hook(&w), "#!/bin/sh", 0o755);
+    init(&w);
+    assert_eq!(
+        fs::read_to_string(hook(&w)).unwrap(),
+        format!("#!/bin/sh\n{BLOCK}")
+    );
+}
+
+#[test]
+fn the_hooks_folder_holds_nothing_new_but_the_hook() {
+    let w = repo("leftovers");
+    let count = || fs::read_dir(w.repo().join(".git/hooks")).unwrap().count();
+    let before = count();
+    write_hook(&hook(&w), "#!/bin/sh\n", 0o755);
+    init(&w);
+    assert_eq!(count(), before + 1);
+}
+
+#[test]
+fn every_way_a_shell_is_named_gets_the_block() {
+    for (i, first) in [
+        "#!/bin/sh -eu",
+        "#! /bin/dash",
+        "#!/usr/bin/env zsh",
+        "#!/usr/bin/env -S bash -e",
+        "#!/usr/bin/env LANG=C ksh",
+        "#!/usr/local/bin/bash",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let w = repo(&format!("shell{i}"));
+        write_hook(&hook(&w), format!("{first}\n:\n"), 0o755);
+        init(&w);
+        assert_eq!(
+            fs::read_to_string(hook(&w)).unwrap(),
+            format!("{first}\n{BLOCK}:\n")
+        );
+    }
+}
+
+// Finding its own folder, or an awk program's `$0`, is not passing itself to another program.
+// Each hook is run before and after, so one that stops working fails here.
+#[test]
+fn a_shell_hook_that_only_looks_like_it_passes_itself_on_gets_the_block() {
+    for (i, rest) in [
+        "exec \"$(dirname \"$0\")/../../scripts/pc.sh\" \"$@\"\n",
+        "exec `dirname \"$0\"`/pc.sh\n",
+        "exec \"$(dirname -- \"${0}\")\"/pc.sh\n",
+        "git diff --cached --name-only | awk \x27{ print $0 }\x27\n",
+        "# exec python3 \"$0\"\necho ran\n",
+        "tail -n 1 src/a.py\necho \"$0\"\n",
+        "awk \x27length($0) > 80\x27 src/a.py\n",
+        "awk \x27$0 ~ /TODO/\x27 src/a.py\n",
+        "awk \x27{ if ($0 ~ /TODO/)\n  print }\x27 src/a.py\n",
+        "exec \"$(dirname \"$(readlink -f \"$0\")\")/../../ok.sh\"\n",
+        "echo \"$0\" is running | sed \"s/^/  /\"\n",
+        "if [ \"$0\" != x ]; then echo \"$0\"; fi\n",
+        "# run as $0\ncat <<EOF\nran\nEOF\n",
+        "LANG=C echo \"$0\"\n",
+        "echo \\\n  \"$0\"\n",
+        "# don\x27t\necho >&2 \"$0: don\x27t stop, $# given\"\n",
+        "dir=$(cd \"$(dirname \"$0\")\" && pwd)\necho \"${0##*/} in ${dir##*/}\"\n",
+        ". \"${0%/*}/pc.sh\"\n",
+        "echo \"$(readlink -f \"$0\")\"\n",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let w = repo(&format!("looks{i}"));
+        w.write("src/a.py", format!("# TODO {}\n", "x".repeat(90)));
+        for script in ["scripts/pc.sh", ".git/hooks/pc.sh", "ok.sh"] {
+            write_hook(&w.repo().join(script), "#!/bin/sh\necho ran\n", 0o755);
+        }
+        w.git(&["add", "src"]);
+        write_hook(&hook(&w), format!("#!/bin/sh\n{rest}"), 0o755);
+        // As git starts it: from the top, by its path from there.
+        let run = || w.run_in(&w.repo(), "env", &[".git/hooks/pre-commit"]);
+        let before = run();
+        assert_eq!(before.code, 0, "{rest}{}", before.both());
+        assert!(!before.both().is_empty(), "{rest}");
+        init(&w);
+        assert_eq!(
+            fs::read_to_string(hook(&w)).unwrap(),
+            format!("#!/bin/sh\n{BLOCK}{rest}")
+        );
+        let after = run();
+        assert_eq!(
+            (after.code, after.out, after.err),
+            (before.code, before.out, before.err),
+            "{rest}"
+        );
+    }
+}
+
+#[test]
+fn a_hook_that_is_not_executable_keeps_its_mode_and_is_told_so() {
+    let w = repo("noexec");
+    write_hook(&hook(&w), "#!/bin/sh\necho old >> ran\n", 0o644);
+    let ran = init(&w);
+    let told = "Added precedent check to .git/hooks/pre-commit, but git skips that hook because it isn't executable. To turn it on, run chmod +x .git/hooks/pre-commit.\n";
+    assert!(ran.out.contains(told), "{}", ran.both());
+    assert_eq!(mode(&hook(&w)), 0o644);
+    let ran = again_changes_nothing(&w);
+    let told = ".git/hooks/pre-commit has the check, but git skips it because it isn't executable. To turn it on, run chmod +x .git/hooks/pre-commit.\n";
+    assert!(ran.out.contains(told), "{}", ran.both());
+}
+
+#[test]
+fn a_config_that_cannot_be_used_stops_the_commit() {
+    let w = repo("unusable");
+    init(&w);
+    assert_eq!(commit(&w).code, 0);
+    w.write("precedent.toml", "decisions = \n");
+    let ran = commit(&w);
+    assert_ne!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.err.contains("precedent.toml can't be used"),
+        "{}",
+        ran.both()
+    );
+
+    // A folder of that name is not a branch without one.
+    fs::remove_file(w.repo().join("precedent.toml")).unwrap();
+    fs::create_dir(w.repo().join("precedent.toml")).unwrap();
+    let ran = commit(&w);
+    assert_ne!(ran.code, 0, "{}", ran.both());
+    assert!(!ran.err.contains("nothing was checked"), "{}", ran.both());
+}
+
+#[test]
+fn with_nothing_to_check_with_the_commit_goes_through_and_says_so() {
+    let w = repo("letthrough");
+    init(&w);
+    w.write("src/bad.py", broken());
+    fs::remove_file(w.repo().join("precedent.toml")).unwrap();
+    let ran = commit(&w);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.err
+            .contains("precedent: no precedent.toml on this branch, so nothing was checked."),
+        "{}",
+        ran.both()
+    );
+
+    let w = repo("notinstalled");
+    init(&w);
+    w.write("src/bad.py", broken());
+    fs::remove_file(w.root.join("bin/precedent")).unwrap();
+    let ran = commit(&w);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.err
+            .contains("precedent: not installed, so nothing was checked."),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn the_block_works_in_every_shell_it_is_added_to() {
+    let w = repo("shells");
+    write_hook(&hook(&w), "#!/bin/sh\necho old >> ran\n", 0o755);
+    init(&w);
+    for shell in ["sh", "bash", "dash", "ksh", "zsh"] {
+        if !w.root.join("tools").join(shell).exists() {
+            println!("skipped {shell}, which isn't on this machine");
+            continue;
+        }
+        for flags in [&[][..], &["-eu"][..]] {
+            let run = || {
+                let mut args = flags.to_vec();
+                args.push(".git/hooks/pre-commit");
+                w.run_in(&w.repo(), shell, &args)
+            };
+            let clean = run();
+            assert_eq!(clean.code, 0, "{shell} {flags:?}: {}", clean.both());
+            assert_eq!(clean.both(), "", "{shell} {flags:?}");
+            w.write("src/bad.py", broken());
+            let stopped = run();
+            assert_eq!(stopped.code, 1, "{shell} {flags:?}: {}", stopped.both());
+            assert!(
+                stopped.err.contains("src/bad.py:1: error:"),
+                "{shell}: {}",
+                stopped.both()
+            );
+            fs::remove_file(w.repo().join("src/bad.py")).unwrap();
+            fs::rename(w.repo().join("precedent.toml"), w.repo().join("aside")).unwrap();
+            let none = run();
+            assert_eq!(none.code, 0, "{shell} {flags:?}: {}", none.both());
+            assert!(
+                none.err.contains("nothing was checked"),
+                "{shell}: {}",
+                none.both()
+            );
+            fs::rename(w.repo().join("aside"), w.repo().join("precedent.toml")).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_worktree_gets_the_hook_its_commits_run() {
+    let w = repo("worktree");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let tree = w.root.join("tree");
+    let ran = w.precedent_in(&tree, &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    let shown = format!("Added precedent check to {}.", hook(&w).display());
+    assert!(ran.out.contains(&shown), "{}", ran.both());
+    hook_checks_commits(&w, &tree);
+}
+
+#[test]
+fn a_worktree_uses_hooks_kept_in_the_main_checkout() {
+    let w = repo("shared");
+    let dir = w.repo().join(".beads/hooks");
+    write_hook(&dir.join("pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["add", "src", "DECISIONS.md"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["config", "core.hooksPath", &dir.display().to_string()]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let tree = w.root.join("tree");
+    let ran = w.precedent_in(&tree, &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        fs::read_to_string(dir.join("pre-commit"))
+            .unwrap()
+            .contains(BLOCK),
+        "{}",
+        ran.both()
+    );
+}
+
+// A hook runs with these set. Following them would put the hook in some other repo.
+#[test]
+fn variables_left_by_a_hook_do_not_point_init_at_another_repo() {
+    let w = repo("env");
+    let other = w.root.join("other");
+    fs::create_dir(&other).unwrap();
+    w.git_in(&other, &["init", "-q", "-b", "trunk"]);
+    let mut command = w.command("precedent", &w.repo());
+    command
+        .arg("init")
+        .env("GIT_DIR", other.join(".git"))
+        .env("GIT_WORK_TREE", &other)
+        .env("GIT_INDEX_FILE", other.join(".git/index"));
+    let ran = World::finish(command);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(hook(&w).exists(), "{}", ran.both());
+    assert!(!other.join(".git/hooks/pre-commit").exists());
+}
