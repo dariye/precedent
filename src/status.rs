@@ -152,7 +152,7 @@ fn render(repo: &Repo, facts: &Facts) -> String {
         (RfcFolder::Read { .. }, Some(folder)) => {
             format!("{folder}, {}", count(facts.rfcs.len(), "RFC"))
         }
-        (_, Some(folder)) => format!("{folder}, can't be read"),
+        (_, Some(folder)) => format!("{folder}, missing or can't be read"),
         (_, None) => path(&p.rfcs),
     };
     let mut lines = vec![

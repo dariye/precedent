@@ -272,3 +272,34 @@ fn the_json_page_matches_what_status_prints() {
         );
     }
 }
+
+#[test]
+fn status_says_when_the_listed_rfc_folder_is_not_there() {
+    let t = Temp::new("status-nofolder");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"gone\"\n",
+    );
+    t.write("DECISIONS.md", "# Decisions\n");
+    let out = text(&t);
+    assert!(
+        out.contains("\nRFCs       gone, missing or can't be read\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn status_points_at_check_for_more_than_one_warning() {
+    let t = Temp::new("status-warnings");
+    t.write("precedent.toml", "decisions = \"DECISIONS.md\"\n");
+    // Neither entry has a date.
+    t.write(
+        "DECISIONS.md",
+        "## 1. Loans: **two weeks**\n\n## 2. Fees: **none**\n",
+    );
+    let out = text(&t);
+    assert!(
+        out.ends_with("Check: 0 errors, 2 warnings. Run precedent check to see them.\n"),
+        "{out}"
+    );
+}

@@ -181,10 +181,7 @@ fn word(text: &str) -> String {
 /// What to say when git can't hand over a file it lists. A partial clone can download it, and
 /// anywhere else it is lost.
 fn lost(root: &Path, commit: &str, path: &str, out: &Output) -> Result<String, String> {
-    let promisor = found(
-        root,
-        &["config", "--get-regexp", r"^remote\..*\.promisor$"],
-    )?;
+    let promisor = found(root, &["config", "--get-regexp", r"^remote\..*\.promisor$"])?;
     let short = commit.get(..7).unwrap_or(commit);
     Ok(if promisor.is_some_and(|p| p.ends_with("true")) {
         let name = word(&format!("{short}:./{path}"));
@@ -230,7 +227,8 @@ pub(crate) fn read(root: &Path, commit: &str, path: &str) -> Result<Then, String
             Some("100644" | "100755") => return Ok(Then::Missing),
             Some(_) => {
                 return Err(format!(
-                    "can't read {path} as it was at the base. It wasn't a file there."
+                    "can't read {path} as it was at {}. It wasn't a file there. Put a file at that path on your main branch, merge it into this branch, then run this again.",
+                    commit.get(..7).unwrap_or(commit)
                 ));
             }
         }

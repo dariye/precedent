@@ -395,6 +395,9 @@ fn a_repo_with_no_main_says_how_to_get_one() {
         !err.contains("set-head") && !err.contains("git fetch"),
         "{err}"
     );
+    // A remote by another name is no more use.
+    git(t.path(), &["remote", "add", "upstream", "../elsewhere"]);
+    stops(t.path(), &["no remote called origin"]);
     git(t.path(), &["remote", "add", "origin", "../elsewhere"]);
     stops(
         t.path(),
@@ -585,7 +588,10 @@ fn a_base_file_that_cannot_be_read_stops_impact() {
             CONFIG.replace("DECISIONS.md", "docs/log.md"),
         );
     });
-    stops(t.path(), &["docs is a link"]);
+    stops(
+        t.path(),
+        &["docs is a link", "Put a real folder at that path on main"],
+    );
 
     // precedent.toml is a link.
     let t = repo();
@@ -655,10 +661,7 @@ fn partial(filter: &str) -> (Temp, Temp, String) {
     let t = Temp::new("impact-partial");
     let url = format!("file://{}", source.path().display());
     let filter = format!("--filter={filter}");
-    git(
-        t.path(),
-        &["clone", "-q", &filter, "-b", "work", &url, "."],
-    );
+    git(t.path(), &["clone", "-q", &filter, "-b", "work", &url, "."]);
     let blob = git(source.path(), &["rev-parse", "main:DECISIONS.md"]);
     assert!(
         !has(t.path(), &blob),
@@ -899,7 +902,10 @@ fn lose(cwd: &Path, rev: &str) {
 fn a_damaged_main_or_branch_stops_impact() {
     let t = repo();
     commit(t.path(), "newer");
-    git(t.path(), &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(
+        t.path(),
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+    );
     git(t.path(), &["switch", "-q", "main"]);
     lose(t.path(), "refs/remotes/origin/main");
     stops(
@@ -918,10 +924,7 @@ fn a_damaged_main_or_branch_stops_impact() {
 // The file a clone left out is named, with the command that downloads it (§21).
 #[test]
 fn the_printed_command_downloads_what_a_partial_clone_left_out() {
-    for (filter, first) in [
-        ("blob:none", "DECISIONS.md"),
-        ("tree:0", "precedent.toml"),
-    ] {
+    for (filter, first) in [("blob:none", "DECISIONS.md"), ("tree:0", "precedent.toml")] {
         let (_source, t, _) = partial(filter);
         let mut err = stops(t.path(), &[&format!("can't read {first} as it was at ")]);
         // Each run names the next file that is missing, and there are two that could be.
@@ -947,10 +950,7 @@ fn the_printed_command_works_for_a_path_with_a_space() {
     let at = "docs/the log.md";
     base_with(&source, || {
         source.write(at, log(&[entry(1, "Loan length", "Two weeks.")]));
-        source.write(
-            "precedent.toml",
-            CONFIG.replace("DECISIONS.md", at),
-        );
+        source.write("precedent.toml", CONFIG.replace("DECISIONS.md", at));
     });
     source.write(at, log(&[entry(1, "Loan length", "Three weeks.")]));
     commit(source.path(), "longer loans");
@@ -959,17 +959,39 @@ fn the_printed_command_works_for_a_path_with_a_space() {
     let url = format!("file://{}", source.path().display());
     git(
         t.path(),
-        &[
-            "clone",
-            "-q",
-            "--filter=blob:none",
-            "-b",
-            "work",
-            &url,
-            ".",
-        ],
+        &["clone", "-q", "--filter=blob:none", "-b", "work", &url, "."],
     );
     let err = stops(t.path(), &["can't read docs/the log.md"]);
     follow(t.path(), &err, "show", "");
     assert!(text(t.path()).contains("changed: Loan length"));
+}
+
+// A folder where the file is now was not a missing file (§22).
+#[test]
+fn a_decisions_path_that_was_a_folder_stops_impact() {
+    let t = repo();
+    let config = CONFIG.replace("DECISIONS.md", "log");
+    base_with(&t, || {
+        t.write("log/old.md", "Old notes.\n");
+        t.write("precedent.toml", &config);
+    });
+    std::fs::remove_dir_all(t.path().join("log")).unwrap();
+    let entries = log(&[entry(1, "Loan length", "Two weeks.")]);
+    t.write("log", &entries);
+    let short = short(t.path(), "main");
+    stops(
+        t.path(),
+        &[&format!(
+            "can't read log as it was at {short}. It wasn't a file there. Put a file at that path on your main branch, merge it into this branch, then run this again."
+        )],
+    );
+    // Following that.
+    commit(t.path(), "a file now");
+    git(t.path(), &["switch", "-q", "main"]);
+    std::fs::remove_dir_all(t.path().join("log")).unwrap();
+    t.write("log", &entries);
+    commit(t.path(), "a file on main");
+    git(t.path(), &["switch", "-q", "work"]);
+    git(t.path(), &["merge", "-q", "--no-edit", "main"]);
+    assert!(text(t.path()).contains("No decision changed."));
 }

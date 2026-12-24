@@ -71,7 +71,7 @@ Decision and RFC numbers are strings, because a leading zero is part of the numb
 | `paths.code` | A list of code paths, or `null`. |
 | `paths.tests` | A list of test paths, or `null`. |
 | `paths.ignore` | A list of paths that aren't read, or `null`. |
-| `decisions` | How many decisions there are. |
+| `decisions` | How many decisions there are. A number used twice counts once. |
 | `rfcs` | One item for each RFC file, in file name order. Empty without an RFC folder. |
 | `rfcs[].number` | The four digits its file name starts with. |
 | `rfcs[].title` | Its first heading, or else its title in the index, or else its file name. |
