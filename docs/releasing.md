@@ -6,9 +6,10 @@ Nothing here has been run yet. Steps marked **maintainer** are done by hand, by 
 
 ## Settle these first
 
-- **What history goes public.** Some commits on `main` carry a personal email address, and some files name other repos of the maintainer's. Both stay in the history when the files are edited. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
+- **What history goes public.** Some commits on `main` carry a personal email address, and some files name other repos of the maintainer's. Both stay in the history when the files are edited. Going public also shows the pull requests, the pushed branches and the Actions logs. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
 - **The owner's name in install addresses.** The rules say precedent names no user in its code or output, and an install address has to. Allow that in the rule, or move the repo to an organisation before the first release. The address is hard to change later.
 - **The CI job `init` writes.** The rules say that after the first release `init` writes `.github/workflows/precedent.yml`. It isn't built. Build it before the first release, or change the rule. The first release can't go out until one of the two is done.
+- **The name on crates.io.** It isn't reserved. `curl -sS -A precedent-release -o /dev/null -w '%{http_code}\n' https://index.crates.io/pr/ec/precedent` prints 404 while it is free. If someone has taken it, stop and choose another name. The only way to hold a name is to publish the first version by hand sooner than step 11 does. That can't be undone and makes the code in the crate public, so whether to do it is the maintainer's choice.
 
 The first two questions can change the repo's address. If it changes, update `repository` in `Cargo.toml`, `tap` in `dist-workspace.toml`, the links in the README, and run `dist generate`.
 
@@ -19,12 +20,14 @@ The first two questions can change the repo's address. If it changes, update `re
 | 1 | In GitHub's email settings, turn on "Keep my email addresses private", before the next merge. Then settle the history question above | maintainer | Can't be undone once the repo is public |
 | 2 | Merge the release pull request (below) | maintainer | Revert it |
 | 3 | On the Actions page, run the Release workflow from `main` and leave the tag as `dry-run`. Wait for four green builds | maintainer | Nothing to undo |
-| 4 | Make the repo public | maintainer | It can be made private again, but copies others made stay. Stars and watchers are lost |
+| 4 | Check that the crates.io name is still free (above), then make the repo public | maintainer | It can be made private again, but copies others made stay. Stars and watchers are lost |
 | 5 | Create a public repo named `homebrew-tap`, with a README | maintainer | Delete it |
 | 6 | Create a token for the tap and save it as the secret `HOMEBREW_TAP_TOKEN` | maintainer | Revoke the token and delete the secret |
 | 7 | Sign in to crates.io and confirm an email address there | maintainer | Nothing to undo |
 
 About step 3: the form only appears once `release.yml` is on `main`. `dry-run` builds all four targets on GitHub and publishes nothing. While the repo is private, Mac builds use up paid minutes faster than Linux ones.
+
+About step 4: anyone with write access, agents included, can start a real release from the form, from any branch, so before going public limit who can run workflows if your GitHub plan allows it (Settings, Actions, Policies, which GitHub calls "workflow execution protections": in public preview, with no plan named in its docs and nothing there about limiting by branch), and know that it can't stop an agent signed in as you.
 
 About step 5: the tap needs its README, because the release checks the repo out and an empty repo has nothing to check out.
 
@@ -35,21 +38,24 @@ About step 6: the token must be for the tap only. dist passes every secret of th
 It makes the files say that precedent is released:
 
 - Change the Status line at the top of the README.
-- Take out "These work from the first release" above the install commands.
+- Take out both sentences above the install commands: "These work from the first release." and "Until then, build it from source."
 - Take out `publish = false` in `Cargo.toml`, with the comment above it.
+- Take out the test `crates_io_is_locked_until_the_first_release` in `tests/release.rs`, which guards that line.
 - Check that `grep -rn "released yet" src README.md` finds nothing.
 
 ## The first release
 
 | # | Step | Who | Undo |
 |---|---|---|---|
-| 8 | Check that `gh repo view <owner>/homebrew-tap` and `gh secret list` show the tap and the secret. Then run the Release workflow from `main` with the tag `v0.1.0` | maintainer | Delete the release and the tag. Downloads already made stay with whoever made them |
+| 8 | Run the name check again. If it doesn't print 404 and you didn't publish the name yourself, don't release. Check that `gh repo view <owner>/homebrew-tap` and `gh secret list` show the tap and the secret. Then run the Release workflow from `main` with the tag `v0.1.0` | maintainer | Delete the release and the tag. Downloads already made stay with whoever made them |
 | 9 | Four builds, the GitHub release, the Homebrew formula | automatic | Revert the commit in the tap |
 | 10 | On a clean machine, try the install script, Homebrew and mise, then `precedent init` and `precedent check` | maintainer | Nothing to undo |
 | 11 | Publish the first version to crates.io by hand (below) | maintainer | **Can't be undone.** `cargo yank` only stops new projects picking it up |
 | 12 | On crates.io, add this repo as a trusted publisher, then turn off publishing with tokens | maintainer | Turn it back on |
 
-Run step 8 right after checking: a missing tap or secret is only found after the release is already out.
+Run step 8 right after checking: a missing tap or secret is only found after the release is already out. If only the Homebrew job failed, fix the tap or the token, then choose "Re-run failed jobs". Don't start a new release.
+
+Do steps 8 to 11 on the same day. Until step 11, someone else can take the name the README tells people to install.
 
 crates.io comes last because it is the one step that can't be taken back. The release run skips it with a notice, since crates.io can only be told to trust this repo after the first version exists.
 
@@ -75,7 +81,7 @@ For step 12, give crates.io the owner, the repo `precedent`, the workflow file `
 
 A version with a suffix, such as `0.2.0-rc.1`, is marked as a pre-release and goes to neither Homebrew nor crates.io.
 
-If a release is bad, delete the GitHub release and its tag, revert the formula in the tap, run `cargo yank --version <version>`, and release a fixed version with a higher number.
+If a release is bad, delete the GitHub release and its tag, revert the formula in the tap, yank the version on crates.io, and release a fixed version with a higher number. By then the first token is revoked and you are signed out, so to yank, make a new token that is allowed to yank and run `cargo login`, then `cargo yank precedent --version <version>`, then `cargo logout` and revoke the token.
 
 ## Changing the release setup
 

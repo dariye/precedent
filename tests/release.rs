@@ -26,29 +26,63 @@ fn block(text: &str, header: &str) -> Vec<String> {
         .collect()
 }
 
+/// Every file in `.github/workflows`, by name, so a new one is checked too.
+fn workflows() -> Vec<(String, String)> {
+    let folder = ".github/workflows";
+    let mut all: Vec<(String, String)> =
+        fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(folder))
+            .unwrap()
+            .map(|entry| {
+                let name = entry.unwrap().file_name().into_string().unwrap();
+                let text = repo_file(&format!("{folder}/{name}"));
+                (name, text)
+            })
+            .collect();
+    all.sort();
+    all
+}
+
 #[test]
-fn only_the_form_starts_a_release() {
-    let workflow = repo_file(".github/workflows/release.yml");
-    let triggers: Vec<String> = block(&workflow, "on:")
-        .into_iter()
-        .filter(|l| l.starts_with("  ") && !l.starts_with("   "))
-        .collect();
-    assert_eq!(triggers, ["  workflow_dispatch:"]);
+fn no_workflow_publishes_on_its_own() {
+    let mut names = Vec::new();
+    for (name, text) in workflows() {
+        // A comment at the edge of a line would otherwise end the `on:` block early.
+        let text: String = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let on = block(&text, "on:");
+        // What comes directly under `on:`. ci.yml is taken whole, so a tag can't be added to it.
+        let events: Vec<&str> = on
+            .iter()
+            .map(String::as_str)
+            .filter(|l| !l.starts_with("   "))
+            .collect();
+        match name.as_str() {
+            "ci.yml" => assert_eq!(
+                on,
+                ["  pull_request:", "  push:", "    branches: [main]"],
+                "{name}"
+            ),
+            "publish-crates.yml" => assert_eq!(events, ["  workflow_call:"], "{name}"),
+            "release.yml" => assert_eq!(events, ["  workflow_dispatch:"], "{name}"),
+            _ => panic!("{name} is new: say here what may start it"),
+        }
+        names.push(name);
+    }
+    assert_eq!(names, ["ci.yml", "publish-crates.yml", "release.yml"]);
 }
 
 #[test]
 fn every_action_is_pinned_to_a_commit() {
-    for path in [
-        ".github/workflows/ci.yml",
-        ".github/workflows/release.yml",
-        ".github/workflows/publish-crates.yml",
-    ] {
-        for line in repo_file(path).lines() {
+    for (name, text) in workflows() {
+        for line in text.lines() {
             let line = line.trim().trim_start_matches("- ");
-            let Some(action) = line.strip_prefix("uses: ") else {
+            let Some(action) = line.strip_prefix("uses:") else {
                 continue;
             };
-            let action = action.trim_matches('"');
+            let action = action.trim().trim_matches(['"', '\'']);
             // This repo's own workflows, which run at the same commit.
             if action.starts_with("./") || action.starts_with("$/") {
                 continue;
@@ -56,10 +90,50 @@ fn every_action_is_pinned_to_a_commit() {
             let pin = action.rsplit('@').next().unwrap();
             assert!(
                 pin.len() == 40 && pin.chars().all(|c| c.is_ascii_hexdigit()),
-                "{path}: {action}"
+                "{name}: {action}"
             );
         }
     }
+}
+
+/// The four builds the README promises. A lost target fails nothing else: release.yml doesn't
+/// name them.
+#[test]
+fn a_release_builds_for_mac_and_linux_on_both_chips() {
+    let config: toml::Table = repo_file("dist-workspace.toml").parse().unwrap();
+    let mut targets: Vec<&str> = config["dist"]["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    targets.sort();
+    assert_eq!(
+        targets,
+        [
+            "aarch64-apple-darwin",
+            "aarch64-unknown-linux-musl",
+            "x86_64-apple-darwin",
+            "x86_64-unknown-linux-musl",
+        ]
+    );
+}
+
+/// The release pull request takes this test out with the line it guards.
+#[test]
+fn crates_io_is_locked_until_the_first_release() {
+    let manifest: toml::Table = repo_file("Cargo.toml").parse().unwrap();
+    assert_eq!(manifest["package"]["publish"].as_bool(), Some(false));
+}
+
+/// With this setting, `dist generate --check` passes on an edited release.yml.
+#[test]
+fn dist_checks_the_release_workflow() {
+    let config: toml::Table = repo_file("dist-workspace.toml").parse().unwrap();
+    assert!(config["dist"].get("allow-dirty").is_none());
+    let manifest: toml::Table = repo_file("Cargo.toml").parse().unwrap();
+    let metadata = &manifest["package"]["metadata"]["dist"];
+    assert!(metadata.get("allow-dirty").is_none());
 }
 
 #[test]

@@ -18,7 +18,7 @@ On Mac or Linux:
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh
 ```
 
-It goes in `~/.cargo/bin`, and you don't need Rust. Open a new terminal, then run `precedent --version`.
+It goes in `~/.cargo/bin`, and you don't need Rust. Open a new terminal, then run `precedent --version`. If an agent or a script can't find it, add `~/.cargo/bin` to its PATH.
 
 Or use one of these:
 
