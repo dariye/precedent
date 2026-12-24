@@ -83,15 +83,27 @@ pub fn setup(root: &Path, git: &Git) -> Beads {
     }
 }
 
-/// What a stream says up to its first empty line. After that `bd` prints its own internals.
+/// What a stream says, without `bd`'s own internals: those start at a `panic:` or `goroutine` line
+/// or after an empty one. From a `panic:` on, only a line that says what went wrong is kept.
 fn first_part(stream: &[u8]) -> String {
     let text = String::from_utf8_lossy(stream);
-    let text = text.trim();
-    text.split("\n\n")
-        .next()
-        .unwrap_or(text)
-        .trim_end()
-        .to_string()
+    let lines: Vec<&str> = text.trim().lines().collect();
+    let internals = lines
+        .iter()
+        .position(|l| l.starts_with("panic:") || l.starts_with("goroutine "))
+        .unwrap_or(lines.len());
+    let (said, rest) = lines.split_at(internals);
+    let said = said.join("\n");
+    let said = said.split("\n\n").next().unwrap_or_default().trim_end();
+    let why = rest
+        .iter()
+        .map(|l| l.trim_start())
+        .filter(|l| l.starts_with("fatal error:") || l.starts_with("Error:"));
+    std::iter::once(said)
+        .filter(|part| !part.is_empty())
+        .chain(why)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// An empty folder to be `bd`'s home, removed when it goes out of scope.

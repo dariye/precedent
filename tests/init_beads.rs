@@ -221,6 +221,21 @@ fn a_failing_bd_on_a_later_run_does_not_claim_that_the_rest_was_just_done() {
     assert!(ran.err.ends_with(UNFINISHED), "{}", ran.both());
 }
 
+// The empty lines in a real bd\x27s internals hold a tab. The line that says what went wrong is last.
+#[test]
+fn bds_internals_are_left_out_but_the_line_that_says_why_is_shown() {
+    let w = repo("panic");
+    stand_in(
+        &w,
+        "printf \x27Error: disk full\\n\\t\\npanic: boom\\n\\t\\ngoroutine 1 [running]:\\nmain.main()\\n\\t\\n  fatal error: write x: file too large\\n\x27 >&2\nprintf \x27working\\ngoroutine 7 [select]:\\nruntime.gopark()\\n\x27\nexit 1",
+    );
+    let ran = beads(&w);
+    assert_eq!(
+        ran.err,
+        "working\nError: disk full\nfatal error: write x: file too large\nBeads wasn\x27t set up. Everything else was.\n"
+    );
+}
+
 // The real bd ends a failure with pages of its own internals, after an empty line.
 #[test]
 fn only_the_first_part_of_what_bd_says_is_shown() {
@@ -312,6 +327,25 @@ fn a_worktree_of_a_bare_repo_has_no_main_checkout_to_go_to() {
         "Beads wasn't set up, because this repo has no main checkout.\n",
     );
     assert!(!bare.join(".beads").exists());
+}
+
+#[test]
+fn a_worktree_of_a_bare_repo_with_its_own_beads_is_already_set_up() {
+    let w = repo("barehas");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["clone", "-q", "--bare", ".", "../bare.git"]);
+    w.git_in(
+        &w.root.join("bare.git"),
+        &["worktree", "add", "-q", "../tree", "-b", "work"],
+    );
+    fs::create_dir(w.root.join("tree/.beads")).unwrap();
+    // From a folder inside, where the worktree's own folder has to be looked at.
+    not_run(
+        &w,
+        &w.root.join("tree/src"),
+        "Beads is already set up, so it was left as it is.\n",
+    );
 }
 
 #[test]
