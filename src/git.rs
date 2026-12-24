@@ -47,6 +47,8 @@ fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
         .current_dir(root)
         // A partial clone would otherwise download a missing file.
         .env("GIT_NO_LAZY_FETCH", "1")
+        // Git before 2.45 ignores that, so no way of downloading is allowed either.
+        .env("GIT_ALLOW_PROTOCOL", "none")
         // The one message that is read below stays in English.
         .env("LC_ALL", "C")
         .stdin(Stdio::null())

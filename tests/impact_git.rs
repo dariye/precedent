@@ -622,9 +622,18 @@ fn a_base_file_that_cannot_be_read_stops_impact() {
     stops(t.path(), &["can't read DECISIONS.md", "git says"]);
 }
 
-// A clone without every file must not go and fetch one (§7).
-#[test]
-fn impact_never_fetches_a_missing_file() {
+/// Whether the clone holds an object, asked without letting git fetch it.
+fn has(cwd: &Path, object: &str) -> bool {
+    clean("git", cwd, &["cat-file", "-e", object])
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+/// A clone that left files out, on a branch that changed decision 1, and the base's decisions file.
+fn partial(filter: &str) -> (Temp, Temp, String) {
     let source = repo();
     git(source.path(), &["config", "uploadpack.allowFilter", "true"]);
     longer_loans(&source);
@@ -633,22 +642,25 @@ fn impact_never_fetches_a_missing_file() {
     git(source.path(), &["switch", "-q", "main"]);
     let t = Temp::new("impact-partial");
     let url = format!("file://{}", source.path().display());
+    let filter = format!("--filter={filter}");
     git(
         t.path(),
-        &["clone", "-q", "--filter=blob:none", "-b", "work", &url, "."],
+        &["clone", "-q", &filter, "-b", "work", &url, "."],
     );
     let blob = git(source.path(), &["rev-parse", "main:DECISIONS.md"]);
-    let here = || {
-        clean("git", t.path(), &["cat-file", "-e", &blob])
-            .env("GIT_NO_LAZY_FETCH", "1")
-            .output()
-            .unwrap()
-            .status
-            .success()
-    };
-    assert!(!here(), "the clone should start without the base's file");
+    assert!(
+        !has(t.path(), &blob),
+        "the clone should start without the base's file"
+    );
+    (source, t, blob)
+}
+
+// A clone without every file must not go and fetch one (§7).
+#[test]
+fn impact_never_fetches_a_missing_file() {
+    let (_source, t, blob) = partial("blob:none");
     stops(t.path(), &["can't read DECISIONS.md"]);
-    assert!(!here(), "impact fetched it");
+    assert!(!has(t.path(), &blob), "impact fetched it");
 }
 
 // Paths are taken from the folder `precedent.toml` is in, not from the top of the git repo.
@@ -822,4 +834,35 @@ fn the_printed_commands_find_a_main_branch_with_another_name() {
         "{}",
         text(t.path())
     );
+}
+
+// Git before 2.45 doesn't know GIT_NO_LAZY_FETCH, so this puts a git in front that forgets it (§7).
+#[test]
+fn an_older_git_never_fetches_a_missing_file_either() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_source, t, blob) = partial("blob:none");
+    let path = std::env::var("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    let old = Temp::new("impact-oldgit");
+    old.write(
+        "git",
+        format!(
+            "#!/bin/sh\nunset GIT_NO_LAZY_FETCH\nexec '{}' \"$@\"\n",
+            real.display()
+        ),
+    );
+    std::fs::set_permissions(
+        old.path().join("git"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let out = clean(env!("CARGO_BIN_EXE_precedent"), t.path(), &["impact"])
+        .env("PATH", format!("{}:{path}", old.path().display()))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!has(t.path(), &blob), "impact fetched it");
 }
