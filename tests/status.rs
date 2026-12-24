@@ -325,3 +325,18 @@ fn a_decisions_file_behind_a_locked_folder_says_to_fix_the_permissions() {
     );
     assert_eq!(run(t.path(), &["status"]).code, 0);
 }
+
+#[test]
+fn a_decisions_path_through_a_file_does_not_blame_permissions() {
+    let t = Temp::new("status-through-file");
+    t.write("precedent.toml", "decisions = \"docs/log.md\"\n");
+    t.write("docs", "A file, not a folder.\n");
+    let out = run(t.path(), &["status"]);
+    assert_eq!(
+        (out.code, out.err.as_str()),
+        (
+            2,
+            "precedent: precedent.toml lists docs/log.md as the decisions file, but it can't be read: not a directory. Point decisions at your file of numbered entries, then run this again.\n"
+        )
+    );
+}
