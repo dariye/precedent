@@ -311,6 +311,14 @@ fn a_folder_with_no_list_is_safe_to_delete_only_when_it_holds_nothing_else() {
     stops(&home, FIRST, LOOK_FIRST);
     fs::remove_file(folder(&home).join("references/mine.md")).unwrap();
 
+    // What can't be looked into may hold anything. `stops` reads every folder, so it isn't used.
+    let references = folder(&home).join("references");
+    let allow = |mode| fs::set_permissions(&references, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o000);
+    let said = install(&home, FIRST, "2.0.0");
+    allow(0o755);
+    assert_eq!(said, Err(LOOK_FIRST.to_string()));
+
     // A link isn't followed, even to a file that holds the same text.
     let away = Temp::new("stopped-first-away");
     away.write("review.md", "Read the rules.\n");
@@ -628,8 +636,16 @@ fn a_failed_update_leaves_the_old_version_and_says_what_changed() {
 fn a_file_renamed_only_by_letter_case_is_kept() {
     let home = Temp::new("case");
     install(&home, &[("references/Rev.md", "Same.\n")], "1.0.0").unwrap();
+    let old = folder(&home).join("references/Rev.md");
+    let new = folder(&home).join("references/rev.md");
+    // A disk that ignores letter case has one file under both names. On any other, such as CI's,
+    // a hard link makes it so, or nothing here could fail.
+    if !new.exists() {
+        fs::hard_link(&old, &new).unwrap();
+    }
     let renamed: Files = &[("references/rev.md", "Same.\n")];
     install(&home, renamed, "2.0.0").unwrap();
+    assert!(old.exists(), "the old name of the one file was removed");
     assert_eq!(read(&home, "references/rev.md"), "Same.\n");
     assert_eq!(install(&home, renamed, "2.0.0").unwrap(), CURRENT);
 }
