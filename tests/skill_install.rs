@@ -636,8 +636,16 @@ fn a_failed_update_leaves_the_old_version_and_says_what_changed() {
 fn a_file_renamed_only_by_letter_case_is_kept() {
     let home = Temp::new("case");
     install(&home, &[("references/Rev.md", "Same.\n")], "1.0.0").unwrap();
+    let old = folder(&home).join("references/Rev.md");
+    let new = folder(&home).join("references/rev.md");
+    // A disk that ignores letter case has one file under both names. On any other, such as CI's,
+    // a hard link makes it so, or nothing here could fail.
+    if !new.exists() {
+        fs::hard_link(&old, &new).unwrap();
+    }
     let renamed: Files = &[("references/rev.md", "Same.\n")];
     install(&home, renamed, "2.0.0").unwrap();
+    assert!(old.exists(), "the old name of the one file was removed");
     assert_eq!(read(&home, "references/rev.md"), "Same.\n");
     assert_eq!(install(&home, renamed, "2.0.0").unwrap(), CURRENT);
 }
