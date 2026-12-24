@@ -249,6 +249,26 @@ const RULES: &[(&str, &str, &str)] = &[
         "Add no decision without the user's yes.",
         "a builder settles nothing",
     ),
+    (
+        "SKILL.md",
+        "When asked to decide in their place, write your own reason and refused options.",
+        "an agent that decides gives its reasons",
+    ),
+    (
+        "SKILL.md",
+        "commit only the ones you wrote, by name, following the repo's rules on commits. On main, ask first.",
+        "only your own files are committed, and main is asked about first",
+    ),
+    (
+        "SKILL.md",
+        "Refusing or withdrawing one needs the user's yes too",
+        "an RFC isn't refused without a yes",
+    ),
+    (
+        "SKILL.md",
+        "ask once whether to carry them over",
+        "old records are changed only after a yes",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
@@ -325,6 +345,23 @@ fn every_field_the_skill_names_is_in_status_json() {
             }
         }
     }
+}
+
+// `init` writes the decisions file first, so the example mustn't send an agent to rewrite its header.
+#[test]
+fn the_example_decisions_file_starts_as_init_writes_it() {
+    let repo = Temp::new("init-header");
+    let run = run_with_home(repo.path(), &["init"], repo.path());
+    let written = fs::read_to_string(repo.path().join("DECISIONS.md"))
+        .unwrap_or_else(|_| panic!("init wrote no DECISIONS.md: {}{}", run.out, run.err));
+    let (_, example) = blocks(file("references/formats.md"))
+        .into_iter()
+        .find(|(info, _)| info.ends_with(" DECISIONS.md"))
+        .expect("formats.md has a DECISIONS.md example");
+    assert!(
+        example.starts_with(&written),
+        "formats.md starts:\n{example}\ninit writes:\n{written}"
+    );
 }
 
 // An agent writes what the examples show, so each has to pass the strictest check.

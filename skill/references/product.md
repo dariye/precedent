@@ -33,6 +33,7 @@ Pick what the product needs. These are not a form to fill in.
 - What are the parts, and what does each own?
 - Where is the data, and who can reach it?
 - Which outside systems does it need, and what happens when each is down?
+- How often does anything periodic run, and what waits on it?
 - What is public, what needs sign-in, and what does knowing a link allow?
 - Which choice can't be changed later?
 
@@ -56,6 +57,7 @@ Pick what the product needs. These are not a form to fill in.
 
 - Which languages and tools, and which versions?
 - What must always have a test?
+- What may an agent never add, such as a dependency or a service?
 - What has caused trouble before and should be kept out?
 - How are things named, and what does an error say?
 

@@ -45,7 +45,7 @@ _The rules for the town library's loans. A line marked **Proposed** isn't a rule
 ```markdown DECISIONS.md
 # Decisions
 
-_Each entry is rewritten to stay true. Where anything else disagrees, this file wins._
+Write one entry for each decision, as `## 1. Title: **choice**`, with the date under it.
 
 ## 1. Loan length: **21 days**
 
@@ -70,6 +70,7 @@ Decided 2026-03-12. Time to renew, or to bring the book back.
 **Refused:** a reminder on the day itself, which is too late to act on.
 ```
 
+- `precedent init` writes the header above. Keep its file and add entries below.
 - The heading is `## 7. Title: **choice**`. The choice is the bold text. The entry needs a date, as `YYYY-MM-DD`.
 - Keep it to the outcome, the reason and what was refused. Longer reasoning goes on the bead or in the RFC. With beads, add the bead's id, as in `Reasoning: lib-4f2.`
 - `**Tear out if**` is optional: what would show the decision wrong.
@@ -135,7 +136,7 @@ A member may renew a loan twice on the library's site.
 One line for each review or comparison: the date, the commit it read, how many findings and how many serious.
 
 ```text precedent/review.log
-2026-03-12 1a2b3c4 3 findings, 1 serious
+2026-03-12 1a2b3c4 2 findings, 1 serious
 ```
 
 ```text precedent/continuity.log

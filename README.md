@@ -6,7 +6,7 @@ A product built by many agents has a big organisation's communication problem. D
 
 precedent is a way of writing those decisions down, a command-line tool that checks them, and a skill for the judgement calls. The tool will find code and tests citing a decision that's gone, show what a changed decision touches, and list decisions no test cites.
 
-**Status:** not released yet. `init`, `check`, `status`, `impact`, `coverage` and `skill install` work from source: run `cargo build --release` here, then run `target/release/precedent` from the root of your repo. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
+**Status:** not released yet. `init`, `check`, `status`, `impact`, `coverage` and `skill install` work from source: run `cargo install --locked --path .` here to put `precedent` on your path, then run it from the root of your repo. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
 
 ## Start in a repo
 
