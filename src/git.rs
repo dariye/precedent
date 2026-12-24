@@ -81,11 +81,31 @@ fn found(root: &Path, args: &[&str]) -> Result<Option<String>, String> {
     }
 }
 
+/// What to say when a name is there but its commit can't be had from it.
+fn damaged(name: &str, out: &Output) -> String {
+    let shown = name
+        .trim_start_matches("refs/remotes/")
+        .trim_start_matches("refs/heads/");
+    format!(
+        "can't read the commit {shown} points at, so this repository may be damaged. Clone it again, then run this again. {}",
+        said(out)
+    )
+}
+
 /// The commit a name stands for, or `None` when there is no such name. A name whose commit can't
 /// be read is an `Err`, so that no other name stands in for it.
 fn commit(root: &Path, name: &str) -> Result<Option<String>, String> {
-    if found(root, &["rev-parse", "--verify", "--quiet", name])?.is_none() {
-        return Ok(None);
+    let damaged = |out: &Output| damaged(name, out);
+    let there = git(root, &["rev-parse", "--verify", "--quiet", name])?;
+    // A ref file that is empty or garbled exits like a name that isn't there, and only this
+    // warning tells them apart.
+    if String::from_utf8_lossy(&there.stderr).contains("ignoring broken ref") {
+        return Err(damaged(&there));
+    }
+    match there.status.code() {
+        Some(0) => {}
+        Some(1) => return Ok(None),
+        _ => return Err(said(&there)),
     }
     let out = git(
         root,
@@ -94,13 +114,7 @@ fn commit(root: &Path, name: &str) -> Result<Option<String>, String> {
     if out.status.success() {
         return Ok(Some(printed(&out)));
     }
-    let shown = name
-        .trim_start_matches("refs/remotes/")
-        .trim_start_matches("refs/heads/");
-    Err(format!(
-        "can't read the commit {shown} points at, so this repository may be damaged. Clone it again, then run this again. {}",
-        said(&out)
-    ))
+    Err(damaged(&out))
 }
 
 fn no_main(root: &Path) -> Result<String, String> {
@@ -126,6 +140,11 @@ pub(crate) fn base(root: &Path) -> Result<Base, String> {
         );
     }
     if commit(root, "HEAD")?.is_none() {
+        // A branch with no commits still names itself. One whose ref file is broken doesn't.
+        let branch = git(root, &["symbolic-ref", "--quiet", "HEAD"])?;
+        if !branch.status.success() {
+            return Err(damaged("HEAD", &branch));
+        }
         return Err(
             "this branch has no commits yet. Make your first commit, then run this again."
                 .to_string(),

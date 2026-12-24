@@ -919,6 +919,30 @@ fn a_damaged_main_or_branch_stops_impact() {
     lose(t.path(), "HEAD");
     let err = stops(t.path(), &["can't read the commit", "HEAD", "Clone"]);
     assert!(!err.contains("no commits yet"), "{err}");
+
+    // A crash can leave a ref file empty, and a damaged one can hold anything.
+    for content in ["", "garbage\n"] {
+        let t = repo();
+        commit(t.path(), "newer");
+        git(
+            t.path(),
+            &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        );
+        std::fs::write(t.path().join(".git/refs/remotes/origin/main"), content).unwrap();
+        stops(
+            t.path(),
+            &[
+                "can't read the commit origin/main",
+                "Clone",
+                "ignoring broken ref",
+            ],
+        );
+
+        std::fs::write(t.path().join(".git/refs/heads/work"), content).unwrap();
+        std::fs::remove_file(t.path().join(".git/refs/remotes/origin/main")).unwrap();
+        let err = stops(t.path(), &["can't read the commit HEAD", "Clone"]);
+        assert!(!err.contains("no commits yet"), "{err}");
+    }
 }
 
 // The file a clone left out is named, with the command that downloads it (§21).
