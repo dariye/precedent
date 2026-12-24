@@ -241,6 +241,11 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
+        "Ready is all three: `precedent check` passes, no question is open, and a review that still counts found nothing serious.",
+        "a product is ready only after a clean review that still counts",
+    ),
+    (
+        "SKILL.md",
         "`bd list --type decision --limit 0`",
         "every open question is listed, however many",
     ),
