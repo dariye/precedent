@@ -114,8 +114,8 @@ fn is_shell(content: &[u8]) -> bool {
     let Some(rest) = content.strip_prefix(b"#!") else {
         return false;
     };
-    let mut lines = rest.split(|&b| b == b'\n');
-    let mut words = lines
+    let mut words = rest
+        .split(|&b| b == b'\n')
         .next()
         .unwrap_or_default()
         .split(u8::is_ascii_whitespace)
@@ -130,14 +130,45 @@ fn is_shell(content: &[u8]) -> bool {
             None => return false,
         }
     }
-    let known = [&b"sh"[..], b"bash", b"dash", b"ksh", b"zsh"].contains(&program);
-    // A file that hands itself to another program is read by that one too, block and all.
-    let hands_over = lines.any(|line| {
-        let line = line.trim_ascii();
-        let holds = |part: &[u8]| line.windows(part.len()).any(|w| w == part);
-        (line.starts_with(b"exec ") || holds(b"; exec ")) && holds(b"\"$0\"")
-    });
-    known && !hands_over
+    [&b"sh"[..], b"bash", b"dash", b"ksh", b"zsh"].contains(&program)
+}
+
+/// Whether a shell script may give itself to another program, which would then read the block as
+/// part of its own script. Cautious on purpose: a line that runs `exec`, `tail`, `sed`, `awk` or
+/// `head` and has `$0` as a word of its own counts.
+fn passes_itself_on(content: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(content).replace("\\\n", " ");
+    text.lines().skip(1).any(|line| {
+        let line = line.trim();
+        if line.starts_with('#') {
+            return false;
+        }
+        // The `$0` of an awk program means the line it reads, so quoted programs are dropped.
+        let mut bare: String = line
+            .split('\'')
+            .enumerate()
+            .filter(|(i, part)| {
+                let program = part.contains('{') && part.contains('}') && !part.contains("${0");
+                i % 2 == 0 || !program
+            })
+            .map(|(_, part)| part)
+            .collect();
+        bare.retain(|c| c != '"');
+        // A hook finding the folder it is in passes nothing on.
+        for arg in ["$0", "${0}", "-- $0", "-- ${0}"] {
+            for (open, close) in [("$(", ")"), ("`", "`")] {
+                bare = bare.replace(&format!("{open}dirname {arg}{close}"), "");
+            }
+        }
+        let words: Vec<&str> = bare
+            .split(|c: char| c.is_whitespace() || ";|&()<>`".contains(c))
+            .collect();
+        let runs = |w: &&str| {
+            let name = w.rsplit('/').next().unwrap_or(w);
+            ["exec", "tail", "sed", "awk", "head"].contains(&name)
+        };
+        words.iter().any(runs) && words.iter().any(|w| *w == "$0" || *w == "${0}")
+    })
 }
 
 /// The file with the block right after its first line.
@@ -229,12 +260,21 @@ fn without_block(
     let leave = |why: String, intro: String| (None, to_paste(why, intro, block));
 
     // Husky's own file needs no first line, because husky runs it with sh.
-    if !husky && content.is_some_and(|c| !is_shell(c)) {
+    let why = content.filter(|_| !husky).and_then(|c| {
+        if !is_shell(c) {
+            Some("isn't a shell script")
+        } else if passes_itself_on(c) {
+            Some("passes itself to another program")
+        } else {
+            None
+        }
+    });
+    if let Some(why) = why {
         let what = folder.map(|f| format!(" in {f}")).unwrap_or_default();
         return (
             None,
             vec![format!(
-                "{name} isn't a shell script, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
+                "{name} {why}, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
             )],
         );
     }

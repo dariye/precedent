@@ -261,6 +261,30 @@ fn every_way_a_shell_is_named_gets_the_block() {
     }
 }
 
+// Finding its own folder, or an awk program's `$0`, is not handing itself to another program.
+#[test]
+fn a_shell_hook_that_only_looks_like_it_passes_itself_on_gets_the_block() {
+    for (i, rest) in [
+        "exec \"$(dirname \"$0\")/../../scripts/pc.sh\" \"$@\"\n",
+        "exec `dirname \"$0\"`/pc.sh\n",
+        "exec \"$(dirname -- \"${0}\")\"/pc.sh\n",
+        "git diff --cached --name-only | awk '{ print $0 }'\n",
+        "# exec python3 \"$0\"\n:\n",
+        "tail -n 1 \"$1\"\necho \"$0\"\n",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let w = repo(&format!("looks{i}"));
+        write_hook(&hook(&w), format!("#!/bin/sh\n{rest}"), 0o755);
+        init(&w);
+        assert_eq!(
+            fs::read_to_string(hook(&w)).unwrap(),
+            format!("#!/bin/sh\n{BLOCK}{rest}")
+        );
+    }
+}
+
 #[test]
 fn a_hook_that_is_not_executable_keeps_its_mode_and_is_told_so() {
     let w = repo("noexec");

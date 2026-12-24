@@ -81,9 +81,6 @@ fn a_hook_that_is_not_a_shell_script_is_left_alone() {
         "echo no first line\n",
         "",
         "\u{7f}ELF\n",
-        // Starts as sh and hands itself to another program, which would read the block as its own.
-        "#!/bin/sh\n\":\" //; exec node \"$0\" \"$@\"\n",
-        "#!/bin/sh\nexec python3 \"$0\" \"$@\"\n",
     ];
     for (i, content) in hooks.into_iter().enumerate() {
         let w = repo(&format!("notshell{i}"));
@@ -91,6 +88,37 @@ fn a_hook_that_is_not_a_shell_script_is_left_alone() {
         left_alone(
             &w,
             ".git/hooks/pre-commit isn't a shell script, so it was left alone. Make it run precedent check and stop the commit if that fails.\n",
+        );
+    }
+}
+
+// The other program would read the block as part of its own script, and every commit would stop.
+#[test]
+fn a_hook_that_passes_itself_to_another_program_is_left_alone() {
+    let rest = [
+        "\":\" //; exec node \"$0\" \"$@\"\n",
+        "exec python3 \"$0\" \"$@\"\n",
+        "'''exec' \"/path/python3\" \"$0\" \"$@\"\n' '''\nprint(1)\n",
+        "\"exec\" \"/path/python3\" \"$0\" \"$@\"\nprint(1)\n",
+        "\"\"\"exec\" \"/path/python3\" \"$0\" \"$@\" #\"\"\"\nprint(1)\n",
+        "exec node \"${0}\" \"$@\"\n",
+        "exec python3 $0 \"$@\"\n",
+        "exec python3 \\\n  \"$0\" \"$@\"\n",
+        "if true; then exec ruby -x \"$0\"; fi\n",
+        "tail -n +5 \"$0\" | sh\nexit\n\necho hi\n",
+        "sed '1,3d' \"$0\" | python3\nexit\n",
+        "/usr/bin/awk 'NR>3' \"$0\" | perl\nexit\n",
+        "eval \"$(head -n 9 \"$0\")\"\n",
+    ];
+    for (i, rest) in rest.into_iter().enumerate() {
+        let w = repo(&format!("itself{i}"));
+        write_hook(
+            &w.repo().join(".git/hooks/pre-commit"),
+            format!("#!/bin/sh\n{rest}"),
+        );
+        left_alone(
+            &w,
+            ".git/hooks/pre-commit passes itself to another program, so it was left alone. Make it run precedent check and stop the commit if that fails.\n",
         );
     }
 }
