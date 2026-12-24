@@ -236,13 +236,26 @@ fn citation_findings(repo: &Repo, out: &mut Vec<Finding>) {
         match &c.cited {
             Cited::Decision(n) => {
                 if decisions.as_ref().is_some_and(|d| !d.contains(n)) {
+                    // A number inside a range is not on the line, so the finding shows the range.
+                    let (by, fix) = match &c.range {
+                        Some(range) => (
+                            format!(" by the range {range}"),
+                            format!(
+                                "Split the range so it leaves out {n}, or add entry {n} to {dl}."
+                            ),
+                        ),
+                        None => (
+                            String::new(),
+                            format!("Cite an existing decision, or add entry {n} to {dl}."),
+                        ),
+                    };
                     out.push(finding(
                         "unknown-decision",
                         Level::Error,
                         &c.file,
                         line,
-                        format!("§{n} is cited but {dl} has no entry {n}."),
-                        &format!("Cite an existing decision, or add entry {n} to {dl}."),
+                        format!("§{n} is cited{by} but {dl} has no entry {n}."),
+                        &fix,
                     ));
                 }
             }

@@ -50,7 +50,7 @@ A test matches both results, `kind`, `level`, `file` and `line` exactly, and all
 | `unknown-decision-in-subfolder` | code in a subfolder of a listed folder cites a decision that doesn't exist | error |
 | `two-unknown-decisions` | one line cites two decisions that don't exist | two errors |
 | `unknown-decision-two-digits` | a citation of `§12` where only decision 1 exists | error |
-| `unknown-decision-beside-rfc` | a line cites `RFC 0012 §4 and §99` | error, for `§99` only |
+| `unknown-decision-beside-rfc` | a line cites `§99 and RFC 0012 §4` | error, for `§99` only |
 | `unknown-decision-in-backticks` | code cites a missing decision inside backticks | error |
 | `unknown-decision-in-decisions` | a decision cites a decision that doesn't exist | error |
 | `unknown-decision-in-accepted-rfc` | an accepted RFC cites a decision that doesn't exist | error |
@@ -62,6 +62,10 @@ A test matches both results, `kind`, `level`, `file` and `line` exactly, and all
 | `decision-without-choice-midway` | a decision's heading has no bold, but its body has a bold line | warning |
 | `rfc-without-known-status` | an RFC header says Parked, and only the header | warning |
 | `missing-ignore-path` | `ignore` lists a folder that doesn't exist | error |
+| `unknown-decision-after-two-signs` | a list after `§§` names a decision that doesn't exist | error |
+| `unknown-decision-in-bare-list` | a list in brackets after one `§` names a decision that doesn't exist | error |
+| `unknown-decisions-in-range` | a range `§1-9` covers decisions that don't exist | five errors |
+| `unknown-decision-inside-range` | a decision in the middle of a range doesn't exist | error |
 
 ## What `clean` keeps quiet about
 
@@ -96,6 +100,7 @@ A second passing repo with its own layout, so `clean` can stay as it is. Each ca
 - The index row for RFC 0003 shows `§99` in backticks in its title, so only accepted RFCs' index rows are read with code spans blanked (§9). The row for RFC 0004 writes its number in backticks (§6).
 - `0001notes.md` has no hyphen after the number, so it is not an RFC and its `§99` is not read (§6).
 - `app/cache/old.py` cites `§99` and is named by the repo's `.gitignore`, so it is left out and counted. It is in git because it was added with `git add -f` (§8).
+- `app/lists.py` writes a time, a date, a decimal, a law and an RFC's own list next to a `§`, none of which is a list of decisions (§9).
 - `app/blob.dat` has a zero byte before its `§99`, so it isn't text. It is skipped and counted (§8).
 - `app/shared` is a link to `extras`, which isn't a listed folder and cites `§99`. Links to folders aren't followed (§8).
 - `app/generated` is ignored in `precedent.toml` and `§98` in it doesn't count (§8).

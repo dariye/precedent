@@ -36,6 +36,8 @@ pub struct Citation {
     pub line: usize,
     pub kind: Kind,
     pub cited: Cited,
+    /// The range as written, for a number that was only inside one.
+    pub range: Option<String>,
 }
 
 #[derive(Debug)]
@@ -276,6 +278,7 @@ fn cite(out: &mut Vec<Citation>, file: &str, kind: Kind, text: &str, first_line:
             line: first_line + found.line - 1,
             kind,
             cited: found.cited,
+            range: found.range,
         });
     }
 }
