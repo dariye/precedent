@@ -7,9 +7,11 @@ use precedent::skill;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{FileTypeExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::mpsc;
+use std::time::Duration;
 
 type Files = &'static [(&'static str, &'static str)];
 
@@ -308,6 +310,8 @@ fn a_list_that_cant_be_used_stops_it_and_deletes_nothing() {
         absolute.to_str().unwrap(),
         "./SKILL.md",
         "",
+        // The list isn't one of the files it lists.
+        ".installed.json",
     ] {
         let list = serde_json::json!({ "files": { path: hash_of_outside } });
         put(&home, ".installed.json", &list.to_string());
@@ -595,6 +599,60 @@ fn a_file_renamed_only_by_letter_case_is_kept() {
     install(&home, renamed, "2.0.0").unwrap();
     assert_eq!(read(&home, "references/rev.md"), "Same.\n");
     assert_eq!(install(&home, renamed, "2.0.0").unwrap(), CURRENT);
+}
+
+// A link that has nothing to do with the skill's files is left alone (§24).
+#[test]
+fn an_unrelated_link_in_the_folder_is_left_alone() {
+    let home = Temp::new("own-link");
+    let away = Temp::new("own-link-away");
+    away.write("notes.md", "Mine.\n");
+    install(&home, FIRST, "1.0.0").unwrap();
+    let link = folder(&home).join("references/mine");
+    symlink(away.path(), &link).unwrap();
+    assert_eq!(install(&home, SECOND, "2.0.0").unwrap(), UPDATED);
+    assert_eq!(fs::read_link(&link).unwrap(), away.path());
+    let notes = fs::read_to_string(away.path().join("notes.md")).unwrap();
+    assert_eq!(notes, "Mine.\n");
+}
+
+// New text is written beside the file and renamed over it, so a file is never half written. A
+// read-only file shows which happened: renaming over it works, and writing into it doesn't.
+#[test]
+fn a_file_is_replaced_and_never_written_into() {
+    let home = Temp::new("replaced");
+    install(&home, FIRST, "1.0.0").unwrap();
+    let review = folder(&home).join("references/review.md");
+    fs::set_permissions(review, fs::Permissions::from_mode(0o400)).unwrap();
+    assert_eq!(install(&home, SECOND, "1.0.0").unwrap(), UPDATED);
+    assert_eq!(read(&home, "references/review.md"), "Read all the rules.\n");
+}
+
+// Opening a named pipe waits for a writer that never comes.
+#[test]
+fn a_named_pipe_stops_the_install_and_is_never_opened() {
+    let home = Temp::new("pipe");
+    install(&home, FIRST, "1.0.0").unwrap();
+    let pipe = folder(&home).join("references/review.md");
+    fs::remove_file(&pipe).unwrap();
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    let (send, answer) = mpsc::channel();
+    let at = home.path().to_path_buf();
+    std::thread::spawn(move || send.send(skill::install(&at, FIRST, "1.0.0")));
+    let said = answer
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the install opened the pipe and is waiting on it");
+    assert_eq!(said, Err(edited(&["references/review.md"])));
+    assert!(fs::symlink_metadata(&pipe).unwrap().file_type().is_fifo());
+}
+
+// Only a folder is the old skill.
+#[test]
+fn a_file_called_storyboard_is_not_the_old_skill() {
+    let home = Temp::new("old-file");
+    home.write(".claude/skills/storyboard", "Mine.\n");
+    assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), INSTALLED);
 }
 
 // RFC 0003, "A storyboard folder beside the target is still there after the install".

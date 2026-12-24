@@ -449,3 +449,23 @@ pub fn install_bundled() -> Result<String, String> {
     let home = home_folder(std::env::var_os("HOME"))?;
     install(&home, FILES, env!("CARGO_PKG_VERSION"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The rename is the step that can fail once the temporary file exists.
+    #[test]
+    fn a_rename_that_fails_leaves_no_temporary_file() {
+        let folder = std::env::temp_dir().join(format!("precedent-rename-{}", std::process::id()));
+        fs::create_dir_all(folder.join("taken")).unwrap();
+        let written = replace(&folder.join("taken"), b"text");
+        let names: Vec<OsString> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(written.is_err());
+        assert_eq!(names, ["taken"]);
+    }
+}

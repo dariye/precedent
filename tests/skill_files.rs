@@ -187,6 +187,81 @@ fn the_hand_over_page_shows_no_made_up_citation() {
     }
 }
 
+/// The sentences an agent's behaviour hangs on: the file, the sentence and the rule it carries.
+const RULES: &[(&str, &str, &str)] = &[
+    (
+        "SKILL.md",
+        "Write a decision only when the user said yes to it restated in one line, or asked someone to decide in their place.",
+        "only the user, or someone they asked, settles a decision",
+    ),
+    (
+        "SKILL.md",
+        "Restate it in one line, in the user's words. Write only on a yes.",
+        "`decide` writes nothing without a yes",
+    ),
+    (
+        "SKILL.md",
+        "Never push or skip a git hook.",
+        "nothing is pushed and no hook is skipped",
+    ),
+    (
+        "SKILL.md",
+        "Stop. A draft isn't built, and you don't accept it in this session.",
+        "a draft isn't built",
+    ),
+    (
+        "SKILL.md",
+        "Stop if this session drafted the RFC. If you can't tell, ask.",
+        "whoever drafts an RFC doesn't accept it",
+    ),
+    (
+        "SKILL.md",
+        "If one is missing, stop and change nothing.",
+        "an RFC isn't accepted until each decision has its yes",
+    ),
+    (
+        "SKILL.md",
+        "Don't review text you wrote.",
+        "a review is by someone else",
+    ),
+    (
+        "SKILL.md",
+        "Before the first review, agree with the user how many reviews to run",
+        "the loop has an end",
+    ),
+    (
+        "SKILL.md",
+        "On main, ask before your first commit and offer a branch.",
+        "main is shared",
+    ),
+    (
+        "SKILL.md",
+        "At the agreed number of reviews, stop. Say it isn't ready and offer to hand over with the open questions listed. Reaching the number is never ready.",
+        "reaching the number of reviews is never called ready",
+    ),
+    (
+        "SKILL.md",
+        "`bd list --type decision --limit 0`",
+        "every open question is listed, however many",
+    ),
+    (
+        "references/handoff.md",
+        "Add no decision without the user's yes.",
+        "a builder settles nothing",
+    ),
+];
+
+// `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
+#[test]
+fn each_sentence_that_carries_a_rule_is_still_there() {
+    for (name, sentence, rule) in RULES {
+        assert!(
+            file(name).contains(sentence),
+            "{name} no longer says that {rule}. The sentence was: {sentence}"
+        );
+    }
+}
+
 // RFC 0003, "Every command and JSON field the skill names exists in the CLI".
 #[test]
 fn every_command_the_skill_names_exists() {
