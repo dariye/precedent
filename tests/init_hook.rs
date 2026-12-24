@@ -261,7 +261,7 @@ fn every_way_a_shell_is_named_gets_the_block() {
     }
 }
 
-// Finding its own folder, or an awk program\x27s `$0`, is not passing itself to another program.
+// Finding its own folder, or an awk program's `$0`, is not passing itself to another program.
 // Each hook is run before and after, so one that stops working fails here.
 #[test]
 fn a_shell_hook_that_only_looks_like_it_passes_itself_on_gets_the_block() {

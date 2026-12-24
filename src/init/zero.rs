@@ -131,7 +131,8 @@ fn only_safe_uses(text: &[u8]) -> bool {
                     };
                     let inside = &text[at + 2..at + length];
                     // `${0%/*}` and `${0##*/}` are the folder and the name, like `dirname`.
-                    let cut = matches!(inside.first(), Some(b'%' | b'#')) && inside.contains(&b'/');
+                    // Other cuts, such as `${0#./}`, can leave the whole path.
+                    let cut = inside == b"%/*" || inside == b"##*/";
                     if !cut && !safe(&levels) {
                         return false;
                     }

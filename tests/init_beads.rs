@@ -221,7 +221,7 @@ fn a_failing_bd_on_a_later_run_does_not_claim_that_the_rest_was_just_done() {
     assert!(ran.err.ends_with(UNFINISHED), "{}", ran.both());
 }
 
-// The empty lines in a real bd\x27s internals hold a tab. The line that says what went wrong is last.
+// The empty lines in a real bd's internals hold a tab. The line that says what went wrong is last.
 #[test]
 fn bds_internals_are_left_out_but_the_line_that_says_why_is_shown() {
     let w = repo("panic");

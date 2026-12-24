@@ -122,7 +122,8 @@ fn a_hook_that_passes_itself_to_another_program_is_left_alone() {
         "python3 \"$(readlink -f \"$0\")\"\n",
         "me=$(echo \"$0\")\npython3 \"$me\"\n",
         "python3 \"${0:-x}\"\n",
-        // Things that aren\x27t read, so the hook is left alone.
+        "python3 \"${0#./}\"\n",
+        // Things that aren't read, so the hook is left alone.
         "awk \x27{ print $0 }\x27 a.txt\ncat <<EOF\nhello\nEOF\n",
         "echo \"$0\n",
         "eval \"echo \\$0\"\n",
