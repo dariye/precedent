@@ -608,6 +608,18 @@ fn a_base_file_that_cannot_be_read_stops_impact() {
         ],
     );
 
+    // A zero byte isn't text either.
+    let t = repo();
+    base_with(&t, || t.write("DECISIONS.md", b"a\0b"));
+    t.write("DECISIONS.md", &entries);
+    stops(t.path(), &["DECISIONS.md", "zero byte"]);
+
+    // Git can't list the folder it was in, which is not the same as the file not being there.
+    let t = repo();
+    longer_loans(&t);
+    lose(t.path(), "main^{tree}");
+    stops(t.path(), &["can't read precedent.toml", "git says"]);
+
     // Git can't hand it over.
     let t = repo();
     let blob = git(t.path(), &["rev-parse", "main:DECISIONS.md"]);
