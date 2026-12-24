@@ -33,7 +33,7 @@ In Claude Code, type /precedent to start. For another agent, see the README.\n";
 const UPDATED: &str = "Updated the precedent skill in ~/.claude/skills/precedent.\n";
 const CURRENT: &str = "The precedent skill is already installed and up to date.\n";
 const EDITED_END: &str = "To keep your changes, move the files somewhere else. If you don't need them, delete them. Then run precedent skill install again.";
-const OLD_SKILL: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove it.";
+const OLD_SKILL: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove the old one.";
 const NO_LIST: &str = "~/.claude/skills/precedent is already there, and precedent can't tell what is in it. Nothing was changed. Move or delete that folder, then run precedent skill install again. If a first install was stopped partway, the folder is safe to delete.";
 
 fn folder(home: &Temp) -> PathBuf {

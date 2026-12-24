@@ -40,7 +40,7 @@ pub const FILES: &[(&str, &str)] = &[
 const FOLDER: &str = ".claude/skills/precedent";
 /// The skill this one takes over from. It is never touched.
 const OLD_FOLDER: &str = ".claude/skills/storyboard";
-const OLD_NOTE: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove it.";
+const OLD_NOTE: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove the old one.";
 /// The file an agent reads first. It carries the version.
 const START: &str = "SKILL.md";
 /// The list of what the last install wrote, in the skill's folder.
