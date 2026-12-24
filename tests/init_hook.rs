@@ -261,26 +261,54 @@ fn every_way_a_shell_is_named_gets_the_block() {
     }
 }
 
-// Finding its own folder, or an awk program's `$0`, is not handing itself to another program.
+// Finding its own folder, or an awk program\x27s `$0`, is not passing itself to another program.
+// Each hook is run before and after, so one that stops working fails here.
 #[test]
 fn a_shell_hook_that_only_looks_like_it_passes_itself_on_gets_the_block() {
     for (i, rest) in [
         "exec \"$(dirname \"$0\")/../../scripts/pc.sh\" \"$@\"\n",
         "exec `dirname \"$0\"`/pc.sh\n",
         "exec \"$(dirname -- \"${0}\")\"/pc.sh\n",
-        "git diff --cached --name-only | awk '{ print $0 }'\n",
-        "# exec python3 \"$0\"\n:\n",
-        "tail -n 1 \"$1\"\necho \"$0\"\n",
+        "git diff --cached --name-only | awk \x27{ print $0 }\x27\n",
+        "# exec python3 \"$0\"\necho ran\n",
+        "tail -n 1 src/a.py\necho \"$0\"\n",
+        "awk \x27length($0) > 80\x27 src/a.py\n",
+        "awk \x27$0 ~ /TODO/\x27 src/a.py\n",
+        "awk \x27{ if ($0 ~ /TODO/)\n  print }\x27 src/a.py\n",
+        "exec \"$(dirname \"$(readlink -f \"$0\")\")/../../ok.sh\"\n",
+        "echo \"$0\" is running | sed \"s/^/  /\"\n",
+        "if [ \"$0\" != x ]; then echo \"$0\"; fi\n",
+        "cat <<EOF\nran\nEOF\n",
+        "# don\x27t\necho >&2 \"$0: don\x27t stop, $# given\"\n",
+        "dir=$(cd \"$(dirname \"$0\")\" && pwd)\necho \"${0##*/} in ${dir##*/}\"\n",
+        ". \"${0%/*}/pc.sh\"\n",
+        "echo \"$(readlink -f \"$0\")\"\n",
     ]
     .into_iter()
     .enumerate()
     {
         let w = repo(&format!("looks{i}"));
+        w.write("src/a.py", format!("# TODO {}\n", "x".repeat(90)));
+        for script in ["scripts/pc.sh", ".git/hooks/pc.sh", "ok.sh"] {
+            write_hook(&w.repo().join(script), "#!/bin/sh\necho ran\n", 0o755);
+        }
+        w.git(&["add", "src"]);
         write_hook(&hook(&w), format!("#!/bin/sh\n{rest}"), 0o755);
+        // As git starts it: from the top, by its path from there.
+        let run = || w.run_in(&w.repo(), "env", &[".git/hooks/pre-commit"]);
+        let before = run();
+        assert_eq!(before.code, 0, "{rest}{}", before.both());
+        assert!(!before.both().is_empty(), "{rest}");
         init(&w);
         assert_eq!(
             fs::read_to_string(hook(&w)).unwrap(),
             format!("#!/bin/sh\n{BLOCK}{rest}")
+        );
+        let after = run();
+        assert_eq!(
+            (after.code, after.out, after.err),
+            (before.code, before.out, before.err),
+            "{rest}"
         );
     }
 }

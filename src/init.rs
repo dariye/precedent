@@ -8,6 +8,7 @@ mod git;
 mod guess;
 mod hook;
 mod write;
+mod zero;
 
 use crate::config;
 use beads::Beads;
@@ -59,7 +60,7 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     if matches!(git, Git::NoFiles) {
         return said.fail(
             2,
-            "precedent: this is git's own folder, so nothing was written. Run precedent init where your files are.",
+            "precedent: there are no working files here, so nothing was written. Run precedent init in a checkout.",
         );
     }
     let kept = fs::symlink_metadata(root.join("precedent.toml")).is_ok();

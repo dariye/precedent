@@ -111,6 +111,21 @@ fn a_hook_that_passes_itself_to_another_program_is_left_alone() {
         "sed '1,3d' \"$0\" | python3\nexit\n",
         "/usr/bin/awk 'NR>3' \"$0\" | perl\nexit\n",
         "eval \"$(head -n 9 \"$0\")\"\n",
+        // Without `exec`: Python and Node both skip these first lines and read the rest.
+        "\x27\x27\x27:\x27\n\"/path/python3\" \"$0\" \"$@\"\nexit $?\n\x27\x27\x27\nprint(1)\n",
+        "\":\" //# ; node \"$0\" \"$@\"; exit $?\n",
+        // Apostrophes in comments and in double quotes open nothing.
+        "# don\x27t\npython3 \"$0\"\n# it\x27s\n",
+        "echo \"don\x27t\"; node \"$0\"; echo \"it\x27s\"\n",
+        // The path is kept, or given back, and may be passed on later.
+        "me=\"$0\"\npython3 \"$me\"\n",
+        "python3 \"$(readlink -f \"$0\")\"\n",
+        "me=$(echo \"$0\")\npython3 \"$me\"\n",
+        "python3 \"${0:-x}\"\n",
+        // Things that aren\x27t read, so the hook is left alone.
+        "awk \x27{ print $0 }\x27 a.txt\ncat <<EOF\nhello\nEOF\n",
+        "echo \"$0\n",
+        "eval \"echo \\$0\"\n",
     ];
     for (i, rest) in rest.into_iter().enumerate() {
         let w = repo(&format!("itself{i}"));
@@ -118,10 +133,11 @@ fn a_hook_that_passes_itself_to_another_program_is_left_alone() {
             &w.repo().join(".git/hooks/pre-commit"),
             format!("#!/bin/sh\n{rest}"),
         );
-        left_alone(
+        let ran = left_alone(
             &w,
-            ".git/hooks/pre-commit passes itself to another program, so it was left alone. Make it run precedent check and stop the commit if that fails.\n",
+            ".git/hooks/pre-commit uses $0 in a way that could pass it to another program, so it was left alone. If another program reads the file, make that program run precedent check and stop the commit if it fails.\nIf only the shell reads it, paste these lines after the first line of .git/hooks/pre-commit:\n  # >>> precedent\n",
         );
+        assert!(pasted(&ran).ends_with("# <<< precedent\n"), "{rest}");
     }
 }
 
@@ -370,12 +386,16 @@ fn a_hook_that_is_not_a_file_is_left_alone_and_never_opened() {
 
 #[test]
 fn inside_gits_own_folder_nothing_is_written() {
-    let says = "precedent: this is git's own folder, so nothing was written. Run precedent init where your files are.\n";
+    let says = "precedent: there are no working files here, so nothing was written. Run precedent init in a checkout.\n";
     let w = repo("dotgit");
     w.git(&["add", "-A"]);
     w.git(&["commit", "-q", "-m", "start"]);
     w.git(&["clone", "-q", "--bare", ".", "../bare.git"]);
+    // A common layout for worktrees: the folder above them points at a bare repo.
+    w.git(&["clone", "-q", "--bare", ".", "../proj/.bare"]);
+    fs::write(w.root.join("proj/.git"), "gitdir: ./.bare\n").unwrap();
     for folder in [
+        w.root.join("proj"),
         w.repo().join(".git"),
         w.repo().join(".git/hooks"),
         w.root.join("bare.git"),

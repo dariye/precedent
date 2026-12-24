@@ -3,6 +3,7 @@
 
 use super::git::{self, Repo};
 use super::write;
+use super::zero;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -168,44 +169,6 @@ fn is_shell(content: &[u8]) -> bool {
     [&b"sh"[..], b"bash", b"dash", b"ksh", b"zsh"].contains(&program)
 }
 
-/// Whether a shell script may give itself to another program, which would then read the block as
-/// part of its own script. Cautious on purpose: a line that runs `exec`, `tail`, `sed`, `awk` or
-/// `head` and has `$0` as a word of its own counts.
-fn passes_itself_on(content: &[u8]) -> bool {
-    let text = String::from_utf8_lossy(content).replace("\\\n", " ");
-    text.lines().skip(1).any(|line| {
-        let line = line.trim();
-        if line.starts_with('#') {
-            return false;
-        }
-        // The `$0` of an awk program means the line it reads, so quoted programs are dropped.
-        let mut bare: String = line
-            .split('\'')
-            .enumerate()
-            .filter(|(i, part)| {
-                let program = part.contains('{') && part.contains('}') && !part.contains("${0");
-                i % 2 == 0 || !program
-            })
-            .map(|(_, part)| part)
-            .collect();
-        bare.retain(|c| c != '"');
-        // A hook finding the folder it is in passes nothing on.
-        for arg in ["$0", "${0}", "-- $0", "-- ${0}"] {
-            for (open, close) in [("$(", ")"), ("`", "`")] {
-                bare = bare.replace(&format!("{open}dirname {arg}{close}"), "");
-            }
-        }
-        let words: Vec<&str> = bare
-            .split(|c: char| c.is_whitespace() || ";|&()<>`".contains(c))
-            .collect();
-        let runs = |w: &&str| {
-            let name = w.rsplit('/').next().unwrap_or(w);
-            ["exec", "tail", "sed", "awk", "head"].contains(&name)
-        };
-        words.iter().any(runs) && words.iter().any(|w| *w == "$0" || *w == "${0}")
-    })
-}
-
 /// The file with the block right after its first line.
 fn with_block(content: &[u8], block: &Block) -> Vec<u8> {
     let end = content.iter().position(|&b| b == b'\n');
@@ -295,22 +258,24 @@ fn without_block(
     let leave = |why: String, intro: String| (None, to_paste(why, intro, block));
 
     // Husky's own file needs no first line, because husky runs it with sh.
-    let why = content.filter(|_| !husky).and_then(|c| {
-        if !is_shell(c) {
-            Some("isn't a shell script")
-        } else if passes_itself_on(c) {
-            Some("passes itself to another program")
-        } else {
-            None
-        }
-    });
-    if let Some(why) = why {
-        let what = folder.map(|f| format!(" in {f}")).unwrap_or_default();
+    let what = folder.map(|f| format!(" in {f}")).unwrap_or_default();
+    let script = content.filter(|_| !husky);
+    if script.is_some_and(|c| !is_shell(c)) {
         return (
             None,
             vec![format!(
-                "{name} {why}, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
+                "{name} isn't a shell script, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
             )],
+        );
+    }
+    if script.is_some_and(zero::may_pass_itself_on) {
+        return leave(
+            format!(
+                "{name} uses $0 in a way that could pass it to another program, so it was left alone. If another program reads the file, make that program run precedent check{what} and stop the commit if it fails."
+            ),
+            format!(
+                "If only the shell reads it, paste these lines after the first line of {name}:"
+            ),
         );
     }
     if folder.is_some() {
