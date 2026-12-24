@@ -311,6 +311,14 @@ fn a_folder_with_no_list_is_safe_to_delete_only_when_it_holds_nothing_else() {
     stops(&home, FIRST, LOOK_FIRST);
     fs::remove_file(folder(&home).join("references/mine.md")).unwrap();
 
+    // What can't be looked into may hold anything. `stops` reads every folder, so it isn't used.
+    let references = folder(&home).join("references");
+    let allow = |mode| fs::set_permissions(&references, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o000);
+    let said = install(&home, FIRST, "2.0.0");
+    allow(0o755);
+    assert_eq!(said, Err(LOOK_FIRST.to_string()));
+
     // A link isn't followed, even to a file that holds the same text.
     let away = Temp::new("stopped-first-away");
     away.write("review.md", "Read the rules.\n");
