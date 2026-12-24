@@ -1,5 +1,5 @@
 //! What counts as a citation in a line, and in a list of numbers.
-//! This repo scans its own tests, so a `~` stands for the section sign in every line here.
+//! This repo scans its own tests, so in the lines here a `~` stands for the section sign and `Rfc` for `RFC`.
 
 mod common;
 
@@ -8,7 +8,7 @@ use precedent::check;
 use precedent::citations::{Cited, find};
 
 fn signed(text: &str) -> String {
-    text.replace('~', "\u{a7}")
+    text.replace('~', "\u{a7}").replace("Rfc", "RFC")
 }
 
 /// Every citation in the line, as numbers in order. An RFC has an `R` before it.
@@ -166,7 +166,7 @@ fn a_plus_only_joins_numbers_with_their_own_sign() {
         ("~4 + ~6", "4 6"),
         ("~4 + 6.", "4"),
         ("~~4 + 6", "4"),
-        ("RFC 0001 ~4 + ~6", "R0001"),
+        ("Rfc 0012 ~4 + ~6", "R0012"),
     ]);
 }
 
@@ -189,22 +189,22 @@ fn one_sign_and_a_space_is_not_a_citation() {
         ("the act (~ 7)", ""),
         ("~1, ~ 7", "1"),
         ("~~  7", ""),
-        ("RFC 6761 ~ 4", ""),
+        ("Rfc 6761 ~ 4", ""),
     ]);
 }
 
 #[test]
 fn a_list_right_after_an_rfc_number_belongs_to_the_rfc() {
     reads(&[
-        ("RFC 0001 ~2 and ~4, DECISIONS ~38", "R0001 38"),
-        ("RFC 0001, ~4", "R0001 4"),
-        ("RFC 0001 ~4 and ~99", "R0001"),
-        ("RFC 0001 ~2\u{2013}~4", "R0001"),
-        ("RFC 6761 ~4.2 and ~6.3", ""),
-        ("RFC 6749 ~4.1.3 + ~6", ""),
-        ("[RFC 0001](rfcs/a.md) ~~2, 4 and 6", "R0001"),
-        ("RFC 0001 ~2 and 4 then ~9", "R0001 9"),
-        ("RFC 0001 ~2 \u{2014} ~4", "R0001 4"),
+        ("Rfc 0012 ~2 and ~4, DECISIONS ~38", "R0012 38"),
+        ("Rfc 0012, ~4", "R0012 4"),
+        ("Rfc 0012 ~4 and ~99", "R0012"),
+        ("Rfc 0012 ~2\u{2013}~4", "R0012"),
+        ("Rfc 6761 ~4.2 and ~6.3", ""),
+        ("Rfc 6749 ~4.1.3 + ~6", ""),
+        ("[Rfc 0012](rfcs/a.md) ~~2, 4 and 6", "R0012"),
+        ("Rfc 0012 ~2 and 4 then ~9", "R0012 9"),
+        ("Rfc 0012 ~2 \u{2014} ~4", "R0012 4"),
     ]);
 }
 
