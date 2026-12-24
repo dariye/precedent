@@ -2,13 +2,14 @@
 
 mod common;
 
-use common::Temp;
+use common::{Temp, run_with_home};
 use precedent::skill;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 type Files = &'static [(&'static str, &'static str)];
 
@@ -577,4 +578,77 @@ fn home_must_name_a_folder() {
             "{bad:?}"
         );
     }
+}
+
+/// Runs `precedent skill install` with `HOME` set to `home`, from the folder `cwd`.
+fn command(cwd: &Temp, home: &Path) -> common::Run {
+    run_with_home(cwd.path(), &["skill", "install"], home)
+}
+
+#[test]
+fn the_command_installs_the_bundled_skill() {
+    let home = Temp::new("command");
+    let first = command(&home, home.path());
+    assert_eq!(
+        (first.code, first.out.as_str(), first.err.as_str()),
+        (0, INSTALLED, "")
+    );
+    let start = read(&home, "SKILL.md");
+    let version = concat!("precedent ", env!("CARGO_PKG_VERSION"));
+    assert!(start.contains(version), "{version}");
+    let again = command(&home, home.path());
+    assert_eq!((again.code, again.out.as_str()), (0, CURRENT));
+}
+
+#[test]
+fn a_stop_is_said_on_standard_error_and_exits_2() {
+    let home = Temp::new("command-stop");
+    command(&home, home.path());
+    put(&home, "SKILL.md", "Mine.\n");
+    let run = command(&home, home.path());
+    assert_eq!((run.code, run.out.as_str()), (2, ""));
+    assert_eq!(run.err, format!("precedent: {}\n", edited(&["SKILL.md"])));
+    assert_eq!(read(&home, "SKILL.md"), "Mine.\n");
+}
+
+const NO_HOME: &str = "precedent: HOME isn't set to a folder, so there is nowhere to install the skill. Set HOME to your home folder, then run this again.\n";
+
+#[test]
+fn a_home_that_isnt_a_folder_writes_nothing() {
+    let cwd = Temp::new("bad-home");
+    cwd.write("file", "");
+    fs::create_dir(cwd.path().join("here")).unwrap();
+    let before = snapshot(cwd.path());
+    let file = cwd.path().join("file");
+    let missing = cwd.path().join("nothing");
+    // A relative `HOME` would write into the folder this was run from.
+    for home in [Path::new(""), Path::new("here"), &file, &missing] {
+        let run = command(&cwd, home);
+        assert_eq!(
+            (run.code, run.out.as_str(), run.err.as_str()),
+            (2, "", NO_HOME),
+            "{home:?}"
+        );
+        assert_eq!(snapshot(cwd.path()), before, "{home:?}");
+    }
+}
+
+// Without `HOME` the system would still name the real home folder, so nothing may ask it.
+#[test]
+fn an_unset_home_writes_nothing() {
+    // Checked before the binary runs, so a change to how it finds `HOME` can't reach a real one.
+    assert!(
+        !include_str!("../src/skill.rs").contains("home_dir("),
+        "skill install must read the HOME variable itself"
+    );
+    let cwd = Temp::new("no-home");
+    let out = Command::new(env!("CARGO_BIN_EXE_precedent"))
+        .args(["skill", "install"])
+        .current_dir(cwd.path())
+        .env_remove("HOME")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(String::from_utf8_lossy(&out.stderr), NO_HOME);
+    assert_eq!(snapshot(cwd.path()), BTreeMap::new());
 }

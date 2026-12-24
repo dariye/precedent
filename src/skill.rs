@@ -10,7 +10,30 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The skill's files, bundled into the binary: each path under the skill's folder, and its text.
-pub const FILES: &[(&str, &str)] = &[];
+/// Every file in `skill/` is here, and a test fails when one isn't.
+pub const FILES: &[(&str, &str)] = &[
+    ("SKILL.md", include_str!("../skill/SKILL.md")),
+    (
+        "references/continuity.md",
+        include_str!("../skill/references/continuity.md"),
+    ),
+    (
+        "references/formats.md",
+        include_str!("../skill/references/formats.md"),
+    ),
+    (
+        "references/handoff.md",
+        include_str!("../skill/references/handoff.md"),
+    ),
+    (
+        "references/product.md",
+        include_str!("../skill/references/product.md"),
+    ),
+    (
+        "references/review.md",
+        include_str!("../skill/references/review.md"),
+    ),
+];
 
 /// Where the skill goes, under the home folder.
 const FOLDER: &str = ".claude/skills/precedent";

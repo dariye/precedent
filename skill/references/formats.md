@@ -1,0 +1,143 @@
+# Formats
+
+The examples are from a made-up library. Each fence names the file its example goes in. Use the repo's own paths, from `precedent status --json`.
+
+## precedent.toml
+
+`precedent init` writes this file with a commented line for each thing it didn't find. Remove the `#` when the file or folder exists.
+
+```toml precedent.toml
+rules = "PRODUCT.md"
+decisions = "DECISIONS.md"
+rfcs = "rfcs"
+```
+
+Code and tests take a list, such as `code = ["src"]` and `tests = ["tests"]`. A listed path has to exist.
+
+## The rules file
+
+```markdown PRODUCT.md
+# Library
+
+_The rules for the town library's loans. A line marked **Proposed** isn't a rule yet, and nobody builds from it._
+
+## Loans
+
+- A loan lasts 21 days (§1).
+- A member may renew a loan once, unless someone is waiting for the book (§2).
+- A member gets a reminder two days before a book is due (§4).
+- A member can reserve a book. **Proposed**: for how many days?
+- A member hears by text when a reserved book is in. **Proposed** (lib-4f2)
+
+## Opening
+
+- The council sets the opening hours (§3).
+```
+
+- A new rules file starts with the sentence that explains `**Proposed**`.
+- Write what is true: "A member may renew a loan once", not "members can renew". Text that isn't a rule goes under a Context heading.
+- Write a mechanism once, here. A decision points at it.
+- An open question is a rule with `**Proposed**` in it. Say what is undecided, and never use a decision number that doesn't exist yet. With beads, add the bead's id. The explaining sentence isn't an open question.
+- Once it is settled, the mark goes and the new decision is cited.
+
+## The decisions file
+
+```markdown DECISIONS.md
+# Decisions
+
+_Each entry is rewritten to stay true. Where anything else disagrees, this file wins._
+
+## 1. Loan length: **21 days**
+
+Decided 2026-03-04. Most members need more than two weeks to finish a book.
+**Refused:** 14 days, and no limit.
+
+## 2. Renewals: **one, unless someone is waiting**
+
+Decided 2026-03-04 by an agent the user asked to decide. A waiting member comes first.
+**Refused:** renewing without limit, which lets one member keep a book all year.
+**Tear out if** reserving is dropped.
+
+## 3. Opening hours: **set by the council**
+
+Decided 2026-03-05. The council pays the staff.
+**Refused:** hours chosen by the library.
+**No test:** it is a notice on the door, so there is nothing to run.
+
+## 4. Reminders: **two days before the due date**
+
+Decided 2026-03-12. Time to renew, or to bring the book back.
+**Refused:** a reminder on the day itself, which is too late to act on.
+```
+
+- The heading is `## 7. Title: **choice**`. The choice is the bold text. The entry needs a date, as `YYYY-MM-DD`.
+- Keep it to the outcome, the reason and what was refused. Longer reasoning goes on the bead or in the RFC. With beads, add the bead's id, as in `Reasoning: lib-4f2.`
+- `**Tear out if**` is optional: what would show the decision wrong.
+- `**No test:**` goes at the start of a line, with the reason, for a decision no test could show.
+
+## An RFC
+
+A file named `NNNN-title.md`, directly in the RFC folder. An accepted one:
+
+```markdown rfcs/0001-reminders.md
+# RFC 0001: Reminders
+
+- **Status**: Accepted 2026-03-12
+- **Decision**: §4
+- **Built**: 2026-03-20
+
+**How it fits:** it adds a rule. No rule said anything about reminding members.
+
+## Proposal
+
+A member gets a reminder two days before a book is due.
+
+## What stays refused
+
+Late fees.
+
+## Tests that lock it
+
+- A book lent on 2026-03-01 gets its reminder on 2026-03-20.
+```
+
+A draft:
+
+```markdown rfcs/0002-renewing-online.md
+# RFC 0002: Renewing online
+
+- **Status**: Draft
+
+**How it fits:** it contradicts §2, which allows one renewal. Renewing from home costs the library nothing, so §2 would allow two. A waiting member would still come first.
+
+## Proposal
+
+A member may renew a loan twice on the library's site.
+```
+
+- The list at the top holds only Status, Decision and Built. Every `§N` in it is read as a decision the RFC became, so name other decisions in the text.
+- Status is Draft, Accepted or Refused. A withdrawn RFC is Refused, with the reason.
+- Add Decision when it is accepted. Add `Built:` in the change that finishes the work, with the date and what shipped.
+
+## The RFC index
+
+```markdown rfcs/README.md
+# RFCs
+
+| RFC | Title | Status | Decision |
+| --- | --- | --- | --- |
+| [0001](0001-reminders.md) | Reminders | Accepted | §4 |
+| [0002](0002-renewing-online.md) | Renewing online | Draft | |
+```
+
+## Logs
+
+One line for each review or comparison: the date, the commit it read, how many findings and how many serious.
+
+```text precedent/review.log
+2026-03-12 1a2b3c4 3 findings, 1 serious
+```
+
+```text precedent/continuity.log
+2026-03-20 5d6e7f8 2 findings, 0 serious
+```

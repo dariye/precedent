@@ -1,0 +1,29 @@
+# continuity: compare the code with the rules
+
+Change nothing in the rules, the decisions or the code. Every finding ends in a proposal.
+
+## Steps
+
+1. Run `precedent status --json` and `precedent coverage`.
+2. On a branch, run `precedent impact`. On main, or when it finds no main, run `precedent impact N` for each decision changed since the last comparison. Read each place listed: does it still hold?
+3. Read the code for what each rule names, then look for what the code does that no rule names. Start with what changed since the last comparison (`git log --stat 1a2b3c4..HEAD`, with the commit from `precedent/continuity.log`).
+4. With a design file (`DESIGN.md` in any case, at the root or in `docs`), compare it too. Report a difference a reader would notice, with the design's words and the file and line.
+
+## What to report
+
+Serious:
+
+- code that does what a rule or decision rules out
+- behaviour, stored data or a public interface that no rule describes
+- an accepted RFC whose changes aren't in the rules and decisions
+
+Not serious:
+
+- a rule that nothing carries out yet, or that no test shows. If it is meant for later, propose saying so in the rule.
+- code that cites a decision with no reason beside it: ask for the reason
+- a rule that cites no decision: ask what it rests on
+- with beads, a closed decision bead recording a number the decisions file doesn't have
+
+Point at a file and line. Each finding gets one proposal: change the code, change the rules, or settle it with `decide`. Apply nothing until the user picks. Say what you didn't read.
+
+Report as `references/review.md` shows. Then add one line to `precedent/continuity.log` (`references/formats.md`).

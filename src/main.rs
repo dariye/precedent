@@ -41,6 +41,17 @@ enum Command {
         #[arg(value_name = "NUMBER")]
         decision: Option<String>,
     },
+    /// Install the skill that goes with this version of precedent.
+    Skill {
+        #[command(subcommand)]
+        command: SkillCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum SkillCommand {
+    /// Put the skill in ~/.claude/skills/precedent. It never writes over an edited file.
+    Install,
 }
 
 /// What to print, and the exit code. An `Err` means the command couldn't run, and says why.
@@ -54,6 +65,9 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
         Command::Coverage => (precedent::coverage(root)?, 0),
         Command::Impact { decision } => (precedent::impact(root, decision.as_deref())?, 0),
         Command::Init { .. } => unreachable!("init runs before this"),
+        Command::Skill {
+            command: SkillCommand::Install,
+        } => (precedent::skill::install_bundled()?, 0),
     })
 }
 
