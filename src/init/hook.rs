@@ -258,7 +258,7 @@ enum Found {
 }
 
 fn found(path: &Path) -> Found {
-    let other = |e: io::Error| Found::Other(format!("can't be read ({e})"));
+    let other = |e: io::Error| Found::Other(format!("can't be read ({})", e.kind()));
     match fs::metadata(path) {
         // A named pipe would block for ever, so only a regular file is opened.
         Ok(meta) if !meta.is_file() => Found::Other("isn't a file".to_string()),

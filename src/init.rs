@@ -45,7 +45,7 @@ pub fn run(with_beads: bool) -> ExitCode {
         Ok(root) => setup(&root, with_beads, &mut said),
         Err(e) => said.fail(
             2,
-            format!("precedent: can't tell which folder this is: {e}"),
+            format!("precedent: can't tell which folder this is: {}", e.kind()),
         ),
     }
     // A reader that stops early is not a reason to change the result.
@@ -189,10 +189,29 @@ fn say_beads(said: &mut Said, beads: Option<&Beads>, wrote: bool) {
 }
 
 fn cannot_write(said: &mut Said, path: &str, e: &io::Error) {
-    let why = if e.kind() == io::ErrorKind::AlreadyExists {
+    said.fail(2, format!("precedent: couldn't write {path}: {}.", why(e)));
+}
+
+/// What went wrong, without the system's error number. Our own errors keep their sentence.
+fn why(e: &io::Error) -> String {
+    if e.kind() == io::ErrorKind::AlreadyExists {
         "something else created it just now, and it wasn't replaced".to_string()
+    } else if e.raw_os_error().is_some() {
+        e.kind().to_string()
     } else {
         e.to_string()
-    };
-    said.fail(2, format!("precedent: couldn't write {path}: {why}."));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::why;
+    use std::io;
+
+    #[test]
+    fn our_own_reason_is_kept_and_a_system_error_has_no_number() {
+        let ours = io::Error::other("it changed while precedent was working");
+        assert_eq!(why(&ours), "it changed while precedent was working");
+        assert_eq!(why(&io::Error::from_raw_os_error(13)), "permission denied");
+    }
 }

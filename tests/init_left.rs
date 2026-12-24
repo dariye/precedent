@@ -393,6 +393,24 @@ fn inside_gits_own_folder_nothing_is_written() {
 }
 
 #[test]
+fn a_hook_that_cannot_be_read_is_left_alone_and_says_why() {
+    let w = repo("unreadablehook");
+    let hook = w.repo().join(".git/hooks/pre-commit");
+    write_hook(&hook, "#!/bin/sh\n");
+    let lock = |mode| fs::set_permissions(&hook, fs::Permissions::from_mode(mode)).unwrap();
+    lock(0o000);
+    let ran = w.init();
+    lock(0o755);
+    assert!(
+        ran.out.contains(
+            ".git/hooks/pre-commit can't be read (permission denied), so it was left alone.\n"
+        ),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
 fn a_broken_repo_is_not_called_no_repo() {
     let w = World::new("brokenrepo");
     w.write(".git", "gitdir: /nowhere/at/all\n");
