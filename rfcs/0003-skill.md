@@ -22,7 +22,7 @@ The skill holds the judgement and the CLI holds the facts (§7). It replaces the
    - `skill install` exits with 0 when the skill is installed and current, and 2 when it stopped or couldn't write.
    - The loop agrees with the user how many reviews to run before the first one. At that number it stops, says the product isn't ready, and offers to hand over with the open questions listed.
    - A review counts while the rules, decisions and RFCs are the same as at the commit it read.
-   - On main, the loop asks before its first commit and offers a branch. The repo's own rules on commits come first.
+   - A job that changes files commits only those. On main it asks first, and the loop also offers a branch. The skill never pushes. The repo's own rules on commits come first.
    - The old `[axiom]` mark goes. When a rule names no decision, the skill asks what it rests on.
 
 ## Tests that lock it

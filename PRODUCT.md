@@ -61,7 +61,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - The skill covers interviewing for a new product, settling one decision, writing an RFC and classifying it, accepting one, a fresh reader's review of the rules against each other, comparing code with the rules, handing over to a builder, and the loop that repeats until the product is ready to build (§24).
 - The skill has one file format, no scripts, no short forms such as `/decide`, and no command for shortening old decision files. It writes no superseded marks or amendment notes, and marks a withdrawn RFC as Refused (§24).
 - Ready to build means `check` passes, no question is open, and a fresh reader found nothing serious. A review counts while the rules, decisions and RFCs are the same as at the commit it read. The loop stops at a number of reviews agreed with the user, and stopping there is never called ready (§24).
-- On main, the loop asks before its first commit and offers a branch. It never pushes (§24).
+- A job that changes files commits only those. On main it asks first, and the loop also offers a branch. The skill never pushes (§24).
 - The skill starts from `precedent status --json`, runs `coverage` and `impact` in reviews, and never counts for itself what the CLI reports. When its version isn't the binary's, it says to run `skill install` again (§24).
 - The skill writes a decision only when the user confirmed it in one restated line, or asked someone to decide in their place. Then the entry says who decided. It never accepts an RFC in the session that drafted it (§24).
 - Anything a reader needs to follow a decision or build an RFC is in the repo, not only in beads (§14).
