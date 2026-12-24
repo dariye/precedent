@@ -11,6 +11,7 @@ pub mod init;
 pub mod records;
 pub mod repo;
 mod report;
+pub mod skill;
 mod status;
 
 pub use check::{Finding, Level, Report, check};

@@ -121,7 +121,7 @@ fn the_skills_own_folders_are_left_out_and_named() {
     ok(&ran);
     says(
         &ran,
-        "Left out StoryBoard and precedent, because they hold the skill's notes, not code.\n",
+        "Left out StoryBoard and precedent, because they hold precedent's own notes, not code.\n",
     );
     says(
         &ran,
@@ -309,7 +309,66 @@ fn a_file_that_cannot_be_written_is_named_and_exits_2() {
     let ran = w.init();
     lock(0o755);
     assert_eq!(ran.code, 2, "{}", ran.both());
-    assert!(ran.err.contains("DECISIONS.md"), "{}", ran.both());
+    assert_eq!(
+        ran.err,
+        "precedent: couldn't write DECISIONS.md: permission denied.\n"
+    );
+}
+
+#[test]
+fn a_config_that_is_a_link_to_nothing_is_said_to_be_one() {
+    let w = World::new("deadlink");
+    std::os::unix::fs::symlink("nowhere.toml", w.repo().join("precedent.toml")).unwrap();
+    let says = format!(
+        "precedent.toml in {} is a link to a file that doesn't exist. Point it at a file that does, or remove it and run precedent init.",
+        w.repo().display()
+    );
+    let ran = w.init();
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(ran.out.contains(&says), "{}", ran.both());
+    let ran = w.precedent_in(&w.repo(), &["check"]);
+    assert_eq!((ran.code, ran.err), (2, format!("precedent: {says}\n")));
+}
+
+// A clone has neither, so they aren't code, and they are named (§23).
+#[test]
+fn links_to_folders_and_other_git_repos_are_left_out_and_named() {
+    let w = World::new("others");
+    w.git_init();
+    w.write("src/a.py", "x = 1\n");
+    std::os::unix::fs::symlink("src", w.repo().join("linked")).unwrap();
+    for name in ["lib", "vendor"] {
+        w.write(&format!("{name}/a.py"), "x = 1\n");
+        let inner = w.repo().join(name);
+        w.git_in(&inner, &["init", "-q", "-b", "work"]);
+        w.git_in(&inner, &["add", "-A"]);
+        w.git_in(&inner, &["commit", "-q", "-m", "start"]);
+    }
+    // `lib` is a submodule to git, `vendor` a repo it doesn't track.
+    w.git(&["add", "lib"]);
+    let ran = w.init();
+    assert!(ran.out.contains("  code       src\n"), "{}", ran.both());
+    for says in [
+        "Left out linked, because it is a link to a folder.\n",
+        "Left out lib and vendor, because they are git repos of their own.\n",
+    ] {
+        assert!(ran.out.contains(says), "missing {says:?}: {}", ran.both());
+    }
+    assert!(!ran.out.contains("want it checked"), "{}", ran.both());
+}
+
+#[test]
+fn a_config_that_git_ignores_is_said_to_stay_behind() {
+    let w = World::new("ignoredtoml");
+    w.git_init();
+    w.write(".gitignore", "*.toml\n");
+    let ran = w.init();
+    assert!(
+        ran.out
+            .contains("git ignores precedent.toml, so others and CI won't have it.\n"),
+        "{}",
+        ran.both()
+    );
 }
 
 #[test]

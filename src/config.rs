@@ -36,6 +36,9 @@ struct Raw {
 pub fn load(root: &Path) -> Result<Config, String> {
     let text = std::fs::read_to_string(root.join("precedent.toml")).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
+            if root.join("precedent.toml").is_symlink() {
+                return format!("precedent.toml in {} is a link to a file that doesn't exist. Point it at a file that does, or remove it and run precedent init.", root.display());
+            }
             return format!("there is no precedent.toml in {}. Run precedent init to create one, or go to the repo root and try again.", root.display());
         }
         format!("can't read precedent.toml in {}: {}. Make it a file you can read, or go to the repo root and try again.", root.display(), e.kind())

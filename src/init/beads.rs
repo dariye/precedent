@@ -16,8 +16,11 @@ pub enum Beads {
     /// `bd` wasn't run, and this is why.
     Left(String),
     SetUp,
-    /// What `bd` said.
-    Failed(String),
+    /// What `bd` said, and whether it left a `.beads` folder behind.
+    Failed {
+        said: String,
+        unfinished: bool,
+    },
 }
 
 const ALREADY: &str = "Beads is already set up, so it was left as it is.";
@@ -39,13 +42,19 @@ pub fn setup(root: &Path, git: &Git) -> Beads {
                     .to_string(),
             );
         }
-        Git::Failed(_) => {
+        // `init` stops before this inside git's own folder.
+        Git::Failed(_) | Git::NoFiles => {
             return Beads::Left(
                 "Beads wasn't set up, because git couldn't read this repo.".to_string(),
             );
         }
     };
     let main = repo.main_checkout();
+    if repo.bare && !has_beads(&repo.top) {
+        return Beads::Left(
+            "Beads wasn't set up, because this repo has no main checkout.".to_string(),
+        );
+    }
     if has_beads(&repo.top) || has_beads(main) {
         return Beads::Left(ALREADY.to_string());
     }
@@ -57,13 +66,44 @@ pub fn setup(root: &Path, git: &Git) -> Beads {
     }
     match run(root) {
         Ok(out) if out.status.success() => Beads::SetUp,
-        Ok(out) => {
-            let said = [out.stdout, out.stderr].concat();
-            Beads::Failed(String::from_utf8_lossy(&said).trim().to_string())
-        }
+        Ok(out) => Beads::Failed {
+            said: [first_part(&out.stdout), first_part(&out.stderr)]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            // There was none before, or `bd` wouldn't have been run.
+            unfinished: has_beads(root),
+        },
         Err(e) if e.kind() == io::ErrorKind::NotFound => Beads::Left(MISSING.to_string()),
-        Err(e) => Beads::Failed(format!("bd couldn't be run: {e}")),
+        Err(e) => Beads::Failed {
+            said: format!("bd couldn't be run: {}", e.kind()),
+            unfinished: has_beads(root),
+        },
     }
+}
+
+/// What a stream says, without `bd`'s own internals: those start at a `panic:` or `goroutine` line
+/// or after an empty one. From a `panic:` on, only a line that says what went wrong is kept.
+fn first_part(stream: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stream);
+    let lines: Vec<&str> = text.trim().lines().collect();
+    let internals = lines
+        .iter()
+        .position(|l| l.starts_with("panic:") || l.starts_with("goroutine "))
+        .unwrap_or(lines.len());
+    let (said, rest) = lines.split_at(internals);
+    let said = said.join("\n");
+    let said = said.split("\n\n").next().unwrap_or_default().trim_end();
+    let why = rest
+        .iter()
+        .map(|l| l.trim_start())
+        .filter(|l| l.starts_with("fatal error:") || l.starts_with("Error:"));
+    std::iter::once(said)
+        .filter(|part| !part.is_empty())
+        .chain(why)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// An empty folder to be `bd`'s home, removed when it goes out of scope.

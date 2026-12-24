@@ -101,9 +101,15 @@ fn none_because(why: &str) -> Before {
     }
 }
 
-fn linked(path: &str, base: &git::Base) -> String {
+/// `link` is the path that was a link: the file asked for, or a folder above it.
+fn linked(link: &str, asked: &str, base: &git::Base) -> String {
+    let (what, real) = if link == asked {
+        ("the text it held then", "the real file")
+    } else {
+        ("what was under it", "a real folder")
+    };
     format!(
-        "{path} is a link at {}, so the text it held then can't be read. Put the real file at that path on {main}, merge {main} into this branch, then run this again.",
+        "{link} is a link at {}, so {what} can't be read. Put {real} at that path on {main}, merge {main} into this branch, then run this again.",
         base.short(),
         main = base.main
     )
@@ -115,7 +121,7 @@ fn before(root: &Path, base: &git::Base) -> Result<Before, String> {
     let unusable = "has a precedent.toml that can't be used";
     let config = match git::read(root, &base.commit, "precedent.toml")? {
         Then::Missing => return Ok(none_because("has no precedent.toml")),
-        Then::Link(path) => return Err(linked(&path, base)),
+        Then::Link(at) => return Err(linked(&at, "precedent.toml", base)),
         Then::File(bytes) => match repo::decode(bytes) {
             Decoded::Text(text) => config::parse(&text).ok(),
             _ => None,
@@ -127,7 +133,7 @@ fn before(root: &Path, base: &git::Base) -> Result<Before, String> {
     let path = repo::shown(&config.decisions);
     let why = match git::read(root, &base.commit, &path)? {
         Then::Missing => return Ok(none_because("has no decisions file")),
-        Then::Link(path) => return Err(linked(&path, base)),
+        Then::Link(at) => return Err(linked(&at, &path, base)),
         Then::File(bytes) => match repo::decode(bytes) {
             Decoded::Text(text) => {
                 return Ok(Before {

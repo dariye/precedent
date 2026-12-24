@@ -3,6 +3,7 @@
 
 use super::git::{self, Repo};
 use super::write;
+use super::zero;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -109,13 +110,48 @@ fn marks(content: &[u8], block: &Block) -> Marks {
     }
 }
 
+/// The lines without their indent. Someone who pastes what `init` printed may keep its indent.
+fn unindented(content: &[u8]) -> Vec<&[u8]> {
+    let blank = |b: &u8| *b == b' ' || *b == b'\t';
+    content
+        .split(|&b| b == b'\n')
+        .map(|line| &line[line.iter().take_while(|b| blank(b)).count()..])
+        .collect()
+}
+
+/// Whether what sits between the marks is what `init` writes.
+fn as_written(content: &[u8], block: &Block) -> bool {
+    let ours = unindented(block.text.trim_end().as_bytes());
+    unindented(content)
+        .windows(ours.len())
+        .any(|window| window == ours)
+}
+
+/// Whether nothing that runs comes before the block, other folders' blocks aside.
+fn comes_first(content: &[u8], block: &Block) -> bool {
+    let mut in_another = false;
+    for line in unindented(content) {
+        if line.trim_ascii_end() == block.begin.as_bytes() {
+            break;
+        }
+        if line.starts_with(b"# >>> precedent") {
+            in_another = true;
+        } else if line.starts_with(b"# <<< precedent") {
+            in_another = false;
+        } else if !(in_another || line.is_empty() || line.starts_with(b"#")) {
+            return false;
+        }
+    }
+    true
+}
+
 /// Whether the file is a script for one of the shells the block is written for.
 fn is_shell(content: &[u8]) -> bool {
     let Some(rest) = content.strip_prefix(b"#!") else {
         return false;
     };
-    let mut lines = rest.split(|&b| b == b'\n');
-    let mut words = lines
+    let mut words = rest
+        .split(|&b| b == b'\n')
         .next()
         .unwrap_or_default()
         .split(u8::is_ascii_whitespace)
@@ -130,14 +166,7 @@ fn is_shell(content: &[u8]) -> bool {
             None => return false,
         }
     }
-    let known = [&b"sh"[..], b"bash", b"dash", b"ksh", b"zsh"].contains(&program);
-    // A file that hands itself to another program is read by that one too, block and all.
-    let hands_over = lines.any(|line| {
-        let line = line.trim_ascii();
-        let holds = |part: &[u8]| line.windows(part.len()).any(|w| w == part);
-        (line.starts_with(b"exec ") || holds(b"; exec ")) && holds(b"\"$0\"")
-    });
-    known && !hands_over
+    [&b"sh"[..], b"bash", b"dash", b"ksh", b"zsh"].contains(&program)
 }
 
 /// The file with the block right after its first line.
@@ -192,7 +221,7 @@ enum Found {
 }
 
 fn found(path: &Path) -> Found {
-    let other = |e: io::Error| Found::Other(format!("can't be read ({e})"));
+    let other = |e: io::Error| Found::Other(format!("can't be read ({})", e.kind()));
     match fs::metadata(path) {
         // A named pipe would block for ever, so only a regular file is opened.
         Ok(meta) if !meta.is_file() => Found::Other("isn't a file".to_string()),
@@ -229,13 +258,24 @@ fn without_block(
     let leave = |why: String, intro: String| (None, to_paste(why, intro, block));
 
     // Husky's own file needs no first line, because husky runs it with sh.
-    if !husky && content.is_some_and(|c| !is_shell(c)) {
-        let what = folder.map(|f| format!(" in {f}")).unwrap_or_default();
+    let what = folder.map(|f| format!(" in {f}")).unwrap_or_default();
+    let script = content.filter(|_| !husky);
+    if script.is_some_and(|c| !is_shell(c)) {
         return (
             None,
             vec![format!(
                 "{name} isn't a shell script, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
             )],
+        );
+    }
+    if script.is_some_and(zero::may_pass_itself_on) {
+        return leave(
+            format!(
+                "{name} uses $0 in a way that could pass it to another program, so it was left alone. If another program reads the file, make that program run precedent check{what} and stop the commit if it fails."
+            ),
+            format!(
+                "If only the shell reads it, paste these lines after the first line of {name}:"
+            ),
         );
     }
     if folder.is_some() {
@@ -301,8 +341,21 @@ fn without_block(
     (Some(change), vec![says])
 }
 
+/// `.husky/_` by name, since it isn't in git and may be cleaned away, or any folder `_` with
+/// husky's own `h` in it.
 fn is_husky(repo: &Repo) -> bool {
-    repo.hooks.file_name().is_some_and(|n| n == "_") && repo.hooks.join("h").is_file()
+    repo.hooks.ends_with(".husky/_")
+        || (repo.hooks.file_name().is_some_and(|n| n == "_") && repo.hooks.join("h").is_file())
+}
+
+/// Whether husky is here but not set up: once it is, git looks for hooks somewhere else.
+fn husky_to_come(repo: &Repo) -> bool {
+    let husky = repo.top.join(".husky");
+    husky.is_dir()
+        && !is_husky(repo)
+        && !real(&repo.hooks)
+            .zip(real(&husky))
+            .is_some_and(|(hooks, husky)| hooks.starts_with(husky))
 }
 
 /// Git skips a hook that isn't executable. A path that doesn't exist counts as one that will.
@@ -353,7 +406,14 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
         .as_deref()
         .map_or(Marks::Neither, |c| marks(c, &block));
     let fix = "Delete the line that says \">>> precedent\" or \"<<< precedent\" and what belongs to it, then run precedent init again.";
+    let hook = content.as_deref().unwrap_or_default();
     match marks {
+        Marks::Whole if !as_written(hook, &block) => plan.says.push(format!(
+            "{name} has the precedent marks, but not the lines precedent writes between them, so it may not run. Delete them, marks included, then run precedent init again."
+        )),
+        Marks::Whole if !comes_first(hook, &block) => plan.says.push(format!(
+            "{name} has the precedent block, but not right after the first line, so it may never run. Move it there."
+        )),
         Marks::Whole if husky || runs(&plan.path) => {
             plan.says.push(format!("{name} already runs precedent check."));
         }
@@ -378,6 +438,9 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
                     .push(format!("Commit {name} so others get it too."));
             }
         }
+    }
+    if (plan.change.is_some() || marks == Marks::Whole) && husky_to_come(repo) {
+        plan.says.push("This repo has a .husky folder. Once husky is set up, git stops using this hook. Run precedent init again then.".to_string());
     }
     plan
 }
@@ -417,5 +480,26 @@ impl Plan {
             }
             Some(Change::Add { before, after }) => write::replace(&self.path, before, after),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::real;
+    use std::fs;
+
+    // Git resolves links in the paths it prints, so only this reaches a link that leads nowhere.
+    // Where it leads can't be told, so it must not count as inside the repo.
+    #[test]
+    fn a_path_at_or_below_a_link_to_nothing_has_no_real_path() {
+        let dir = std::env::temp_dir().join(format!("precedent-real-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let link = dir.join("hooks");
+        std::os::unix::fs::symlink(dir.join("gone/hooks"), &link).unwrap();
+        let (at, below) = (real(&link), real(&link.join("pre-commit")));
+        let missing = real(&dir.join("new"));
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((at, below), (None, None));
+        assert!(missing.is_some_and(|p| p.ends_with("new")));
     }
 }

@@ -26,6 +26,11 @@ fn stand_in(w: &World, script: &str) {
   echo \"BD_DISABLE_METRICS $BD_DISABLE_METRICS\"
   echo \"BEADS_DIR ${{BEADS_DIR-unset}}\"
   echo \"GIT_CONFIG_GLOBAL ${{GIT_CONFIG_GLOBAL-unset}}\"
+  echo \"GIT_SSH_COMMAND ${{GIT_SSH_COMMAND-unset}}\"
+  echo \"DOLT_ROOT_PATH ${{DOLT_ROOT_PATH-unset}}\"
+  echo \"XDG_DATA_HOME $XDG_DATA_HOME\"
+  echo \"XDG_STATE_HOME $XDG_STATE_HOME\"
+  echo \"XDG_CACHE_HOME $XDG_CACHE_HOME\"
   for f in \"$HOME\"/* \"$HOME\"/.[!.]*; do [ -e \"$f\" ] && echo \"in home $f\"; done
   [ -e .git/hooks/pre-commit ] && echo \"the hook was already there\"
 }} >> '{record}'
@@ -82,11 +87,16 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     command
         .args(["init", "--beads"])
         .env("BEADS_DIR", w.root.join("elsewhere"))
-        .env("BD_DISABLE_METRICS", "0");
+        .env("BD_DISABLE_METRICS", "0")
+        .env("GIT_SSH_COMMAND", "theirs")
+        .env("DOLT_ROOT_PATH", w.root.join("elsewhere"))
+        .env("XDG_DATA_HOME", w.root.join("home/data"))
+        .env("XDG_STATE_HOME", w.root.join("home/state"))
+        .env("XDG_CACHE_HOME", w.root.join("home/cache"));
     let ran = World::finish(command);
     assert_eq!(ran.code, 0, "{}", ran.both());
     assert!(
-        ran.out.contains("\nSet up beads in .beads. It also told git to ignore *.db files on this machine, in .git/info/exclude.\n"),
+        ran.out.contains("\nSet up beads in .beads. It also told git to ignore some files on this machine, such as *.db. See .git/info/exclude.\n"),
         "{}",
         ran.both()
     );
@@ -109,7 +119,16 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     assert_eq!(line("GIT_CONFIG_GLOBAL"), "unset");
     let home = line("HOME");
     assert_ne!(Path::new(&home), w.root.join("home"));
-    assert!(line("XDG_CONFIG_HOME").starts_with(&home), "{calls}");
+    assert_eq!(line("GIT_SSH_COMMAND"), "unset");
+    assert_eq!(line("DOLT_ROOT_PATH"), "unset");
+    for name in [
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+    ] {
+        assert!(line(name).starts_with(&home), "{name}: {calls}");
+    }
     assert!(!calls.contains("in home"), "{calls}");
     assert!(!calls.contains("the hook was already there"), "{calls}");
     assert!(
@@ -159,6 +178,80 @@ fn a_failing_bd_is_shown_and_everything_else_is_still_done() {
         "{}",
         ran.both()
     );
+}
+
+const UNFINISHED: &str =
+    "bd left an unfinished .beads folder. Delete it, then run precedent init --beads again.\n";
+
+// A later run would take the folder as set up, so this run has to say what it is.
+#[test]
+fn a_bd_that_fails_half_way_says_to_delete_what_it_left() {
+    let w = repo("half");
+    stand_in(&w, "mkdir .beads\necho 'Error: disk full' >&2\nexit 1");
+    let ran = beads(&w);
+    assert_eq!(ran.code, 1, "{}", ran.both());
+    assert!(
+        ran.err.contains(&format!(
+            "Error: disk full\nBeads wasn't set up. Everything else was.\n{UNFINISHED}"
+        )),
+        "{}",
+        ran.both()
+    );
+    assert!(w.has(".beads"), "it isn't precedent's to delete");
+
+    let w = repo("nothing-left");
+    stand_in(&w, "exit 1");
+    assert!(!beads(&w).both().contains("unfinished"));
+}
+
+#[test]
+fn a_failing_bd_on_a_later_run_does_not_claim_that_the_rest_was_just_done() {
+    let w = repo("later");
+    assert_eq!(w.init().code, 0);
+    stand_in(&w, "echo 'Error: no database' >&2\nexit 3");
+    let ran = beads(&w);
+    assert_eq!(ran.code, 1, "{}", ran.both());
+    assert_eq!(ran.err, "Error: no database\nBeads wasn't set up.\n");
+    assert!(ran.out.ends_with("Nothing changed.\n"), "{}", ran.both());
+
+    // It did leave something, so that can't be said either.
+    stand_in(&w, "mkdir .beads\nexit 3");
+    let ran = beads(&w);
+    assert!(!ran.out.contains("Nothing changed."), "{}", ran.both());
+    assert!(ran.err.ends_with(UNFINISHED), "{}", ran.both());
+}
+
+// The empty lines in a real bd's internals hold a tab. The line that says what went wrong is last.
+#[test]
+fn bds_internals_are_left_out_but_the_line_that_says_why_is_shown() {
+    let w = repo("panic");
+    stand_in(
+        &w,
+        "printf \x27Error: disk full\\n\\t\\npanic: boom\\n\\t\\ngoroutine 1 [running]:\\nmain.main()\\n\\t\\n  fatal error: write x: file too large\\n\x27 >&2\nprintf \x27working\\ngoroutine 7 [select]:\\nruntime.gopark()\\n\x27\nexit 1",
+    );
+    let ran = beads(&w);
+    assert_eq!(
+        ran.err,
+        "working\nError: disk full\nfatal error: write x: file too large\nBeads wasn\x27t set up. Everything else was.\n"
+    );
+}
+
+// The real bd ends a failure with pages of its own internals, after an empty line.
+#[test]
+fn only_the_first_part_of_what_bd_says_is_shown() {
+    let w = repo("long");
+    stand_in(
+        &w,
+        "printf 'Setting up.\\n\\nmore progress\\n'\nprintf 'Error: disk full\\n\\ngoroutine 1 [running]:\\n' >&2\nexit 1",
+    );
+    let ran = beads(&w);
+    assert!(
+        ran.err
+            .starts_with("Setting up.\nError: disk full\nBeads wasn't set up."),
+        "{}",
+        ran.both()
+    );
+    assert!(!ran.both().contains("goroutine"), "{}", ran.both());
 }
 
 #[test]
@@ -214,6 +307,43 @@ fn in_a_worktree_or_a_subfolder_bd_is_not_run() {
     not_run(
         &w,
         &w.root.join("tree"),
+        "Beads is already set up, so it was left as it is.\n",
+    );
+}
+
+// A bare repo with worktrees has nowhere to keep beads.
+#[test]
+fn a_worktree_of_a_bare_repo_has_no_main_checkout_to_go_to() {
+    let w = repo("barebeads");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["clone", "-q", "--bare", ".", "../bare.git"]);
+    let bare = w.root.join("bare.git");
+    w.git_in(&bare, &["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let tree = w.root.join("tree");
+    not_run(
+        &w,
+        &tree,
+        "Beads wasn't set up, because this repo has no main checkout.\n",
+    );
+    assert!(!bare.join(".beads").exists());
+}
+
+#[test]
+fn a_worktree_of_a_bare_repo_with_its_own_beads_is_already_set_up() {
+    let w = repo("barehas");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["clone", "-q", "--bare", ".", "../bare.git"]);
+    w.git_in(
+        &w.root.join("bare.git"),
+        &["worktree", "add", "-q", "../tree", "-b", "work"],
+    );
+    fs::create_dir(w.root.join("tree/.beads")).unwrap();
+    // From a folder inside, where the worktree's own folder has to be looked at.
+    not_run(
+        &w,
+        &w.root.join("tree/src"),
         "Beads is already set up, so it was left as it is.\n",
     );
 }

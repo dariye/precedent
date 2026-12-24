@@ -1,0 +1,399 @@
+//! What the skill says has to be true of the binary it ships in (§24).
+
+mod common;
+
+use common::{Temp, run_with_home};
+use precedent::skill;
+use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn source() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("skill")
+}
+
+fn file(name: &str) -> &'static str {
+    skill::FILES
+        .iter()
+        .find(|(path, _)| *path == name)
+        .unwrap_or_else(|| panic!("{name} isn't bundled"))
+        .1
+}
+
+/// The fenced blocks of a markdown file, each with what follows the fence.
+fn blocks(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut open: Option<(String, String)> = None;
+    for event in Parser::new(text) {
+        match event {
+            Event::Start(Tag::CodeBlock(kind)) => {
+                let info = match kind {
+                    CodeBlockKind::Fenced(info) => info.to_string(),
+                    CodeBlockKind::Indented => String::new(),
+                };
+                open = Some((info, String::new()));
+            }
+            Event::End(TagEnd::CodeBlock) => out.extend(open.take()),
+            Event::Text(t) => {
+                if let Some((_, body)) = open.as_mut() {
+                    body.push_str(&t);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Every code span, and every line or span in a code block, that runs `precedent`.
+fn commands(text: &str) -> Vec<String> {
+    let spans = Parser::new(text).filter_map(|event| match event {
+        Event::Code(code) => Some(code.to_string()),
+        _ => None,
+    });
+    let lines = blocks(text).into_iter().flat_map(|(_, body)| {
+        body.lines()
+            .flat_map(|line| {
+                let inner = line.split('`').skip(1).step_by(2);
+                std::iter::once(line.trim()).chain(inner)
+            })
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    });
+    spans
+        .chain(lines)
+        .filter(|c| c.starts_with("precedent "))
+        .collect()
+}
+
+/// A repo made of the examples in `formats.md`, each written to the file its fence names.
+fn example_repo() -> Temp {
+    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    let found = blocks(file("references/formats.md"));
+    assert!(!found.is_empty(), "formats.md has no examples");
+    for (info, body) in found {
+        let name = info
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or_else(|| panic!("an example names no file: {body}"));
+        files.entry(name.to_string()).or_default().push_str(&body);
+    }
+    let repo = Temp::new("formats");
+    for (name, body) in files {
+        repo.write(&name, body);
+    }
+    repo
+}
+
+#[test]
+fn every_file_of_the_skill_is_bundled() {
+    fn walk(dir: &Path, out: &mut BTreeSet<String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else {
+                let name = path.strip_prefix(source()).unwrap();
+                out.insert(name.display().to_string());
+            }
+        }
+    }
+    let mut there = BTreeSet::new();
+    walk(&source(), &mut there);
+    let bundled: BTreeSet<String> = skill::FILES.iter().map(|(p, _)| p.to_string()).collect();
+    assert_eq!(bundled, there);
+    for (name, text) in skill::FILES {
+        assert_eq!(*text, fs::read_to_string(source().join(name)).unwrap());
+    }
+}
+
+// Every reference the skill points to is there, and every one that is there is pointed to.
+#[test]
+fn the_skill_points_to_each_of_its_references() {
+    let start = file("SKILL.md");
+    for (name, _) in skill::FILES.iter().filter(|(n, _)| *n != "SKILL.md") {
+        assert!(start.contains(name), "SKILL.md never mentions {name}");
+    }
+}
+
+#[test]
+fn the_installed_skill_carries_the_binarys_version() {
+    let home = Temp::new("version");
+    skill::install(home.path(), skill::FILES, "9.8.7").unwrap();
+    let installed = home.path().join(".claude/skills/precedent");
+    for (name, _) in skill::FILES {
+        let text = fs::read_to_string(installed.join(name)).unwrap();
+        assert!(!text.contains("{{"), "{name} has a blank left in it");
+    }
+    let start = fs::read_to_string(installed.join("SKILL.md")).unwrap();
+    assert!(start.contains("precedent 9.8.7"));
+}
+
+// An agent that follows the Agent Skills standard rejects a longer description.
+#[test]
+fn the_header_fits_the_standard_and_allows_only_reading() {
+    let start = file("SKILL.md");
+    let header = start
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .expect("SKILL.md starts with a header")
+        .0;
+    let value = |key: &str| {
+        header
+            .lines()
+            .find_map(|l| l.strip_prefix(key)?.strip_prefix(": "))
+            .unwrap_or_else(|| panic!("the header has no {key}"))
+            .trim_matches('"')
+    };
+    assert_eq!(value("name"), "precedent");
+    let description = value("description");
+    assert!(
+        description.chars().count() <= 1024,
+        "{}",
+        description.chars().count()
+    );
+    for short in [
+        "/storyboard",
+        "/product",
+        "/decide",
+        "/rfc",
+        "/handoff",
+        "/refine",
+    ] {
+        assert!(!description.contains(short), "{short}");
+    }
+    assert_eq!(
+        value("allowed-tools"),
+        "Bash(precedent status:*), Bash(precedent check:*), Bash(precedent impact:*), Bash(precedent coverage:*), Bash(precedent --version)"
+    );
+}
+
+// The text rules of this repo hold for the skill too, and a reader's repo numbers its own decisions.
+#[test]
+fn the_skill_has_no_em_dash() {
+    for (name, text) in skill::FILES {
+        assert!(!text.contains('\u{2014}'), "{name} has an em dash");
+    }
+}
+
+#[test]
+fn the_hand_over_page_shows_no_made_up_citation() {
+    let text = file("references/handoff.md");
+    let page = blocks(text);
+    assert!(!page.is_empty());
+    for (_, body) in page {
+        assert!(!body.contains('\u{a7}'), "{body}");
+    }
+}
+
+/// The sentences an agent's behaviour hangs on: the file, the sentence and the rule it carries.
+const RULES: &[(&str, &str, &str)] = &[
+    (
+        "SKILL.md",
+        "Write a decision only when the user said yes to it restated in one line, or asked someone to decide in their place.",
+        "only the user, or someone they asked, settles a decision",
+    ),
+    (
+        "SKILL.md",
+        "Restate it in one line, in the user's words. Write only on a yes.",
+        "`decide` writes nothing without a yes",
+    ),
+    (
+        "SKILL.md",
+        "Never push or skip a git hook.",
+        "nothing is pushed and no hook is skipped",
+    ),
+    (
+        "SKILL.md",
+        "Stop. A draft isn't built, and you don't accept it in this session.",
+        "a draft isn't built",
+    ),
+    (
+        "SKILL.md",
+        "Stop if this session drafted the RFC. If you can't tell, ask.",
+        "whoever drafts an RFC doesn't accept it",
+    ),
+    (
+        "SKILL.md",
+        "If one is missing, stop and change nothing.",
+        "an RFC isn't accepted until each decision has its yes",
+    ),
+    (
+        "SKILL.md",
+        "Don't review text you wrote.",
+        "a review is by someone else",
+    ),
+    (
+        "SKILL.md",
+        "Before the first review, agree with the user how many reviews to run",
+        "the loop has an end",
+    ),
+    (
+        "SKILL.md",
+        "On main, ask before your first commit and offer a branch.",
+        "main is shared",
+    ),
+    (
+        "SKILL.md",
+        "At the agreed number of reviews, stop. Say it isn't ready and offer to hand over with the open questions listed. Reaching the number is never ready.",
+        "reaching the number of reviews is never called ready",
+    ),
+    (
+        "SKILL.md",
+        "Ready is all three: `precedent check` passes, no question is open, and a review that still counts found nothing serious.",
+        "a product is ready only after a clean review that still counts",
+    ),
+    (
+        "SKILL.md",
+        "`bd list --type decision --limit 0`",
+        "every open question is listed, however many",
+    ),
+    (
+        "SKILL.md",
+        "`bd create \"<question>\" --type decision`",
+        "a question's bead is one that the list of open questions finds",
+    ),
+    (
+        "references/handoff.md",
+        "Add no decision without the user's yes.",
+        "a builder settles nothing",
+    ),
+    (
+        "SKILL.md",
+        "When asked to decide in their place, write your own reason and refused options.",
+        "an agent that decides gives its reasons",
+    ),
+    (
+        "SKILL.md",
+        "commit only the ones you wrote, by name, following the repo's rules on commits. On main, ask first.",
+        "only your own files are committed, and main is asked about first",
+    ),
+    (
+        "SKILL.md",
+        "Refusing or withdrawing one needs the user's yes too",
+        "an RFC isn't refused without a yes",
+    ),
+    (
+        "SKILL.md",
+        "ask once whether to carry them over",
+        "old records are changed only after a yes",
+    ),
+];
+
+// `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
+#[test]
+fn each_sentence_that_carries_a_rule_is_still_there() {
+    for (name, sentence, rule) in RULES {
+        assert!(
+            file(name).contains(sentence),
+            "{name} no longer says that {rule}. The sentence was: {sentence}"
+        );
+    }
+}
+
+// RFC 0003, "Every command and JSON field the skill names exists in the CLI".
+#[test]
+fn every_command_the_skill_names_exists() {
+    let home = Temp::new("commands");
+    let mut seen = BTreeSet::new();
+    for (name, text) in skill::FILES {
+        for command in commands(text) {
+            let args: Vec<&str> = command
+                .split_whitespace()
+                .skip(1)
+                .map(|word| if word == "N" { "7" } else { word })
+                .chain(["--help"])
+                .collect();
+            let run = run_with_home(home.path(), &args, home.path());
+            assert_eq!(run.code, 0, "{name} names `{command}`: {}", run.err);
+            seen.insert(command);
+        }
+    }
+    for named in [
+        "precedent --version",
+        "precedent status --json",
+        "precedent check",
+        "precedent init",
+        "precedent init --beads",
+        "precedent coverage",
+        "precedent impact",
+        "precedent impact N",
+        "precedent skill install",
+    ] {
+        assert!(seen.contains(named), "the skill never names {named}");
+    }
+}
+
+#[test]
+fn every_field_the_skill_names_is_in_status_json() {
+    let line = file("SKILL.md")
+        .lines()
+        .find(|l| l.starts_with("Fields used from it:"))
+        .expect("SKILL.md lists the fields it uses on one line");
+    let fields: Vec<&str> = line.split('`').skip(1).step_by(2).collect();
+    assert!(fields.len() > 5, "{fields:?}");
+
+    let repo = example_repo();
+    let run = run_with_home(repo.path(), &["status", "--json"], repo.path());
+    assert_eq!(run.code, 0, "{}", run.err);
+    let facts: serde_json::Value = serde_json::from_str(&run.out).unwrap();
+    for field in fields {
+        let mut at = &facts;
+        for part in field.split('.') {
+            let (key, list) = match part.strip_suffix("[]") {
+                Some(key) => (key, true),
+                None => (part, false),
+            };
+            at = at
+                .get(key)
+                .unwrap_or_else(|| panic!("status --json has no {field}"));
+            if list {
+                at = at
+                    .get(0)
+                    .unwrap_or_else(|| panic!("{key} is empty, so {field} isn't checked"));
+            }
+        }
+    }
+}
+
+// `init` writes the decisions file first, so the example mustn't send an agent to rewrite its header.
+#[test]
+fn the_example_decisions_file_starts_as_init_writes_it() {
+    let repo = Temp::new("init-header");
+    let run = run_with_home(repo.path(), &["init"], repo.path());
+    let written = fs::read_to_string(repo.path().join("DECISIONS.md"))
+        .unwrap_or_else(|_| panic!("init wrote no DECISIONS.md: {}{}", run.out, run.err));
+    let (_, example) = blocks(file("references/formats.md"))
+        .into_iter()
+        .find(|(info, _)| info.ends_with(" DECISIONS.md"))
+        .expect("formats.md has a DECISIONS.md example");
+    assert!(
+        example.starts_with(&written),
+        "formats.md starts:\n{example}\ninit writes:\n{written}"
+    );
+}
+
+// An agent writes what the examples show, so each has to pass the strictest check.
+#[test]
+fn every_example_passes_check_strict() {
+    let repo = example_repo();
+    let run = run_with_home(repo.path(), &["check", "--strict"], repo.path());
+    assert_eq!(run.code, 0, "{}{}", run.out, run.err);
+    // The rules file and the RFC folder are listed, so what the examples cite was read.
+    assert!(run.out.contains("Scanned PRODUCT.md ("), "{}", run.out);
+    assert!(
+        !run.out.contains("Scanned PRODUCT.md (0 citations)"),
+        "{}",
+        run.out
+    );
+    assert!(run.out.contains("rfcs (2 RFCs, "), "{}", run.out);
+
+    let run = run_with_home(repo.path(), &["status", "--json"], repo.path());
+    let facts: serde_json::Value = serde_json::from_str(&run.out).unwrap();
+    // A draft names no decision in its header, even one that says what it contradicts.
+    assert_eq!(facts["rfcs"][0]["status"], "accepted");
+    assert_eq!(facts["rfcs"][0]["decisions"], serde_json::json!(["4"]));
+    assert_eq!(facts["rfcs"][1]["status"], "draft");
+    assert_eq!(facts["rfcs"][1]["decisions"], serde_json::json!([]));
+}
