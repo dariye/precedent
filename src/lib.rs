@@ -5,5 +5,6 @@ pub mod citations;
 pub mod config;
 pub mod files;
 pub mod records;
+pub mod repo;
 
 pub use check::{Finding, Level, Report, check};

@@ -116,6 +116,7 @@ fn every_example_gives_exactly_its_findings() {
     }
 }
 
+// Errors fail, warnings fail only with `--strict`, and each finding has a fix (§10, §18).
 #[test]
 fn every_example_gives_the_same_result_through_the_binary() {
     for (name, dir) in examples() {

@@ -11,6 +11,9 @@ static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{4}-\d{2}-\d{2}")
 static STATUS_WORD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(draft|accepted|refused)\b").unwrap());
 static FOUR_DIGITS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(\d{4})\b").unwrap());
+/// The `RFC NNNN:` that an RFC's own title may start with.
+static RFC_PREFIX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^\s*RFC\s+\d+\s*[:\x{2014}]").unwrap());
 
 fn parser(text: &str) -> impl Iterator<Item = (Event<'_>, Range<usize>)> {
     Parser::new_ext(text, Options::ENABLE_TABLES).into_offset_iter()
@@ -48,18 +51,28 @@ pub fn blank_code(text: &str) -> String {
     String::from_utf8(bytes).expect("blanking whole spans keeps the text valid")
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Decision {
     /// The digits as written, so a leading zero makes a different number.
     pub number: String,
+    /// The heading's text between the number and the first colon or em dash.
+    pub title: String,
     /// Line of its heading.
     pub line: usize,
-    pub has_choice: bool,
-    pub has_date: bool,
+    /// Last line of the entry, so a line can be told apart from the entries around it.
+    pub end_line: usize,
+    /// The entry as written, heading included.
+    pub text: String,
+    /// The bold text in the heading after the colon or em dash.
+    pub choice: Option<String>,
+    /// The first date in the entry.
+    pub date: Option<String>,
+    /// The reason on its `No test:` line, empty when the line gives none.
+    pub no_test: Option<String>,
 }
 
-/// A numbered heading: its number and whether it has a bold choice.
-type Entry = (String, bool);
+/// A numbered heading: its number, title and choice.
+type Entry = (String, String, Option<String>);
 
 /// The `## N. Title: **choice**` entries of a decisions file, in order.
 pub fn decisions(text: &str) -> Vec<Decision> {
@@ -81,11 +94,14 @@ pub fn decisions(text: &str) -> Vec<Decision> {
                         .flatten()
                         .map(|c| {
                             // The choice is bold text after the first colon or em dash.
-                            let split = plain
-                                .find([':', '\u{2014}'])
-                                .map(|i| plain[..i].chars().count() + 1);
-                            let chosen = split.is_some_and(|s| bold.iter().skip(s).any(|&b| b));
-                            (c[1].to_string(), chosen)
+                            let end = plain.find([':', '\u{2014}']);
+                            let split = end.map(|i| plain[..i].chars().count() + 1);
+                            let chosen = split.and_then(|s| bold_after(&plain, &bold, s));
+                            let after_number = c.get(0).map_or(0, |m| m.end());
+                            let title = plain
+                                .get(after_number..end.unwrap_or(plain.len()))
+                                .unwrap_or_default();
+                            (c[1].to_string(), title.trim().to_string(), chosen)
                         });
                     headings.push((range, entry));
                 }
@@ -101,25 +117,76 @@ pub fn decisions(text: &str) -> Vec<Decision> {
             _ => {}
         }
     }
+    let no_test = no_test_lines(text);
     let mut out = Vec::new();
     for (i, (range, entry)) in headings.iter().enumerate() {
-        let Some((number, has_choice)) = entry else {
+        let Some((number, title, choice)) = entry else {
             continue;
         };
         let end = headings
             .get(i + 1)
             .map_or(text.len(), |(next, _)| next.start);
+        let body = &text[range.start..end];
         out.push(Decision {
             number: number.clone(),
+            title: title.clone(),
             line: lines.of(range.start),
-            has_choice: *has_choice,
-            has_date: DATE.is_match(&text[range.start..end]),
+            end_line: lines.of(end.saturating_sub(1).max(range.start)),
+            text: body.to_string(),
+            choice: choice.clone(),
+            date: DATE.find(body).map(|m| m.as_str().to_string()),
+            no_test: no_test
+                .iter()
+                .find(|(at, _)| (range.start..end).contains(at))
+                .map(|(_, reason)| reason.clone()),
         });
     }
     out
 }
 
-#[derive(Debug, PartialEq, Eq)]
+/// The bold text after the first `skip` characters of a heading, with separate bold parts spaced.
+fn bold_after(plain: &str, bold: &[bool], skip: usize) -> Option<String> {
+    let marked: Vec<(char, bool)> = plain.chars().zip(bold.iter().copied()).skip(skip).collect();
+    let parts: Vec<String> = marked
+        .split(|&(_, is_bold)| !is_bold)
+        .filter(|part| !part.is_empty())
+        .map(|part| part.iter().map(|&(c, _)| c).collect())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// Every line that starts with a bold `No test:`, as its offset and the rest of the line.
+/// The parser finds the bold text, so a line shown in a code span or block doesn't count.
+fn no_test_lines(text: &str) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    let mut open: Option<(Range<usize>, String)> = None;
+    for (event, range) in parser(text) {
+        match event {
+            Event::Start(Tag::Strong) => open = Some((range, String::new())),
+            Event::End(TagEnd::Strong) => {
+                let Some((range, plain)) = open.take() else {
+                    continue;
+                };
+                let line_start = text[..range.start].rfind('\n').map_or(0, |i| i + 1);
+                if plain.trim().eq_ignore_ascii_case("no test:")
+                    && text[line_start..range.start].trim().is_empty()
+                {
+                    let rest = text[range.end..].lines().next().unwrap_or_default();
+                    found.push((range.start, rest.trim().to_string()));
+                }
+            }
+            Event::Text(t) => {
+                if let Some((_, plain)) = open.as_mut() {
+                    plain.push_str(&t);
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Draft,
     Accepted,
@@ -132,8 +199,40 @@ pub struct RfcHeader {
     pub status: Status,
     /// Line of the Status item, or of the first list, or 1.
     pub line: usize,
-    /// True when the first list holds a decision citation.
-    pub names_decision: bool,
+    /// The decisions cited in the first list.
+    pub decisions: Vec<String>,
+    /// What the `Built:` item says, when it says anything.
+    pub built: Option<String>,
+}
+
+/// The decision numbers cited in `text`, in order.
+fn decisions_cited(text: &str) -> Vec<String> {
+    citations::find(text)
+        .into_iter()
+        .filter_map(|f| match f.cited {
+            Cited::Decision(n) => Some(n),
+            Cited::Rfc(_) => None,
+        })
+        .collect()
+}
+
+/// The first heading of an RFC, without the RFC number it may start with.
+pub fn rfc_title(text: &str) -> Option<String> {
+    let mut title: Option<String> = None;
+    for (event, _) in parser(text) {
+        match event {
+            Event::Start(Tag::Heading { .. }) => title = Some(String::new()),
+            Event::End(TagEnd::Heading(_)) => break,
+            Event::Text(t) | Event::Code(t) => {
+                if let Some(title) = title.as_mut() {
+                    title.push_str(&t);
+                }
+            }
+            _ => {}
+        }
+    }
+    let title = RFC_PREFIX.replace(&title?, "").trim().to_string();
+    (!title.is_empty()).then_some(title)
 }
 
 /// The header of an RFC: its first list. The status is the first of draft, accepted or refused in the Status item.
@@ -143,11 +242,28 @@ pub fn rfc_header(text: &str) -> RfcHeader {
     let mut depth = 0;
     let mut list: Option<Range<usize>> = None;
     let mut done = false;
-    let mut item: Option<(usize, String)> = None;
+    // The item's line, its text, and how much of that text is on its first line.
+    let mut item: Option<(usize, String, Option<usize>)> = None;
     let mut status = (Status::Unknown, None);
+    let mut built = None;
     for (event, range) in parser(text) {
         if done {
             break;
+        }
+        // An item's first line ends at a line break, or where a block inside the item starts.
+        let ends_line = matches!(
+            event,
+            Event::SoftBreak
+                | Event::HardBreak
+                | Event::Start(
+                    Tag::List(_) | Tag::Paragraph | Tag::CodeBlock(_) | Tag::BlockQuote(_)
+                )
+        );
+        if ends_line
+            && let Some((_, plain, first_line)) = item.as_mut()
+            && !plain.is_empty()
+        {
+            first_line.get_or_insert(plain.len());
         }
         match event {
             Event::Start(Tag::List(_)) => {
@@ -161,10 +277,18 @@ pub fn rfc_header(text: &str) -> RfcHeader {
                 done = depth == 0 && list.is_some();
             }
             Event::Start(Tag::Item) if depth == 1 => {
-                item = Some((lines.of(range.start), String::new()));
+                item = Some((lines.of(range.start), String::new(), None));
             }
             Event::End(TagEnd::Item) if depth == 1 => {
-                if let Some((line, plain)) = item.take() {
+                if let Some((line, plain, first_line)) = item.take() {
+                    let shown = plain[..first_line.unwrap_or(plain.len())].trim_start();
+                    let after_built = shown
+                        .get(.."built:".len())
+                        .filter(|l| l.eq_ignore_ascii_case("built:"))
+                        .map(|_| shown["built:".len()..].trim());
+                    if built.is_none() {
+                        built = after_built.filter(|v| !v.is_empty()).map(str::to_string);
+                    }
                     let plain = plain.trim_start();
                     let after_label = plain
                         .get(.."status".len())
@@ -183,35 +307,36 @@ pub fn rfc_header(text: &str) -> RfcHeader {
                 }
             }
             Event::Text(t) | Event::Code(t) => {
-                if let Some((_, plain)) = item.as_mut() {
+                if let Some((_, plain, _)) = item.as_mut() {
                     plain.push_str(&t);
                 }
             }
             _ => {}
         }
     }
-    let names_decision = list.as_ref().is_some_and(|r| {
-        citations::find(&blanked[r.clone()])
-            .iter()
-            .any(|c| matches!(c.cited, Cited::Decision(_)))
-    });
+    let decisions = list
+        .as_ref()
+        .map_or_else(Vec::new, |r| decisions_cited(&blanked[r.clone()]));
     let line = status.1.or(list.map(|r| lines.of(r.start))).unwrap_or(1);
     RfcHeader {
         status: status.0,
         line,
-        names_decision,
+        decisions,
+        built,
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct IndexRow {
     /// The four digits in the first cell, which may be a link.
     pub number: String,
     pub line: usize,
     /// The row as written, with code spans blanked.
     pub text: String,
-    /// True when the Decision column holds a decision citation.
-    pub names_decision: bool,
+    /// The Title column, when there is one.
+    pub title: Option<String>,
+    /// The decisions cited in the Decision column.
+    pub decisions: Vec<String>,
 }
 
 /// The rows of the tables in an RFC index.
@@ -220,6 +345,7 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
     let blanked = blank_code(text);
     let mut rows = Vec::new();
     let mut decision_column: Option<usize> = None;
+    let mut title_column: Option<usize> = None;
     // The row's range, its cells as text (code spans left out), and its first cell with code spans in.
     let mut in_row: Option<(Range<usize>, Vec<String>, String)> = None;
     for (event, range) in parser(text) {
@@ -229,9 +355,13 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
             }
             Event::End(TagEnd::TableHead) => {
                 if let Some((_, cells, _)) = in_row.take() {
-                    decision_column = cells
-                        .iter()
-                        .position(|c| c.trim().eq_ignore_ascii_case("decision"));
+                    let column = |name: &str| {
+                        cells
+                            .iter()
+                            .position(|c| c.trim().eq_ignore_ascii_case(name))
+                    };
+                    decision_column = column("decision");
+                    title_column = column("title");
                 }
             }
             Event::Start(Tag::TableRow) => in_row = Some((range, Vec::new(), String::new())),
@@ -263,17 +393,19 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
                     let Some(number) = FOUR_DIGITS.captures(&first) else {
                         continue;
                     };
-                    let names_decision =
-                        decision_column.and_then(|i| cells.get(i)).is_some_and(|c| {
-                            citations::find(c)
-                                .iter()
-                                .any(|f| matches!(f.cited, Cited::Decision(_)))
-                        });
+                    let decisions = decision_column
+                        .and_then(|i| cells.get(i))
+                        .map_or_else(Vec::new, |c| decisions_cited(c));
+                    let title = title_column
+                        .and_then(|i| cells.get(i))
+                        .map(|c| c.trim().to_string())
+                        .filter(|c| !c.is_empty());
                     rows.push(IndexRow {
                         number: number[1].to_string(),
                         line: lines.of(range.start),
                         text: blanked[range].trim_end().to_string(),
-                        names_decision,
+                        title,
+                        decisions,
                     });
                 }
             }

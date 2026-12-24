@@ -11,6 +11,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 ## Rules
 
+- The developer experience is plain, simple and human. That covers the commands, flags, output, errors, `precedent.toml`, the README and the skill: few flags, defaults that work, output a person understands on first read, and errors that say what to do next (§21).
 - How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The skill asks for it, and `check` never reports it missing (§6, §20).
 - A decision is rewritten in place. A replaced decision is never reported just because it isn't marked superseded (§1).
 - A decision is a numbered entry, `## 7. Title: **choice**`, with a date. An em dash works in place of the colon, because existing files use one. The choice is the bold text in the heading after the colon or em dash, and the date is any `YYYY-MM-DD` in the entry, with or without the word "Decided". Code, tests and rules cite it as `§7`. Its reason, refused options and bead link are optional, so leaving them out is never a finding (§6).
@@ -18,9 +19,10 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - An RFC's status is Draft, Accepted or Refused: the first of those words in the Status item of its header, in any case. A status with none of them is a warning. An optional `Built:` line in the header says what shipped and when. `status` lists accepted RFCs without one as not marked built, and `check` never reports it (§13).
 - An accepted RFC names its decision with a `§7` in its header or in the index's Decision column (§13).
 - Any `§7` in code or tests is a citation, wherever it sits in the line, in backticks or not. The rules file, the decisions file and accepted RFCs, with their index rows, are checked the same way, except that code spans and code blocks in them are examples. Draft and refused RFCs are not checked. The CLI never asks for a reason. The skill does (§8, §9).
-- `RFC 0012`, with a leading zero, is the repo's own RFC. Other RFC numbers are ignored. A `§N` right after any RFC number belongs to that RFC, even with a link between them, so `RFC 0012 §4` and `[RFC 0012](rfcs/0012-reminders.md) §4` cite only the RFC, and `RFC 6761 §4` cites nothing here (§9).
+- `RFC 0012`, with a leading zero, is the repo's own RFC. Other RFC numbers are ignored. A `§N` right after any RFC number belongs to that RFC, even with a link between them, so `RFC 0012 §4` and `[RFC 0012](rfcs/0012-reminders.md) §4` cite only the RFC, and `RFC 6761 §4` cites nothing here. Any other `§N` on the line still counts, with all its digits (§9).
 - `precedent.toml` says where the rules, decisions, RFCs, code and tests are, and what to ignore. Its keys are `rules`, `decisions`, `rfcs`, `code`, `tests` and `ignore` (§8). `init` detects these and writes the file. Every other command reads only the file for the layout (§8).
-- Every file in a listed folder is read, hidden files too, except `.git`, the `ignore` paths and files named by the repo's own `.gitignore` files. Each file is read once, as its most specific kind: the rules file, the decisions file and everything in the `rfcs` folder never count as code or tests, even when a listed folder holds them, and `check` counts the files it leaves out that way. Links to folders aren't followed, and are counted. A file with a zero byte isn't text and is skipped, except in the rules file, the decisions file, the RFC files and the RFC index, where it is an error. Text that isn't UTF-8 is an error, but one leading byte order mark is ignored. Anything that isn't a regular file, a folder or a link is a file it can't read (§8).
+- Every file in a listed folder is read, hidden files too, except `.git`, the `ignore` paths and files named by the repo's own `.gitignore` files. Each file is read once, and the rules file, the decisions file and the `rfcs` folder never count as code or tests. [Reading files](docs/reading-files.md) has the detail (§8).
+- Text that isn't UTF-8 is an error, though one leading byte order mark is ignored. Anything that isn't a regular file, a folder or a link, such as a named pipe, is a file it can't read, and is never opened. A file with a zero byte is skipped, except in the rules file, the decisions file, an RFC file or the RFC index, where it is an error. Links to folders aren't followed. `check` counts what it leaves out (§8).
 - A path listed in `precedent.toml` that doesn't exist, an `ignore` path included, is an error. `check` prints what it scanned and what it left out (§8).
 - With no `precedent.toml`, broken TOML, an unknown key, no `decisions` key, or a listed path that is absolute or has a `..` part, `check` stops with exit code 2 and says why. The other keys may be left out, and the summary says which (§8).
 - The CLI is one Rust binary (§2).
@@ -29,23 +31,44 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - A missing rules, decisions or `rfcs` path is one error, and the citations that depend on it aren't reported as well. With no `rfcs` key, citing an RFC with a leading zero is an error saying no RFC folder is listed. Citations in an RFC with an unknown status aren't checked (§10).
 - `check` passes with warnings: a decision with no choice or no date, an RFC missing from the index, an RFC whose status is none of Draft, Accepted or Refused, or an accepted RFC that names no decision. With `--strict`, warnings fail too (§10).
 - This repo runs `check --strict` (§10).
-- When a branch changes a decision, `impact` lists the code and tests that cite it. That list is never an error or a warning, and CI prints it on the PR (§11).
-- A decision that needs no test says so in its entry: `**No test:** reason`. `coverage` lists those as deliberate and every other decision no test cites as a gap. `check` never reports a missing test (§12).
+- When a branch changes a decision, `impact` lists every place that cites it, with its file and line: code, tests, and the rules file, other decisions and accepted RFCs. That list is never an error or a warning (§11).
+- `impact` compares the working tree with the commit where the branch left main, and prints which commit that is. Main is the first of `origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists. It reads history with the `git` command and never fetches. When it finds no main, it stops with exit code 2 and says what to fetch (§11).
+- A base decisions file that is a link, or isn't readable text, stops `impact` with exit code 2 (§11).
+- With no numbered entry in the decisions file, `status`, `impact` and `coverage` say so and show how to add one (§22).
+- A decision changed when its entry's text differs, with runs of white space counted as one space, or when the entry is gone. A new entry is listed as added. The base's own `precedent.toml` says where its decisions file was, and a base without one has no decisions (§11).
+- CI prints the `impact` list in the job's log and on its summary page, which the PR links to. That step never fails the job (§11).
+- A decision that needs no test says so in its entry, at the start of a line: `**No test:** reason`. `coverage` lists those as deliberate and every other decision no test cites as a gap. A line with no reason is still a gap. When a test cites a decision that has the line, `coverage` says the line is out of date. `check` never reports a missing test (§12).
+- A test is a file under a `tests` path, and a file under both `code` and `tests` is a test. With no `tests` key, `coverage` says so and every decision without a `**No test:**` line is a gap (§12).
+- `status`, `impact` and `coverage` exit with code 0 when they ran and 2 when they couldn't, which includes a decisions file that can't be read. When `check` would find errors, they say how many, that their list may be incomplete, and to run `check` (§22).
+- `status`, `impact` and `coverage` print text. Only `status` takes `--json`, and `docs/json.md` lists its fields (§22).
+- `check` prints how many citations it found under each path it scanned (§22).
 - Every finding points at a file, and a line where there is one, and says how to fix it (§18).
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
 - The CLI never edits a decision or a rule (§7).
-- Beads is optional. A bead id is plain text to the CLI, never looked up and never reported. `init --beads` sets beads up, or prints the install command when `bd` is missing. The skill offers to run that command (§14).
+- Beads is optional. A bead id is plain text to the CLI, never looked up and never reported. `init --beads` sets beads up with its files kept out of git and no agent files written, does nothing when `.beads` exists, and prints the install command when `bd` is missing. The skill offers to run that command (§14).
+- `init` never replaces or deletes a file. The one file it adds to is a git hook that is already there. It prints what it wrote, what it left alone and why, and what to do next. A second run changes nothing (§23).
+- `init` looks for `PRODUCT.md`, `DECISIONS.md` and an `rfcs` folder, in any case, at the root and then in `docs`. Every other top-level folder with a file git doesn't ignore is listed as code, or as tests when it is named `test`, `tests`, `spec` or `specs`. Hidden folders, `docs` and `examples` aren't listed, and `init` names what it left out (§23).
+- With no decisions file, `init` writes a `DECISIONS.md` with a title, one line on what goes in it, and no entry (§23).
+- `init` adds a marked block to the `pre-commit` hook, right after its first line. The block runs `precedent check` and stops the commit when that exits with anything but 0. When `precedent` isn't installed, or the branch has no `precedent.toml`, the block says nothing was checked and lets the commit through (§23).
+- When the hook isn't a shell script, or `core.hooksPath` points outside the repo, `init` leaves the hook alone and prints the lines to add (§23).
+- Until the first release, `init` prints the commands to run in CI. After it, `init` writes `.github/workflows/precedent.yml` for a repo with a `.github` folder or a GitHub remote, and never edits another workflow (§23).
+- `skill install` takes no flags. It writes the skill to `.claude/skills/precedent` in the home folder of whoever runs it. It never removes `storyboard`, and says when the old skill is still there and how to remove it (§24).
+- The skill's files are bundled in the binary and carry its version. Installing again replaces the files nobody edited. At an edited file it stops, changes nothing, names the file and says to move or delete it (§24).
+- The skill covers interviewing for a new product, settling one decision, writing an RFC and classifying it, accepting one, a fresh reader's review of the rules against each other, comparing code with the rules, handing over to a builder, and the loop that repeats until the product is ready to build (§24).
+- The skill has one file format, no scripts, no short forms such as `/decide`, and no command for shortening old decision files. It writes no superseded marks or amendment notes, and marks a withdrawn RFC as Refused (§24).
+- The skill starts from `precedent status --json`, runs `coverage` and `impact` in reviews, and never counts for itself what the CLI reports. When its version isn't the binary's, it says to run `skill install` again (§24).
+- The skill writes a decision only when the user confirmed it in one restated line, or asked someone to decide in their place. Then the entry says who decided. It never accepts an RFC in the session that drafted it (§24).
 - Anything a reader needs to follow a decision or build an RFC is in the repo, not only in beads (§14).
 - A pass is never described as proof that code follows a decision (§7).
 
 ## Commands
 
 - `check`: pass or fail, for hooks and CI. Exit code 0 is a pass, 1 is a fail and 2 means it couldn't run. `check --strict` fails on warnings too (§10).
-- `status --json`: what the skill reads, including accepted RFCs not marked built (§7, §13).
-- `impact`: the code and tests citing each decision this branch changed. `impact §7` shows one decision (§11).
+- `status`: the paths in `precedent.toml`, how many decisions there are, each RFC with its status, the decision it names and its `Built:` line, the accepted RFCs not marked built, and how many errors and warnings `check` finds. `status --json` is what the skill reads (§7, §13, §22).
+- `impact`: every place citing each decision this branch changed. `impact §7`, also written `impact 7`, lists the places citing one decision, changed or not, and needs no git (§11).
 - `coverage`: decisions no test cites, split into deliberate and gaps (§12).
-- `init`: set up a repo. `init --beads` sets up beads too (§8, §14).
-- `skill install`: install the matching skill, `precedent`. It replaces `storyboard` (§17).
+- `init`: set up a repo. `init --beads` sets up beads too (§8, §14, §23).
+- `skill install`: install the matching skill, `precedent`. It takes over from `storyboard` (§17, §24).
 
 ## Sharing
 

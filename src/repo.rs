@@ -1,0 +1,569 @@
+//! One picture of a repo: its layout, records and citations, read once. Every command works from it.
+
+use crate::check::{Finding, Level};
+use crate::citations::{self, Cited};
+use crate::config::{self, Config, Listed};
+use crate::files;
+use crate::records::{self, Decision, IndexRow, Status};
+use regex::Regex;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+static RFC_FILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})-.+\.md$").unwrap());
+
+/// What to do about a folder that can't be read.
+const FIX_FOLDER: &str =
+    "Make it a folder you can read, or fix its permissions, or take it out of precedent.toml.";
+
+/// Where a citation sits. A file under both `code` and `tests` is a test.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Rules,
+    Decisions,
+    /// An accepted RFC, or its row in the index.
+    Rfc,
+    Code,
+    Test,
+}
+
+#[derive(Debug)]
+pub struct Citation {
+    /// Relative to the repo root, with `/` between parts.
+    pub file: String,
+    pub line: usize,
+    pub kind: Kind,
+    pub cited: Cited,
+}
+
+#[derive(Debug)]
+pub struct Rfc {
+    pub number: String,
+    /// The file's first heading, or else the index row's title, or else the file name.
+    pub title: String,
+    pub path: String,
+    /// False when the file couldn't be read, which leaves the fields below empty.
+    pub read: bool,
+    pub status: Status,
+    /// Line of the Status item in the header.
+    pub line: usize,
+    pub built: Option<String>,
+    /// Named in the header or the index's Decision column, each once.
+    pub decisions: Vec<String>,
+    /// Its rows in the index.
+    pub rows: Vec<IndexRow>,
+}
+
+#[derive(Debug)]
+pub enum RfcFolder {
+    /// `precedent.toml` has no `rfcs` key.
+    NotListed,
+    /// The folder is listed but missing or can't be read.
+    Unavailable,
+    Read {
+        /// In file name order.
+        rfcs: Vec<Rfc>,
+        index_readable: bool,
+    },
+}
+
+/// A listed code or tests path and what was read under it.
+#[derive(Debug)]
+pub struct Folder {
+    pub path: String,
+    pub files: usize,
+    pub citations: usize,
+}
+
+/// What was left out of the scan.
+#[derive(Debug, Default)]
+pub struct LeftOut {
+    pub by_gitignore: usize,
+    pub not_text: usize,
+    pub folder_links: usize,
+    /// Files in a listed folder that are read as RFC files instead. `None` without an `rfcs` folder.
+    pub in_rfcs: Option<usize>,
+}
+
+/// The rules file, when it exists.
+#[derive(Debug)]
+pub struct Rules {
+    pub path: String,
+    /// False when it couldn't be read.
+    pub read: bool,
+}
+
+#[derive(Debug)]
+pub struct Repo {
+    /// The layout, as `precedent.toml` says it.
+    pub config: Config,
+    pub rules: Option<Rules>,
+    /// The decisions file's path, whether or not it could be read.
+    pub decisions_path: String,
+    /// The entries in file order, duplicates kept. `None` when the file is missing or can't be read.
+    pub decisions: Option<Vec<Decision>>,
+    pub rfcs: RfcFolder,
+    /// The `rfcs` path as shown, empty when there is no key.
+    pub rfcs_path: String,
+    /// The `code` paths then the `tests` paths that exist.
+    pub folders: Vec<Folder>,
+    /// The `ignore` paths that exist.
+    pub ignored: Vec<String>,
+    pub left_out: LeftOut,
+    /// Rules, then decisions, then accepted RFCs, then code and tests. Left to right within a line.
+    pub citations: Vec<Citation>,
+    /// Paths that are missing and files that can't be read.
+    pub problems: Vec<Finding>,
+}
+
+/// A file's contents, as far as they can be read as text.
+pub enum Decoded {
+    Text(String),
+    NotText,
+    Failed(String),
+}
+
+/// Reads bytes as text, the same way for a file on disk and for one from history.
+pub fn decode(bytes: Vec<u8>) -> Decoded {
+    if bytes.contains(&0) {
+        return Decoded::NotText;
+    }
+    match String::from_utf8(bytes) {
+        // One leading byte order mark is ignored, so it can't hide a heading on the first line.
+        Ok(text) => match text.strip_prefix('\u{feff}') {
+            Some(rest) => Decoded::Text(rest.to_string()),
+            None => Decoded::Text(text),
+        },
+        Err(_) => {
+            Decoded::Failed("it isn't valid UTF-8, so a citation in it can't be read".to_string())
+        }
+    }
+}
+
+fn load_file(path: &Path) -> Decoded {
+    let meta = match fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) => {
+            return match fs::read_link(path) {
+                Ok(target) => Decoded::Failed(format!(
+                    "it is a link to {}, which doesn't exist",
+                    target.display()
+                )),
+                Err(_) => Decoded::Failed(e.to_string()),
+            };
+        }
+    };
+    // A named pipe or a device would block or never end, so nothing but a regular file is opened.
+    if !meta.is_file() {
+        return Decoded::Failed("it isn't a regular file".to_string());
+    }
+    match fs::read(path) {
+        Err(e) => Decoded::Failed(e.to_string()),
+        Ok(bytes) => decode(bytes),
+    }
+}
+
+/// A path as it is shown: with `/` between parts, and the repo root as a dot.
+fn label(path: &Path) -> String {
+    match path.to_string_lossy().replace('\\', "/") {
+        shown if shown.is_empty() => ".".to_string(),
+        shown => shown,
+    }
+}
+
+fn shown(listed: &Listed) -> String {
+    label(&files::normal(&listed.path))
+}
+
+fn problem(
+    kind: &'static str,
+    file: &str,
+    line: Option<usize>,
+    text: String,
+    fix: &str,
+) -> Finding {
+    Finding {
+        kind,
+        level: Level::Error,
+        file: file.to_string(),
+        line,
+        problem: text,
+        fix: fix.to_string(),
+    }
+}
+
+/// The listed paths that exist. A missing one is one error, and whatever depends on it stays quiet.
+struct Present<'a> {
+    rules: Option<&'a Listed>,
+    decisions: Option<&'a Listed>,
+    rfcs: Option<&'a Listed>,
+    code: Vec<PathBuf>,
+    tests: Vec<PathBuf>,
+    ignored: Vec<PathBuf>,
+}
+
+fn exists(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bool {
+    let Err(e) = fs::metadata(root.join(files::normal(&l.path))) else {
+        return true;
+    };
+    let (kind, text, fix) = if e.kind() == io::ErrorKind::NotFound {
+        (
+            "missing-path",
+            format!("The {key} path {} is listed but doesn't exist.", l.path),
+            "Create it, or take it out of precedent.toml.",
+        )
+    } else {
+        (
+            "unreadable-file",
+            format!(
+                "The {key} path {} is listed but can't be read: {}.",
+                l.path,
+                e.kind()
+            ),
+            "Fix the permissions on it and the folders above it, or take it out of precedent.toml.",
+        )
+    };
+    problems.push(problem(kind, "precedent.toml", Some(l.line), text, fix));
+    false
+}
+
+fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> Present<'a> {
+    let mut one = |key: &str, l: Option<&'a Listed>| l.filter(|l| exists(root, key, l, problems));
+    let rules = one("rules", config.rules.as_ref());
+    let decisions = one("decisions", Some(&config.decisions));
+    let rfcs = one("rfcs", config.rfcs.as_ref());
+    let mut many = |key: &str, listed: &Option<Vec<Listed>>| -> Vec<PathBuf> {
+        listed
+            .iter()
+            .flatten()
+            .filter(|l| exists(root, key, l, problems))
+            .map(|l| files::normal(&l.path))
+            .collect()
+    };
+    Present {
+        rules,
+        decisions,
+        rfcs,
+        code: many("code", &config.code),
+        tests: many("tests", &config.tests),
+        ignored: many("ignore", &config.ignore),
+    }
+}
+
+/// Reads a rules, decisions or RFC file. A zero byte is an error here, not a skip.
+fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String> {
+    let (text, fix) = match load_file(&root.join(rel)) {
+        Decoded::Text(text) => return Some(text),
+        Decoded::NotText => (
+            format!("{rel} has a zero byte, so it isn't text and its citations can't be read."),
+            "Save it as plain text, or take it out of precedent.toml.",
+        ),
+        Decoded::Failed(why) => (
+            format!("The file can't be read: {why}."),
+            "Save it as UTF-8 text, or take it out of precedent.toml.",
+        ),
+    };
+    problems.push(problem("unreadable-file", rel, None, text, fix));
+    None
+}
+
+fn cite(out: &mut Vec<Citation>, file: &str, kind: Kind, text: &str, first_line: usize) {
+    for found in citations::find(text) {
+        out.push(Citation {
+            file: file.to_string(),
+            line: first_line + found.line - 1,
+            kind,
+            cited: found.cited,
+        });
+    }
+}
+
+/// The RFC files in the folder, as number and file name, sorted by name. `None` when it can't be read.
+fn rfc_files(
+    root: &Path,
+    folder: &str,
+    problems: &mut Vec<Finding>,
+) -> Option<Vec<(String, String)>> {
+    let mut names: Vec<String> = Vec::new();
+    let mut add = |text: String| {
+        problems.push(problem("unreadable-file", folder, None, text, FIX_FOLDER));
+    };
+    match fs::read_dir(root.join(folder)) {
+        Ok(entries) => {
+            for entry in entries {
+                match entry {
+                    Ok(e) if !e.path().is_dir() => {
+                        names.push(e.file_name().to_string_lossy().into_owned())
+                    }
+                    Ok(_) => {}
+                    Err(e) => add(format!(
+                        "An entry in the RFC folder can't be read: {}.",
+                        e.kind()
+                    )),
+                }
+            }
+        }
+        Err(e) => {
+            add(format!("The RFC folder can't be read: {}.", e.kind()));
+            return None;
+        }
+    }
+    names.sort();
+    Some(
+        names
+            .into_iter()
+            .filter_map(|name| {
+                let number = RFC_FILE.captures(&name)?[1].to_string();
+                Some((number, name))
+            })
+            .collect(),
+    )
+}
+
+/// Reads the index and each RFC, and collects the citations of the accepted ones.
+fn read_rfcs(
+    root: &Path,
+    folder: &str,
+    files: Vec<(String, String)>,
+    citations: &mut Vec<Citation>,
+    problems: &mut Vec<Finding>,
+) -> RfcFolder {
+    let index_file = format!("{folder}/README.md");
+    // Only a missing index means no rows. A broken link or an unreadable one is reported by record().
+    let missing = matches!(
+        fs::symlink_metadata(root.join(&index_file)),
+        Err(ref e) if e.kind() == io::ErrorKind::NotFound
+    );
+    let index = if missing {
+        Some(Vec::new())
+    } else {
+        record(root, &index_file, problems).map(|t| records::index_rows(&t))
+    };
+    let index_readable = index.is_some();
+    let index = index.unwrap_or_default();
+    let mut rfcs = Vec::new();
+    for (number, name) in files {
+        let path = format!("{folder}/{name}");
+        let rows: Vec<IndexRow> = index
+            .iter()
+            .filter(|r| r.number == number)
+            .cloned()
+            .collect();
+        let text = record(root, &path, problems);
+        let header = text.as_deref().map(records::rfc_header);
+        let title = text
+            .as_deref()
+            .and_then(records::rfc_title)
+            .or_else(|| rows.iter().find_map(|r| r.title.clone()))
+            .unwrap_or(name);
+        let mut decisions: Vec<String> = Vec::new();
+        if let Some(header) = &header {
+            let named = header
+                .decisions
+                .iter()
+                .chain(rows.iter().flat_map(|r| &r.decisions));
+            for n in named {
+                if !decisions.contains(n) {
+                    decisions.push(n.clone());
+                }
+            }
+        }
+        let status = header.as_ref().map_or(Status::Unknown, |h| h.status);
+        if let (Status::Accepted, Some(text)) = (status, &text) {
+            cite(citations, &path, Kind::Rfc, &records::blank_code(text), 1);
+            for row in &rows {
+                cite(citations, &index_file, Kind::Rfc, &row.text, row.line);
+            }
+        }
+        rfcs.push(Rfc {
+            number,
+            title,
+            path,
+            read: header.is_some(),
+            status,
+            line: header.as_ref().map_or(1, |h| h.line),
+            built: header.and_then(|h| h.built),
+            decisions,
+            rows,
+        });
+    }
+    RfcFolder::Read {
+        rfcs,
+        index_readable,
+    }
+}
+
+/// Reads every code and test file once, and returns what each listed path holds.
+fn read_folders(
+    root: &Path,
+    config: &Config,
+    present: &Present,
+    citations: &mut Vec<Citation>,
+    problems: &mut Vec<Finding>,
+) -> (Vec<Folder>, LeftOut) {
+    let all: Vec<PathBuf> = present.code.iter().chain(&present.tests).cloned().collect();
+    // A record file is read once, as a record, even when a listed folder holds it.
+    let record_files = [present.rules, Some(&config.decisions)];
+    let without_rfcs: Vec<PathBuf> = present
+        .ignored
+        .iter()
+        .cloned()
+        .chain(
+            record_files
+                .into_iter()
+                .flatten()
+                .map(|l| files::normal(&l.path)),
+        )
+        .collect();
+    let skipped: Vec<PathBuf> = without_rfcs
+        .iter()
+        .cloned()
+        .chain(present.rfcs.map(|l| files::normal(&l.path)))
+        .collect();
+    let scan = files::scan(root, &all, &skipped);
+    for e in &scan.errors {
+        problems.push(problem(
+            "unreadable-file",
+            &label(&e.path),
+            None,
+            format!("The folder can't be read: {}.", e.why),
+            "Fix its permissions, or take it out of precedent.toml.",
+        ));
+    }
+    let mut left_out = LeftOut {
+        by_gitignore: scan.left_out,
+        ..LeftOut::default()
+    };
+    // Each file read, with how many citations it holds.
+    let mut read: BTreeMap<PathBuf, usize> = BTreeMap::new();
+    for path in &scan.files {
+        let full = root.join(path);
+        // A link to a folder is not followed.
+        if fs::symlink_metadata(&full).is_ok_and(|m| m.is_symlink())
+            && fs::metadata(&full).is_ok_and(|m| m.is_dir())
+        {
+            left_out.folder_links += 1;
+            continue;
+        }
+        let file = label(path);
+        match load_file(&full) {
+            Decoded::Text(text) => {
+                let kind = if present.tests.iter().any(|t| path.starts_with(t)) {
+                    Kind::Test
+                } else {
+                    Kind::Code
+                };
+                let before = citations.len();
+                cite(citations, &file, kind, &text, 1);
+                read.insert(path.clone(), citations.len() - before);
+            }
+            Decoded::NotText => left_out.not_text += 1,
+            Decoded::Failed(why) => {
+                let fix = if why.starts_with("it is a link") {
+                    "Remove the link, or point it at a file that exists."
+                } else {
+                    "Save it as UTF-8 text, or add its folder to ignore in precedent.toml."
+                };
+                problems.push(problem(
+                    "unreadable-file",
+                    &file,
+                    None,
+                    format!("The file can't be read: {why}."),
+                    fix,
+                ));
+            }
+        }
+    }
+    if present.rfcs.is_some() {
+        let with_rfcs: BTreeSet<PathBuf> = files::scan(root, &all, &without_rfcs).files;
+        left_out.in_rfcs = Some(with_rfcs.len() - scan.files.len());
+    }
+    let folders = all
+        .iter()
+        .map(|p| {
+            let under = read.iter().filter(|(r, _)| r.starts_with(p));
+            Folder {
+                path: label(p),
+                files: under.clone().count(),
+                citations: under.map(|(_, n)| n).sum(),
+            }
+        })
+        .collect();
+    (folders, left_out)
+}
+
+impl Repo {
+    /// Reads the repo at `root`. An `Err` means it couldn't be read at all, and says why.
+    pub fn load(root: &Path) -> Result<Repo, String> {
+        let config = config::load(root)?;
+        let mut problems = Vec::new();
+        let mut citations = Vec::new();
+        let present = present(root, &config, &mut problems);
+        let decisions_path = shown(&config.decisions);
+        let rfcs_path = config.rfcs.as_ref().map(shown).unwrap_or_default();
+
+        // RFC numbers come first, because every other file may cite them.
+        let rfc_names = present
+            .rfcs
+            .and_then(|_| rfc_files(root, &rfcs_path, &mut problems));
+
+        let decisions_text = present
+            .decisions
+            .and_then(|_| record(root, &decisions_path, &mut problems));
+        let decisions = decisions_text.as_deref().map(records::decisions);
+
+        let rules = present.rules.map(|l| {
+            let path = shown(l);
+            let text = record(root, &path, &mut problems);
+            if let Some(text) = &text {
+                cite(
+                    &mut citations,
+                    &path,
+                    Kind::Rules,
+                    &records::blank_code(text),
+                    1,
+                );
+            }
+            Rules {
+                path,
+                read: text.is_some(),
+            }
+        });
+        if let Some(text) = &decisions_text {
+            let blanked = records::blank_code(text);
+            cite(
+                &mut citations,
+                &decisions_path,
+                Kind::Decisions,
+                &blanked,
+                1,
+            );
+        }
+
+        let rfcs = match rfc_names {
+            Some(files) => read_rfcs(root, &rfcs_path, files, &mut citations, &mut problems),
+            None if config.rfcs.is_none() => RfcFolder::NotListed,
+            None => RfcFolder::Unavailable,
+        };
+
+        let (folders, left_out) =
+            read_folders(root, &config, &present, &mut citations, &mut problems);
+        let ignored = present.ignored.iter().map(|p| label(p)).collect();
+
+        Ok(Repo {
+            rules,
+            decisions_path,
+            decisions,
+            rfcs,
+            rfcs_path,
+            folders,
+            ignored,
+            left_out,
+            citations,
+            problems,
+            config,
+        })
+    }
+}
