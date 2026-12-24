@@ -399,7 +399,7 @@ fn a_repo_with_no_main_says_how_to_get_one() {
     stops(
         t.path(),
         &[
-            "git fetch origin main",
+            "git fetch origin main:refs/remotes/origin/main",
             "fetch-depth: 0",
             "git remote set-head origin <branch>",
         ],
@@ -756,4 +756,70 @@ fn impact_in_a_hook_reads_the_folder_it_runs_in() {
         "the hook should be given GIT_DIR"
     );
     assert_eq!(std::fs::read_to_string(&seen).unwrap(), unchanged);
+}
+
+/// Runs the command a message names, word for word, from `git` to the next full stop or comma.
+fn follow(cwd: &Path, message: &str, starting: &str, branch: &str) {
+    let from = message
+        .find(&format!("git {starting}"))
+        .unwrap_or_else(|| panic!("no git {starting} in {message}"));
+    let rest = &message[from..];
+    let end = [". ", ", ", ".\n", " to download"]
+        .iter()
+        .filter_map(|stop| rest.find(stop))
+        .min()
+        .unwrap();
+    let command = rest[..end].replace("<branch>", branch);
+    let args: Vec<&str> = command.split_whitespace().skip(1).collect();
+    git(cwd, &args);
+}
+
+/// A clone of a repo whose main branch is `main`, holding only the branch `work`.
+fn single_branch(main: &str, depth: &[&str]) -> (Temp, Temp) {
+    let source = Temp::new("impact-source");
+    init(source.path(), main);
+    files(&source, "");
+    commit(source.path(), "start");
+    git(source.path(), &["switch", "-q", "-c", "work"]);
+    commit(source.path(), "on work");
+    git(source.path(), &["switch", "-q", main]);
+    commit(source.path(), "main moves on");
+    let t = Temp::new("impact-single");
+    let url = format!("file://{}", source.path().display());
+    let mut args = vec!["clone", "-q", "--single-branch", "-b", "work"];
+    args.extend(depth);
+    args.extend([url.as_str(), "."]);
+    git(t.path(), &args);
+    (source, t)
+}
+
+// A clone of one branch doesn't track main, so the command has to say where to put it.
+#[test]
+fn the_printed_fetch_finds_main_in_a_clone_of_one_branch() {
+    let (_source, t) = single_branch("main", &[]);
+    let err = stops(t.path(), &["can't find a main branch"]);
+    follow(t.path(), &err, "fetch origin main", "");
+    assert!(text(t.path()).contains("No decision changed."));
+
+    // With one commit of history, there is one more command to follow.
+    let (_source, t) = single_branch("main", &["--depth=1"]);
+    let err = stops(t.path(), &["can't find a main branch"]);
+    follow(t.path(), &err, "fetch origin main", "");
+    let err = stops(t.path(), &["shallow"]);
+    follow(t.path(), &err, "fetch --unshallow", "");
+    assert!(text(t.path()).contains("No decision changed."));
+}
+
+#[test]
+fn the_printed_commands_find_a_main_branch_with_another_name() {
+    let (_source, t) = single_branch("trunk", &[]);
+    let err = stops(t.path(), &["another name"]);
+    let other = &err[err.find("another name").unwrap()..];
+    follow(t.path(), other, "fetch origin <branch>", "trunk");
+    follow(t.path(), other, "remote set-head", "trunk");
+    assert!(
+        text(t.path()).contains("where this branch left origin/trunk."),
+        "{}",
+        text(t.path())
+    );
 }

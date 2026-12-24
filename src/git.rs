@@ -88,7 +88,7 @@ fn commit(root: &Path, name: &str) -> Result<Option<String>, String> {
 fn no_main(root: &Path) -> Result<String, String> {
     let remotes = git(root, &["remote"])?;
     Ok(if printed(&remotes).lines().any(|r| r == "origin") {
-        "can't find a main branch to compare with. Run git fetch origin main. In CI, check out the full history (fetch-depth: 0). If your main branch has another name, run git remote set-head origin <branch>."
+        "can't find a main branch to compare with. Run git fetch origin main:refs/remotes/origin/main. In CI, check out the full history (fetch-depth: 0). If your main branch has another name, run git fetch origin <branch>:refs/remotes/origin/<branch>, then git remote set-head origin <branch>."
     } else {
         "can't find a main branch to compare with. This repository has no remote called origin, so run git branch main <commit>, naming the commit to compare with."
     }
