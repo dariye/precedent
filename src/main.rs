@@ -64,10 +64,7 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
         Command::Status { json } => (precedent::status(root, json)?, 0),
         Command::Coverage => (precedent::coverage(root)?, 0),
         Command::Impact { decision } => (precedent::impact(root, decision.as_deref())?, 0),
-        Command::Init { .. } => unreachable!("init runs before this"),
-        Command::Skill {
-            command: SkillCommand::Install,
-        } => (precedent::skill::install_bundled()?, 0),
+        Command::Init { .. } | Command::Skill { .. } => unreachable!("run before this"),
     })
 }
 
@@ -77,9 +74,15 @@ fn main() -> ExitCode {
         Command::Init { beads } => return precedent::init::run(beads),
         other => other,
     };
-    let ran = std::env::current_dir()
-        .map_err(|e| format!("can't tell which folder this is: {e}"))
-        .and_then(|root| run(command, &root));
+    let ran = match command {
+        // The skill goes in the home folder, so it doesn't matter where this is run from.
+        Command::Skill {
+            command: SkillCommand::Install,
+        } => precedent::skill::install_bundled().map(|said| (said, 0)),
+        other => std::env::current_dir()
+            .map_err(|e| format!("can't tell which folder this is: {e}"))
+            .and_then(|root| run(other, &root)),
+    };
     match ran {
         // A reader that stops early (such as `head`) is not a reason to change the result.
         Ok((text, code)) => match std::io::stdout().lock().write_all(text.as_bytes()) {

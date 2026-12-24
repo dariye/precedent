@@ -40,7 +40,7 @@ pub const FILES: &[(&str, &str)] = &[
 const FOLDER: &str = ".claude/skills/precedent";
 /// The skill this one takes over from. It is never touched.
 const OLD_FOLDER: &str = ".claude/skills/storyboard";
-const OLD_NOTE: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To remove the old one, delete that folder.";
+const OLD_NOTE: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove it.";
 /// The file an agent reads first. It carries the version.
 const START: &str = "SKILL.md";
 /// The list of what the last install wrote, in the skill's folder.
@@ -190,23 +190,33 @@ impl Target<'_> {
 
     fn no_list(&self) -> String {
         format!(
-            "{} is already there, and precedent can't tell what is in it. Nothing was changed. Move or delete that folder, {AGAIN}",
+            "{} is already there, and precedent can't tell what is in it. Nothing was changed. Move or delete that folder, {AGAIN} If a first install was stopped partway, the folder is safe to delete.",
             self.shown(&self.folder)
         )
     }
 
-    /// Why a folder above the skill can't be written in, when a link there leads nowhere.
-    fn broken_link_above(&self) -> Option<String> {
+    /// What is in the way above the skill: a file where a folder belongs, or a link to nothing.
+    fn blocked_above(&self) -> Option<String> {
         self.folder.ancestors().skip(1).find_map(|path| {
+            if path.exists() {
+                let file = !path.is_dir();
+                return file.then(|| format!("{} isn't a folder", self.shown(path)));
+            }
             let target = fs::read_link(path).ok()?;
-            (!path.exists()).then(|| {
-                format!(
-                    "{} is a link to {}, which doesn't exist",
-                    self.shown(path),
-                    target.display()
-                )
-            })
+            Some(format!(
+                "{} is a link to {}, which doesn't exist",
+                self.shown(path),
+                target.display()
+            ))
         })
+    }
+
+    /// Why the skill's folder can't be made or looked at.
+    fn cant_reach(&self, verb: &str, error: &io::Error) -> String {
+        match self.blocked_above() {
+            Some(why) => self.cant("write", &self.folder, &why),
+            None => self.cant(verb, &self.folder, &error.kind().to_string()),
+        }
     }
 
     /// The list from the last install. Without one that can be used, nothing here is touched.
@@ -214,12 +224,18 @@ impl Target<'_> {
         let path = self.folder.join(LIST);
         match fs::symlink_metadata(&path) {
             Ok(meta) if meta.is_symlink() => Err(self.link(&path)),
-            Ok(meta) if meta.is_file() => fs::read(&path)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<List>(&bytes).ok())
-                .filter(|list| list.files.keys().all(|p| inside(p) && p != LIST))
-                .map(|list| list.files)
-                .ok_or_else(|| self.no_list()),
+            Ok(meta) if meta.is_file() => {
+                let bytes =
+                    fs::read(&path).map_err(|e| self.cant("read", &path, &e.kind().to_string()))?;
+                serde_json::from_slice::<List>(&bytes)
+                    .ok()
+                    .filter(|list| list.files.keys().all(|p| inside(p) && p != LIST))
+                    .map(|list| list.files)
+                    .ok_or_else(|| self.no_list())
+            }
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                Err(self.cant("read", &path, &e.kind().to_string()))
+            }
             _ => Err(self.no_list()),
         }
     }
@@ -374,7 +390,7 @@ impl Target<'_> {
     fn install(&self, wanted: &Wanted) -> Result<String, String> {
         let (listed, first) = match fs::symlink_metadata(&self.folder) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => (BTreeMap::new(), true),
-            Err(e) => return Err(self.cant("read", &self.folder, &e.kind().to_string())),
+            Err(e) => return Err(self.cant_reach("read", &e)),
             Ok(meta) if meta.is_symlink() => return Err(self.link(&self.folder)),
             Ok(meta) if !meta.is_dir() => return Err(self.in_the_way(&self.folder)),
             Ok(_) => (self.list()?, false),
@@ -385,11 +401,7 @@ impl Target<'_> {
         let mut made = Made::default();
         let done = made
             .folders(&self.folder)
-            .map_err(|e| {
-                let why = self.broken_link_above();
-                let why = why.unwrap_or_else(|| e.kind().to_string());
-                self.cant("write", &self.folder, &why)
-            })
+            .map_err(|e| self.cant_reach("write", &e))
             .and_then(|()| self.write(&listed, wanted, &mut made, first));
         let folder = self.shown(&self.folder);
         match done {

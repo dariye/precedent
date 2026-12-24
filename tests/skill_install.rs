@@ -33,8 +33,8 @@ In Claude Code, type /precedent to start. For another agent, see the README.\n";
 const UPDATED: &str = "Updated the precedent skill in ~/.claude/skills/precedent.\n";
 const CURRENT: &str = "The precedent skill is already installed and up to date.\n";
 const EDITED_END: &str = "To keep your changes, move the files somewhere else. If you don't need them, delete them. Then run precedent skill install again.";
-const OLD_SKILL: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To remove the old one, delete that folder.";
-const NO_LIST: &str = "~/.claude/skills/precedent is already there, and precedent can't tell what is in it. Nothing was changed. Move or delete that folder, then run precedent skill install again.";
+const OLD_SKILL: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove it.";
+const NO_LIST: &str = "~/.claude/skills/precedent is already there, and precedent can't tell what is in it. Nothing was changed. Move or delete that folder, then run precedent skill install again. If a first install was stopped partway, the folder is safe to delete.";
 
 fn folder(home: &Temp) -> PathBuf {
     home.path().join(".claude/skills/precedent")
@@ -653,6 +653,61 @@ fn a_file_called_storyboard_is_not_the_old_skill() {
     let home = Temp::new("old-file");
     home.write(".claude/skills/storyboard", "Mine.\n");
     assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), INSTALLED);
+}
+
+// The cause is permission, so it isn't said that the contents are unknown.
+#[test]
+fn a_list_or_folder_that_cant_be_read_says_so() {
+    let home = Temp::new("unreadable");
+    install(&home, FIRST, "1.0.0").unwrap();
+    let list = folder(&home).join(".installed.json");
+    for (path, mode) in [(folder(&home), 0o755), (list, 0o644)] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        let said = install(&home, SECOND, "2.0.0");
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        assert_eq!(
+            said,
+            Err("can't read ~/.claude/skills/precedent/.installed.json: permission denied. Fix that, then run precedent skill install again.".to_string()),
+            "{path:?}"
+        );
+    }
+}
+
+#[test]
+fn a_file_in_place_of_a_folder_above_the_skill_is_named() {
+    for above in [".claude", ".claude/skills"] {
+        let home = Temp::new("file-above");
+        home.write(above, "Mine.\n");
+        stops(
+            &home,
+            FIRST,
+            &format!(
+                "can't write ~/.claude/skills/precedent: ~/{above} isn't a folder. Fix that, then run precedent skill install again."
+            ),
+        );
+    }
+}
+
+// The skill goes in the home folder, so it doesn't matter where this is run from.
+#[test]
+fn a_deleted_current_folder_doesnt_stop_it() {
+    let home = Temp::new("deleted-cwd");
+    let cwd = home.path().join("gone");
+    fs::create_dir(&cwd).unwrap();
+    let out = Command::new("sh")
+        .args([
+            "-c",
+            "cd \"$1\" && rmdir \"$1\" && \"$2\" skill install",
+            "sh",
+        ])
+        .arg(&cwd)
+        .arg(env!("CARGO_BIN_EXE_precedent"))
+        .env("HOME", home.path())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), INSTALLED);
 }
 
 // RFC 0003, "A storyboard folder beside the target is still there after the install".
