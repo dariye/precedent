@@ -7,8 +7,8 @@ Nothing here has been run yet. Steps marked **maintainer** are done by hand, by 
 ## Settle these first
 
 - **What history goes public.** Some commits on `main` carry a personal email address, and some files name other repos of the maintainer's. Both stay in the history when the files are edited. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
-- **The CI job `init` writes.** The rules say that after the first release `init` writes `.github/workflows/precedent.yml`. It isn't built. Build it before the first release, or change the rule. The first release can't go out until one of the two is done.
 - **The owner's name in install addresses.** The rules say precedent names no user in its code or output, and an install address has to. Allow that in the rule, or move the repo to an organisation before the first release. The address is hard to change later.
+- **The CI job `init` writes.** The rules say that after the first release `init` writes `.github/workflows/precedent.yml`. It isn't built. Build it before the first release, or change the rule. The first release can't go out until one of the two is done.
 
 The first two questions can change the repo's address. If it changes, update `repository` in `Cargo.toml`, `tap` in `dist-workspace.toml`, the links in the README, and run `dist generate`.
 
