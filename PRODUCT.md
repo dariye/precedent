@@ -55,7 +55,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - A hook that isn't executable gets the block and keeps its mode, and `init` says git won't run it (§23).
 - When `precedent.toml` is already there, `init` detects nothing and writes no decisions file (§23).
 - `init --beads` runs `bd` only in the main checkout of a git repo, with usage reporting off, and never changes the user's own `bd` settings (§14, §23).
-- `init` exits with code 0 when it finished, 1 when `bd` failed and 2 when it couldn't write (§23).
+- Inside git's own folder or a bare repo, `init` writes nothing. In a worktree of a bare repo, `init --beads` says there is no main checkout and leaves beads alone (§23).
+- `init` exits with code 0 when it finished, 1 when `bd` failed and 2 when it couldn't run or couldn't write (§23).
 - Until the first release, `init` prints the commands to run in CI. After it, `init` writes `.github/workflows/precedent.yml` for a repo with a `.github` folder or a GitHub remote, and never edits another workflow (§23).
 - `skill install` takes no flags. It writes the skill to `.claude/skills/precedent` in the home folder of whoever runs it. It never removes `storyboard`, and says when the old skill is still there and how to remove it (§24).
 - The skill's files are bundled in the binary and carry its version. Installing again replaces the files nobody edited. At an edited file it stops, changes nothing, names the file and says to move or delete it (§24).

@@ -42,13 +42,19 @@ pub fn setup(root: &Path, git: &Git) -> Beads {
                     .to_string(),
             );
         }
-        Git::Failed(_) => {
+        // `init` stops before this inside git's own folder.
+        Git::Failed(_) | Git::NoFiles => {
             return Beads::Left(
                 "Beads wasn't set up, because git couldn't read this repo.".to_string(),
             );
         }
     };
     let main = repo.main_checkout();
+    if repo.bare && !has_beads(&repo.top) {
+        return Beads::Left(
+            "Beads wasn't set up, because this repo has no main checkout.".to_string(),
+        );
+    }
     if has_beads(&repo.top) || has_beads(main) {
         return Beads::Left(ALREADY.to_string());
     }

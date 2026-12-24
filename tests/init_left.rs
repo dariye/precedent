@@ -315,6 +315,33 @@ fn a_hook_that_is_not_a_file_is_left_alone_and_never_opened() {
 }
 
 #[test]
+fn inside_gits_own_folder_nothing_is_written() {
+    let says = "precedent: this is git's own folder, so nothing was written. Run precedent init where your files are.\n";
+    let w = repo("dotgit");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["clone", "-q", "--bare", ".", "../bare.git"]);
+    for folder in [
+        w.repo().join(".git"),
+        w.repo().join(".git/hooks"),
+        w.root.join("bare.git"),
+    ] {
+        let before: Vec<_> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        let ran = w.precedent_in(&folder, &["init", "--beads"]);
+        assert_eq!(ran.code, 2, "{}", ran.both());
+        assert_eq!((ran.out.as_str(), ran.err.as_str()), ("", says));
+        let after: Vec<_> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(before, after);
+    }
+}
+
+#[test]
 fn a_broken_repo_is_not_called_no_repo() {
     let w = World::new("brokenrepo");
     w.write(".git", "gitdir: /nowhere/at/all\n");
@@ -322,7 +349,14 @@ fn a_broken_repo_is_not_called_no_repo() {
         &w,
         "The hook was left alone because git couldn't read this repo.\n",
     );
-    assert!(ran.out.contains("not a git repository"), "{}", ran.both());
+    // Ours first, then git's, named as git's.
+    assert!(
+        ran.out.contains(
+            "The hook was left alone because git couldn't read this repo.\nGit said: fatal: not a git repository"
+        ),
+        "{}",
+        ran.both()
+    );
 
     let w = repo("nogit");
     fs::remove_file(w.root.join("tools/git")).unwrap();

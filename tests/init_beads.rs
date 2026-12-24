@@ -277,6 +277,24 @@ fn in_a_worktree_or_a_subfolder_bd_is_not_run() {
     );
 }
 
+// A bare repo with worktrees has nowhere to keep beads.
+#[test]
+fn a_worktree_of_a_bare_repo_has_no_main_checkout_to_go_to() {
+    let w = repo("barebeads");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["clone", "-q", "--bare", ".", "../bare.git"]);
+    let bare = w.root.join("bare.git");
+    w.git_in(&bare, &["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let tree = w.root.join("tree");
+    not_run(
+        &w,
+        &tree,
+        "Beads wasn't set up, because this repo has no main checkout.\n",
+    );
+    assert!(!bare.join(".beads").exists());
+}
+
 #[test]
 fn without_the_flag_bd_is_never_run() {
     let w = repo("noflag");

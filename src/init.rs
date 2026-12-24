@@ -56,6 +56,12 @@ pub fn run(with_beads: bool) -> ExitCode {
 
 fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     let git = Git::look(root);
+    if matches!(git, Git::NoFiles) {
+        return said.fail(
+            2,
+            "precedent: this is git's own folder, so nothing was written. Run precedent init where your files are.",
+        );
+    }
     let kept = fs::symlink_metadata(root.join("precedent.toml")).is_ok();
     let guess = if kept {
         None
@@ -111,8 +117,8 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
             }
         }
         (Git::Failed(why), _) => {
-            said.line(why);
             said.line("The hook was left alone because git couldn't read this repo.");
+            said.line(why);
         }
         _ => said.line("This isn't a git repo, so no hook was added."),
     }

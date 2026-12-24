@@ -9,6 +9,8 @@ pub enum Git {
     None,
     /// There is a repo, or there may be one, but git couldn't say. Holds git's own message.
     Failed(String),
+    /// Inside git's own folder, or in a bare repo, where there are no working files.
+    NoFiles,
     Repo(Repo),
 }
 
@@ -23,15 +25,20 @@ pub struct Repo {
     git_dir: PathBuf,
     /// Every worktree of the repo, the main one first.
     pub worktrees: Vec<PathBuf>,
+    /// The first of those is a bare repo, so there is no main checkout.
+    pub bare: bool,
     /// This folder from the top, empty at the top.
     prefix: String,
 }
 
 /// The lines git prints for `args`, run in `root`.
 fn lines(root: &Path, args: &[&str]) -> Result<Vec<String>, String> {
-    let out = run(root, args).map_err(|e| format!("git couldn't be run: {e}"))?;
+    let out = run(root, args).map_err(|e| format!("git couldn't be run: {}", e.kind()))?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        return Err(format!(
+            "Git said: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
     }
     match String::from_utf8(out.stdout) {
         Ok(text) => Ok(text.lines().map(str::to_string).collect()),
@@ -62,7 +69,10 @@ impl Repo {
             return Err("git didn't say where its hooks are".to_string());
         };
         let prefix = lines(root, &["rev-parse", "--show-prefix"])?.concat();
-        let worktrees = lines(&top, &["worktree", "list", "--porcelain"])?
+        let listed = lines(&top, &["worktree", "list", "--porcelain"])?;
+        // The entries are parted by empty lines.
+        let bare = listed.iter().take_while(|l| !l.is_empty()).any(|l| l == "bare");
+        let worktrees = listed
             .iter()
             .filter_map(|line| line.strip_prefix("worktree "))
             .map(PathBuf::from)
@@ -73,6 +83,7 @@ impl Repo {
             prefix: prefix.trim_end_matches('/').to_string(),
             git_dir: PathBuf::from(git_dir),
             worktrees,
+            bare,
             top,
         })
     }
@@ -113,24 +124,25 @@ impl Git {
     pub fn look(root: &Path) -> Git {
         let inside = match run(root, &["rev-parse", "--is-inside-work-tree"]) {
             Ok(out) => out,
-            Err(e) => return Git::Failed(format!("git couldn't be run: {e}")),
+            Err(e) => return Git::Failed(format!("git couldn't be run: {}", e.kind())),
         };
-        if inside.status.success() && inside.stdout.starts_with(b"true") {
-            return Repo::look(root).map_or_else(Git::Failed, Git::Repo);
+        if inside.status.success() {
+            return if inside.stdout.starts_with(b"true") {
+                Repo::look(root).map_or_else(Git::Failed, Git::Repo)
+            } else {
+                Git::NoFiles
+            };
         }
         // Git answers "not a repo" and "I won't read this repo" with the same exit code.
-        if !inside.status.success()
-            && !root
-                .ancestors()
-                .any(|a| a.join(".git").symlink_metadata().is_ok())
+        if !root
+            .ancestors()
+            .any(|a| a.join(".git").symlink_metadata().is_ok())
         {
             return Git::None;
         }
-        let said = String::from_utf8_lossy(&inside.stderr).trim().to_string();
-        Git::Failed(if said.is_empty() {
-            "this folder has no working files, because it is inside git's own folder".to_string()
-        } else {
-            said
-        })
+        Git::Failed(format!(
+            "Git said: {}",
+            String::from_utf8_lossy(&inside.stderr).trim()
+        ))
     }
 }
