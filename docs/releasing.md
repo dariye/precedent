@@ -28,7 +28,7 @@ About step 3: the form only appears once `release.yml` is on `main`. `dry-run` b
 
 About step 5: the tap needs its README, because the release checks the repo out and an empty repo has nothing to check out.
 
-About step 6: make a fine-grained token for `homebrew-tap` only, with Contents set to read and write. Give it an end date and note the date somewhere you will see it. Don't use a classic token with the `repo` scope, which can write to every repo you have.
+About step 6: the token must be for the tap only. dist passes every secret of this repo to the crates.io job, so that job can read this token too, and a wider token would give it more than it should ever have. Make a fine-grained token for `homebrew-tap` only, with Contents set to read and write. Give it an end date and note the date somewhere you will see it. Don't use a classic token with the `repo` scope, which can write to every repo you have.
 
 ### The release pull request
 
@@ -86,4 +86,4 @@ If a release is bad, delete the GitHub release and its tag, revert the formula i
 - `.leak-allow` holds one line: the public bot address dist writes into `release.yml`.
 - An archive built on your own machine holds your home folder's path. Never upload one. Release only what GitHub builds.
 
-Two things dist writes into `release.yml` that can't be changed by hand: the release jobs download dist's install script and run it without checking a checksum, and the crates.io job is handed all the repo's secrets.
+Two things dist writes into `release.yml` that can't be changed by hand: the release jobs download dist's install script and run it without checking a checksum, and the crates.io job is handed all the repo's secrets. That is why the tap token must reach the tap and nothing else. Any other secret you add to this repo reaches that job too.

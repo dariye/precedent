@@ -158,7 +158,9 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     said.line(
         "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.",
     );
-    said.line("precedent isn't released yet, so CI has to build it from source first.");
+    said.line(
+        "CI needs precedent installed first. The Install part of precedent's README says how.",
+    );
 }
 
 /// `wrote` is whether this run wrote anything else.
