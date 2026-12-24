@@ -1,8 +1,16 @@
 [package]
 name = "precedent"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 description = "Checks that rules, decisions, RFCs, code and tests agree."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/dariye/precedent"
+readme = "README.md"
+keywords = ["decisions", "rfc", "specification", "agents", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+# What goes in the package. The skill's files are built into the binary.
+include = ["/src/**", "/skill/**", "/README.md", "/LICENSE-*", "/Cargo.lock"]
+# The lock on crates.io until the first release. See docs/releasing.md.
 publish = false
 autoexamples = false
 
@@ -14,3 +22,11 @@ regex = "1.13.2"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
 toml = "1.2.3"
+
+# dist skips a package with publish = false unless it says this.
+[package.metadata.dist]
+dist = true
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
