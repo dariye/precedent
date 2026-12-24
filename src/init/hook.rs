@@ -341,8 +341,21 @@ fn without_block(
     (Some(change), vec![says])
 }
 
+/// `.husky/_` by name, since it isn't in git and may be cleaned away, or any folder `_` with
+/// husky's own `h` in it.
 fn is_husky(repo: &Repo) -> bool {
-    repo.hooks.file_name().is_some_and(|n| n == "_") && repo.hooks.join("h").is_file()
+    repo.hooks.ends_with(".husky/_")
+        || (repo.hooks.file_name().is_some_and(|n| n == "_") && repo.hooks.join("h").is_file())
+}
+
+/// Whether husky is here but not set up: once it is, git looks for hooks somewhere else.
+fn husky_to_come(repo: &Repo) -> bool {
+    let husky = repo.top.join(".husky");
+    husky.is_dir()
+        && !is_husky(repo)
+        && !real(&repo.hooks)
+            .zip(real(&husky))
+            .is_some_and(|(hooks, husky)| hooks.starts_with(husky))
 }
 
 /// Git skips a hook that isn't executable. A path that doesn't exist counts as one that will.
@@ -418,6 +431,9 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
                     .push(format!("Commit {name} so others get it too."));
             }
         }
+    }
+    if (plan.change.is_some() || marks == Marks::Whole) && husky_to_come(repo) {
+        plan.says.push("This repo has a .husky folder. Once husky is set up, git stops using this hook. Run precedent init again then.".to_string());
     }
     plan
 }

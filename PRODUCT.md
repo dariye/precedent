@@ -51,6 +51,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - With no decisions file, `init` writes a `DECISIONS.md` with a title, one line on what goes in it, and no entry (§23).
 - `init` adds a marked block to the `pre-commit` hook, right after its first line. The block runs `precedent check` and stops the commit when that exits with anything but 0. When `precedent` isn't installed, or the branch has no `precedent.toml`, the block says nothing was checked and lets the commit through (§23).
 - `init` leaves the hook alone and says what to do when the hook isn't a shell script, passes itself to another program, is a link, has Windows line endings, holds only part of the block, is one husky rewrites, or is in a folder outside the repo and its worktrees. It does the same in a subfolder of a git repo, because git runs hooks from the top (§23).
+- A hooks folder that ends in `.husky/_` is husky's, even when husky's files are gone. When a repo has a `.husky` folder that git doesn't take its hooks from yet, `init` says the hook it added to will stop running once husky is set up (§23).
 - A hook that isn't executable gets the block and keeps its mode, and `init` says git won't run it (§23).
 - When `precedent.toml` is already there, `init` detects nothing and writes no decisions file (§23).
 - `init --beads` runs `bd` only in the main checkout of a git repo, with usage reporting off, and never changes the user's own `bd` settings (§14, §23).

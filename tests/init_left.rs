@@ -215,6 +215,44 @@ fn husky_hooks_are_left_alone_and_its_own_file_is_named() {
     left_alone(&w, ".husky/pre-commit already runs precedent check.\n");
 }
 
+const HUSKY_LATER: &str = "This repo has a .husky folder. Once husky is set up, git stops using this hook. Run precedent init again then.\n";
+
+// A fresh clone, before `npm install`: git still uses its own hooks, and soon won't.
+#[test]
+fn a_husky_repo_that_is_not_set_up_yet_is_told_that_the_hook_will_stop_running() {
+    let w = repo("huskylater");
+    w.write(".husky/pre-commit", "npm test\n");
+    let ran = w.init();
+    assert!(
+        ran.out.contains("Added precedent check to .git/hooks/pre-commit."),
+        "{}",
+        ran.both()
+    );
+    assert!(ran.out.contains(HUSKY_LATER), "{}", ran.both());
+    let again = w.init();
+    assert!(again.out.contains("already runs"), "{}", again.both());
+    assert!(again.out.contains(HUSKY_LATER), "{}", again.both());
+
+    // Hooks kept in `.husky` itself stay the ones git uses.
+    let w = repo("huskyold");
+    w.write(".husky/pre-commit", "#!/bin/sh\nnpm test\n");
+    w.git(&["config", "core.hooksPath", ".husky"]);
+    let ran = w.init();
+    assert!(!ran.out.contains("Once husky"), "{}", ran.both());
+}
+
+// `.husky/_` is not in git, so it can be cleaned away while git still points at it.
+#[test]
+fn husky_is_known_by_its_folder_even_when_its_files_are_gone() {
+    let w = repo("huskygone");
+    w.git(&["config", "core.hooksPath", ".husky/_"]);
+    let ran = left_alone(
+        &w,
+        "Husky rewrites its hooks on every install, so the hook was left alone.\nPaste these lines at the top of .husky/pre-commit, or create that file with them:\n",
+    );
+    assert!(!w.has(".husky"), "{}", ran.both());
+}
+
 #[test]
 fn a_hooks_folder_outside_the_repo_is_left_alone() {
     let outside = "outside this repo, so they were left alone.\n";
