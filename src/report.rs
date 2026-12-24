@@ -34,7 +34,18 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
         .iter()
         .find(|p| p.file == "precedent.toml" && p.line == Some(repo.config.decisions.line));
     Err(match listed {
-        Some(p) if p.kind != "missing-path" => format!("{} {}", p.problem, p.fix),
+        Some(p) if p.kind != "missing-path" => {
+            // `check` ends its sentence with why the file couldn't be reached.
+            let why = p
+                .problem
+                .rsplit(": ")
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches('.');
+            format!(
+                "precedent.toml lists {path} as the decisions file, but it can't be read: {why}. Fix the permissions on it and the folders above it, then run this again."
+            )
+        }
         _ => format!(
             "precedent.toml lists {path} as the decisions file, but there is no such file. Create it, or point decisions at your file of numbered entries."
         ),

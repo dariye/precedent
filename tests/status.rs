@@ -303,3 +303,25 @@ fn status_points_at_check_for_more_than_one_warning() {
         "{out}"
     );
 }
+
+// The decisions key is required, so taking the file out of precedent.toml can't be the advice.
+#[test]
+fn a_decisions_file_behind_a_locked_folder_says_to_fix_the_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = Temp::new("status-locked");
+    t.write("precedent.toml", "decisions = \"docs/log.md\"\n");
+    t.write("docs/log.md", "# Decisions\n");
+    let docs = t.path().join("docs");
+    let mode = |m| std::fs::set_permissions(&docs, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    let out = run(t.path(), &["status"]);
+    mode(0o755);
+    assert_eq!(
+        (out.code, out.err.as_str()),
+        (
+            2,
+            "precedent: precedent.toml lists docs/log.md as the decisions file, but it can't be read: permission denied. Fix the permissions on it and the folders above it, then run this again.\n"
+        )
+    );
+    assert_eq!(run(t.path(), &["status"]).code, 0);
+}
