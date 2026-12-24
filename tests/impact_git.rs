@@ -866,3 +866,34 @@ fn an_older_git_never_fetches_a_missing_file_either() {
     assert_eq!(out.status.code(), Some(2));
     assert!(!has(t.path(), &blob), "impact fetched it");
 }
+
+/// Deletes one object, as a damaged repository would have lost it.
+fn lose(cwd: &Path, rev: &str) {
+    let object = git(cwd, &["rev-parse", rev]);
+    let file = cwd
+        .join(".git/objects")
+        .join(&object[..2])
+        .join(&object[2..]);
+    std::fs::remove_file(file).unwrap();
+}
+
+// A main that can't be read is not a main that isn't there, so no older one stands in (§22).
+#[test]
+fn a_damaged_main_or_branch_stops_impact() {
+    let t = repo();
+    commit(t.path(), "newer");
+    git(t.path(), &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(t.path(), &["switch", "-q", "main"]);
+    lose(t.path(), "refs/remotes/origin/main");
+    stops(
+        t.path(),
+        &["can't read the commit", "origin/main", "git says", "Clone"],
+    );
+
+    // HEAD's own commit is gone, so the branch does have commits.
+    let t = repo();
+    commit(t.path(), "newer");
+    lose(t.path(), "HEAD");
+    let err = stops(t.path(), &["can't read the commit", "HEAD", "Clone"]);
+    assert!(!err.contains("no commits yet"), "{err}");
+}

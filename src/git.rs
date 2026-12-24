@@ -81,10 +81,26 @@ fn found(root: &Path, args: &[&str]) -> Result<Option<String>, String> {
     }
 }
 
-/// The commit a name stands for, or `None` when there is no such name.
+/// The commit a name stands for, or `None` when there is no such name. A name whose commit can't
+/// be read is an `Err`, so that no other name stands in for it.
 fn commit(root: &Path, name: &str) -> Result<Option<String>, String> {
-    let name = format!("{name}^{{commit}}");
-    found(root, &["rev-parse", "--verify", "--quiet", &name])
+    if found(root, &["rev-parse", "--verify", "--quiet", name])?.is_none() {
+        return Ok(None);
+    }
+    let out = git(
+        root,
+        &["rev-parse", "--verify", &format!("{name}^{{commit}}")],
+    )?;
+    if out.status.success() {
+        return Ok(Some(printed(&out)));
+    }
+    let shown = name
+        .trim_start_matches("refs/remotes/")
+        .trim_start_matches("refs/heads/");
+    Err(format!(
+        "can't read the commit {shown} points at, so this repository may be damaged. Clone it again, then run this again. {}",
+        said(&out)
+    ))
 }
 
 fn no_main(root: &Path) -> Result<String, String> {
