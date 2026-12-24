@@ -168,6 +168,37 @@ pub(crate) fn base(root: &Path) -> Result<Base, String> {
     }
 }
 
+/// A word a shell takes as it stands, quoted when it has to be.
+fn word(text: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "_./-:".contains(c);
+    if text.chars().all(plain) {
+        text.to_string()
+    } else {
+        format!("'{}'", text.replace('\'', r"'\''"))
+    }
+}
+
+/// What to say when git can't hand over a file it lists. A partial clone can download it, and
+/// anywhere else it is lost.
+fn lost(root: &Path, commit: &str, path: &str, out: &Output) -> Result<String, String> {
+    let promisor = found(
+        root,
+        &["config", "--get-regexp", r"^remote\..*\.promisor$"],
+    )?;
+    let short = commit.get(..7).unwrap_or(commit);
+    Ok(if promisor.is_some_and(|p| p.ends_with("true")) {
+        let name = word(&format!("{short}:./{path}"));
+        format!(
+            "can't read {path} as it was at {short}, because this clone may have left it out. Run git show {name} to download it, then run this again."
+        )
+    } else {
+        format!(
+            "can't read {path} as it was at {short}, so this repository may be damaged. Clone it again, then run this again. {}",
+            said(out)
+        )
+    })
+}
+
 /// A path in a commit.
 pub(crate) enum Then {
     Missing,
@@ -179,14 +210,13 @@ pub(crate) enum Then {
 /// Reads `path`, relative to `root` with `/` between parts, as it was in `commit`. Only a path that
 /// isn't there is `Missing`. Anything git can't hand over is an `Err`.
 pub(crate) fn read(root: &Path, commit: &str, path: &str) -> Result<Then, String> {
-    let cant = |why: String| format!("can't read {path} as it was at the base. {why}");
     let parts: Vec<&str> = path.split('/').collect();
     for end in 1..=parts.len() {
         // `./` makes git start from this folder, not from the top of the repository.
         let here = format!("./{}", parts[..end].join("/"));
         let out = git(root, &["ls-tree", commit, "--", &here])?;
         if !out.status.success() {
-            return Err(cant(said(&out)));
+            return Err(lost(root, commit, path, &out)?);
         }
         let listing = printed(&out);
         let mode = listing.split_whitespace().next();
@@ -198,13 +228,17 @@ pub(crate) fn read(root: &Path, commit: &str, path: &str) -> Result<Then, String
             Some("100644" | "100755") if last => {}
             // A file where a folder should be: the path wasn't there.
             Some("100644" | "100755") => return Ok(Then::Missing),
-            Some(_) => return Err(cant("It wasn't a file there.".to_string())),
+            Some(_) => {
+                return Err(format!(
+                    "can't read {path} as it was at the base. It wasn't a file there."
+                ));
+            }
         }
     }
     let name = format!("{commit}:./{path}");
     let out = git(root, &["cat-file", "blob", &name])?;
     if !out.status.success() {
-        return Err(cant(said(&out)));
+        return Err(lost(root, commit, path, &out)?);
     }
     Ok(Then::File(out.stdout))
 }

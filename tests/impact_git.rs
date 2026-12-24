@@ -782,8 +782,13 @@ fn follow(cwd: &Path, message: &str, starting: &str, branch: &str) {
         .min()
         .unwrap();
     let command = rest[..end].replace("<branch>", branch);
-    let args: Vec<&str> = command.split_whitespace().skip(1).collect();
-    git(cwd, &args);
+    // Through a shell, so the quoting in it is tried too.
+    let out = clean("sh", cwd, &["-c", &command]).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{command}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 /// A clone of a repo whose main branch is `main`, holding only the branch `work`.
@@ -896,4 +901,63 @@ fn a_damaged_main_or_branch_stops_impact() {
     lose(t.path(), "HEAD");
     let err = stops(t.path(), &["can't read the commit", "HEAD", "Clone"]);
     assert!(!err.contains("no commits yet"), "{err}");
+}
+
+// The file a clone left out is named, with the command that downloads it (§21).
+#[test]
+fn the_printed_command_downloads_what_a_partial_clone_left_out() {
+    for (filter, first) in [
+        ("blob:none", "DECISIONS.md"),
+        ("tree:0", "precedent.toml"),
+    ] {
+        let (_source, t, _) = partial(filter);
+        let mut err = stops(t.path(), &[&format!("can't read {first} as it was at ")]);
+        // Each run names the next file that is missing, and there are two that could be.
+        for _ in 0..2 {
+            follow(t.path(), &err, "show", "");
+            let out = precedent(t.path(), &["impact"]);
+            if out.code == 0 {
+                err.clear();
+                assert!(out.out.contains("changed: Loan length"), "{}", out.out);
+                break;
+            }
+            err = out.err;
+        }
+        assert_eq!(err, "", "{filter}");
+    }
+}
+
+// The command is typed into a shell, so a space in the path must not split it.
+#[test]
+fn the_printed_command_works_for_a_path_with_a_space() {
+    let source = repo();
+    git(source.path(), &["config", "uploadpack.allowFilter", "true"]);
+    let at = "docs/the log.md";
+    base_with(&source, || {
+        source.write(at, log(&[entry(1, "Loan length", "Two weeks.")]));
+        source.write(
+            "precedent.toml",
+            CONFIG.replace("DECISIONS.md", at),
+        );
+    });
+    source.write(at, log(&[entry(1, "Loan length", "Three weeks.")]));
+    commit(source.path(), "longer loans");
+    git(source.path(), &["switch", "-q", "main"]);
+    let t = Temp::new("impact-space");
+    let url = format!("file://{}", source.path().display());
+    git(
+        t.path(),
+        &[
+            "clone",
+            "-q",
+            "--filter=blob:none",
+            "-b",
+            "work",
+            &url,
+            ".",
+        ],
+    );
+    let err = stops(t.path(), &["can't read docs/the log.md"]);
+    follow(t.path(), &err, "show", "");
+    assert!(text(t.path()).contains("changed: Loan length"));
 }
