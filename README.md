@@ -6,7 +6,37 @@ A product built by many agents has a big organisation's communication problem. D
 
 precedent is a way of writing those decisions down, a command-line tool that checks them, and a skill for the judgement calls. The tool will find code and tests citing a decision that's gone, show what a changed decision touches, and list decisions no test cites.
 
-**Status:** not released yet. `init`, `check`, `status`, `impact`, `coverage` and `skill install` work from source: run `cargo install --locked --path .` here to put `precedent` on your path, then run it from the root of your repo. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
+**Status:** not released yet. `init`, `check`, `status`, `impact`, `coverage` and `skill install` work from source: [build it from source](#build-from-source), then run `precedent` from the root of your repo. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
+
+## Install
+
+These work from the first release. Until then, [build it from source](#build-from-source).
+
+On Mac or Linux:
+
+```
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh
+```
+
+It goes in `~/.cargo/bin`, and you don't need Rust. Open a new terminal, then run `precedent --version`. If an agent or a script can't find it, add `~/.cargo/bin` to its PATH.
+
+Or use one of these:
+
+- Homebrew: `brew install dariye/tap/precedent`
+- mise: `mise use -g github:dariye/precedent`
+- Rust: `cargo install precedent --locked`
+
+## Build from source
+
+This works today. You need Rust from [rustup.rs](https://rustup.rs), which picks up the version this repo pins by itself.
+
+```
+git clone https://github.com/dariye/precedent
+cd precedent
+cargo install --path . --locked
+```
+
+That builds `precedent` and puts it in `~/.cargo/bin`. Run `precedent --version` to check.
 
 ## Start in a repo
 
@@ -27,7 +57,7 @@ Added precedent check to .git/hooks/pre-commit. It runs before each commit.
 
 Next: read precedent.toml and correct anything it got wrong, then run precedent check.
 In CI, run precedent check. On pull requests, also run precedent impact, with full git history.
-precedent isn't released yet, so CI has to build it from source first.
+CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
 When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks the files as they are on disk, not only what you staged, so CI should run `precedent check` too.
@@ -36,7 +66,7 @@ When it can't safely change your hook, for example one written in another langua
 
 ## The skill
 
-The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, settling decisions and reviewing RFCs. Run `precedent skill install` to put it in `~/.claude/skills/precedent`, then type `/precedent` in Claude Code. Run it again after you update precedent. It never writes over a file you edited.
+The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, settling decisions and reviewing RFCs. With precedent [installed](#install), run `precedent skill install` to put it in `~/.claude/skills/precedent`, then type `/precedent` in Claude Code. Run it again after you update precedent. It never writes over a file you edited.
 
 For another agent, copy that folder to where the agent looks for skills, and copy it again after each update. To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
 

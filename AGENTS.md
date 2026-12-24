@@ -32,5 +32,7 @@ Run all of these before review. CI runs the same, in this order (`.github/workfl
 - `scripts/leak-check`
 - `cargo fmt --check`
 - `cargo clippy --all-targets --locked -- -D warnings`
-- `cargo test --locked`
+- `cargo test --locked`: `tests/release.rs` also needs `jq` on the PATH.
 - `cargo run --locked -- check --strict`: this repo passes its own check.
+- `dist generate --check` and `dist plan`, with dist 0.34.0: the release workflow is up to date (`docs/releasing.md`).
+- `cargo package --locked`: the crate builds as crates.io would get it. It publishes nothing.

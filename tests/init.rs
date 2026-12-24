@@ -84,7 +84,7 @@ Add any of these to precedent.toml if you want them checked.
     );
     says(
         &ran,
-        "precedent isn't released yet, so CI has to build it from source first.\n",
+        "CI needs precedent installed first. The Install part of precedent's README says how.\n",
     );
     let toml = w.read("precedent.toml");
     for line in [
