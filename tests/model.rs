@@ -305,6 +305,15 @@ fn a_built_line_ends_where_its_line_does() {
         ("- Built: 2025-02-01\n\n  Later text.\n", Some("2025-02-01")),
         ("- Built:\n  - part A\n", None),
         ("- Built:\n\n  Later text.\n", None),
+        ("- Built: 2025-02-01\n  ### Part\n", Some("2025-02-01")),
+        (
+            "- Built: 2025-02-01\n\n  | a | b |\n  | - | - |\n",
+            Some("2025-02-01"),
+        ),
+        (
+            "- Built: 2025-02-01\n  | a | b |\n  | - | - |\n",
+            Some("2025-02-01"),
+        ),
     ];
     for (item, want) in cases {
         let t = repo();
