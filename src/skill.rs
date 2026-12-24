@@ -188,11 +188,42 @@ impl Target<'_> {
         )
     }
 
-    fn no_list(&self) -> String {
-        format!(
-            "{} is already there, and precedent can't tell what is in it. Nothing was changed. Move or delete that folder, {AGAIN} If a first install was stopped partway, the folder is safe to delete.",
-            self.shown(&self.folder)
-        )
+    /// Why a folder with no list to go by stops the install. It is called safe to delete only when
+    /// it holds nothing that could be someone's edit, such as after a first install that was killed.
+    fn no_list(&self, wanted: &Wanted) -> String {
+        let folder = self.shown(&self.folder);
+        if self.only_ours(&self.folder, wanted) {
+            format!(
+                "{folder} is already there without a list of what was installed. Nothing was changed. It holds nothing but this version's own files, so it is safe to delete. Delete it, {AGAIN}"
+            )
+        } else {
+            format!(
+                "{folder} is already there, and precedent can't tell what is in it. Nothing was changed. It may hold edits of yours, so look in it first. Then move or delete that folder and run precedent skill install again."
+            )
+        }
+    }
+
+    /// True when everything under `folder` is a folder, or a file that holds what this version
+    /// writes there. Links aren't followed, and only ordinary files are opened.
+    fn only_ours(&self, folder: &Path, wanted: &Wanted) -> bool {
+        let Ok(mut entries) = fs::read_dir(folder) else {
+            return false;
+        };
+        entries.all(|entry| {
+            let Ok(entry) = entry else {
+                return false;
+            };
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => self.only_ours(&path, wanted),
+                Ok(kind) if kind.is_file() => path
+                    .strip_prefix(&self.folder)
+                    .ok()
+                    .and_then(|file| wanted.get(file.to_str()?))
+                    .is_some_and(|bytes| fs::read(&path).is_ok_and(|now| now == *bytes)),
+                _ => false,
+            }
+        })
     }
 
     /// What is in the way above the skill: a file where a folder belongs, or a link to nothing.
@@ -220,7 +251,7 @@ impl Target<'_> {
     }
 
     /// The list from the last install. Without one that can be used, nothing here is touched.
-    fn list(&self) -> Result<BTreeMap<String, String>, String> {
+    fn list(&self, wanted: &Wanted) -> Result<BTreeMap<String, String>, String> {
         let path = self.folder.join(LIST);
         match fs::symlink_metadata(&path) {
             Ok(meta) if meta.is_symlink() => Err(self.link(&path)),
@@ -231,12 +262,12 @@ impl Target<'_> {
                     .ok()
                     .filter(|list| list.files.keys().all(|p| inside(p) && p != LIST))
                     .map(|list| list.files)
-                    .ok_or_else(|| self.no_list())
+                    .ok_or_else(|| self.no_list(wanted))
             }
             Err(e) if e.kind() != io::ErrorKind::NotFound => {
                 Err(self.cant("read", &path, &e.kind().to_string()))
             }
-            _ => Err(self.no_list()),
+            _ => Err(self.no_list(wanted)),
         }
     }
 
@@ -393,7 +424,7 @@ impl Target<'_> {
             Err(e) => return Err(self.cant_reach("read", &e)),
             Ok(meta) if meta.is_symlink() => return Err(self.link(&self.folder)),
             Ok(meta) if !meta.is_dir() => return Err(self.in_the_way(&self.folder)),
-            Ok(_) => (self.list()?, false),
+            Ok(_) => (self.list(wanted)?, false),
         };
         if !first {
             self.compare(&listed, wanted)?;

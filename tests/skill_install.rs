@@ -34,7 +34,10 @@ const UPDATED: &str = "Updated the precedent skill in ~/.claude/skills/precedent
 const CURRENT: &str = "The precedent skill is already installed and up to date.\n";
 const EDITED_END: &str = "To keep your changes, move the files somewhere else. If you don't need them, delete them. Then run precedent skill install again.";
 const OLD_SKILL: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove the old one.";
-const NO_LIST: &str = "~/.claude/skills/precedent is already there, and precedent can't tell what is in it. Nothing was changed. Move or delete that folder, then run precedent skill install again. If a first install was stopped partway, the folder is safe to delete.";
+/// The folder has no list it can use and may hold someone's edits.
+const LOOK_FIRST: &str = "~/.claude/skills/precedent is already there, and precedent can't tell what is in it. Nothing was changed. It may hold edits of yours, so look in it first. Then move or delete that folder and run precedent skill install again.";
+/// The folder has no list, and nothing in it differs from what would be written.
+const ONLY_OURS: &str = "~/.claude/skills/precedent is already there without a list of what was installed. Nothing was changed. It holds nothing but this version's own files, so it is safe to delete. Delete it, then run precedent skill install again.";
 
 fn folder(home: &Temp) -> PathBuf {
     home.path().join(".claude/skills/precedent")
@@ -283,10 +286,37 @@ fn a_listed_file_that_is_gone_is_written_again() {
 fn a_folder_with_no_list_stops_it() {
     let home = Temp::new("no-list");
     fs::create_dir_all(folder(&home)).unwrap();
-    stops(&home, FIRST, NO_LIST);
+    stops(&home, FIRST, ONLY_OURS);
     // Even when what is there is what would be written.
     put(&home, "SKILL.md", "Version 2.0.0.\n");
-    stops(&home, FIRST, NO_LIST);
+    stops(&home, FIRST, ONLY_OURS);
+}
+
+// A first install that was killed leaves some of its files and no list. That is safe to delete,
+// and nothing else is called safe (§24).
+#[test]
+fn a_folder_with_no_list_is_safe_to_delete_only_when_it_holds_nothing_else() {
+    let home = Temp::new("stopped-first");
+    install(&home, FIRST, "2.0.0").unwrap();
+    fs::remove_file(folder(&home).join(".installed.json")).unwrap();
+    stops(&home, FIRST, ONLY_OURS);
+
+    let review = "references/review.md";
+    put(&home, review, "Read them twice.\n");
+    stops(&home, FIRST, LOOK_FIRST);
+    put(&home, review, "Read the rules.\n");
+    stops(&home, FIRST, ONLY_OURS);
+
+    put(&home, "references/mine.md", "Mine.\n");
+    stops(&home, FIRST, LOOK_FIRST);
+    fs::remove_file(folder(&home).join("references/mine.md")).unwrap();
+
+    // A link isn't followed, even to a file that holds the same text.
+    let away = Temp::new("stopped-first-away");
+    away.write("review.md", "Read the rules.\n");
+    fs::remove_file(folder(&home).join(review)).unwrap();
+    symlink(away.path().join("review.md"), folder(&home).join(review)).unwrap();
+    stops(&home, FIRST, LOOK_FIRST);
 }
 
 // A list that names a path outside the folder is never followed (§24).
@@ -315,12 +345,15 @@ fn a_list_that_cant_be_used_stops_it_and_deletes_nothing() {
     ] {
         let list = serde_json::json!({ "files": { path: hash_of_outside } });
         put(&home, ".installed.json", &list.to_string());
-        stops(&home, THIRD, NO_LIST);
+        stops(&home, THIRD, LOOK_FIRST);
     }
     for broken in ["not json", "{}", "{\"files\": 7}"] {
         put(&home, ".installed.json", broken);
-        stops(&home, FIRST, NO_LIST);
+        stops(&home, FIRST, LOOK_FIRST);
     }
+    // With a damaged list an edit can't be told from our own text, so nothing is called safe.
+    put(&home, "references/review.md", "Read them twice.\n");
+    stops(&home, FIRST, LOOK_FIRST);
 }
 
 #[test]
@@ -645,6 +678,23 @@ fn a_named_pipe_stops_the_install_and_is_never_opened() {
         .expect("the install opened the pipe and is waiting on it");
     assert_eq!(said, Err(edited(&["references/review.md"])));
     assert!(fs::symlink_metadata(&pipe).unwrap().file_type().is_fifo());
+}
+
+// Nor is a pipe opened to see what an unlisted folder holds.
+#[test]
+fn a_named_pipe_in_a_folder_with_no_list_is_never_opened() {
+    let home = Temp::new("pipe-no-list");
+    let pipe = folder(&home).join("SKILL.md");
+    fs::create_dir_all(folder(&home)).unwrap();
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    let (send, answer) = mpsc::channel();
+    let at = home.path().to_path_buf();
+    std::thread::spawn(move || send.send(skill::install(&at, FIRST, "1.0.0")));
+    let said = answer
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the install opened the pipe and is waiting on it");
+    assert_eq!(said, Err(LOOK_FIRST.to_string()));
 }
 
 // Only a folder is the old skill.
