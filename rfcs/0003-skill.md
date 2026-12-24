@@ -17,7 +17,7 @@ The skill holds the judgement and the CLI holds the facts (§7). It replaces the
 
 7. **Cases found while planning.** They follow from the points above.
    - A file that isn't on the list stops the install when the new version needs its name.
-   - A link at the skill's folder or anywhere inside it stops the install. Links above it are followed, because that is where people keep their skills.
+   - A link where one of the skill's files or folders goes stops the install. A link that has nothing to do with them is left alone. Links above the skill's folder are followed, because that is where people keep their skills.
    - A listed file that is gone is written again. A list that can't be used counts as no list.
    - `skill install` exits with 0 when the skill is installed and current, and 2 when it stopped or couldn't write.
    - The loop agrees with the user how many reviews to run before the first one. At that number it stops, says the product isn't ready, and offers to hand over with the open questions listed.
