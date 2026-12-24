@@ -1,0 +1,89 @@
+# Releasing
+
+A release starts from a form on GitHub's Actions page. Pushing a tag does nothing. The form builds precedent for Mac and Linux, makes the GitHub release, updates the Homebrew formula and, once it is set up, publishes to crates.io.
+
+Nothing here has been run yet. Steps marked **maintainer** are done by hand, by the person who owns the repo. Steps marked **automatic** happen on their own.
+
+## Settle these first
+
+- **What history goes public.** Some commits on `main` carry a personal email address, and some files name other repos of the maintainer's. Both stay in the history when the files are edited. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
+- **The CI job `init` writes.** The rules say that after the first release `init` writes `.github/workflows/precedent.yml`. It isn't built. Build it before the first release, or change the rule. The first release can't go out until one of the two is done.
+- **The owner's name in install addresses.** The rules say precedent names no user in its code or output, and an install address has to. Allow that in the rule, or move the repo to an organisation before the first release. The address is hard to change later.
+
+The first two questions can change the repo's address. If it changes, update `repository` in `Cargo.toml`, `tap` in `dist-workspace.toml`, the links in the README, and run `dist generate`.
+
+## Once, before the first release
+
+| # | Step | Who | Undo |
+|---|---|---|---|
+| 1 | In GitHub's email settings, turn on "Keep my email addresses private", before the next merge. Then settle the history question above | maintainer | Can't be undone once the repo is public |
+| 2 | Merge the release pull request (below) | maintainer | Revert it |
+| 3 | On the Actions page, run the Release workflow from `main` and leave the tag as `dry-run`. Wait for four green builds | maintainer | Nothing to undo |
+| 4 | Make the repo public | maintainer | It can be made private again, but copies others made stay. Stars and watchers are lost |
+| 5 | Create a public repo named `homebrew-tap`, with a README | maintainer | Delete it |
+| 6 | Create a token for the tap and save it as the secret `HOMEBREW_TAP_TOKEN` | maintainer | Revoke the token and delete the secret |
+| 7 | Sign in to crates.io and confirm an email address there | maintainer | Nothing to undo |
+
+About step 3: the form only appears once `release.yml` is on `main`. `dry-run` builds all four targets on GitHub and publishes nothing. While the repo is private, Mac builds use up paid minutes faster than Linux ones.
+
+About step 5: the tap needs its README, because the release checks the repo out and an empty repo has nothing to check out.
+
+About step 6: make a fine-grained token for `homebrew-tap` only, with Contents set to read and write. Give it an end date and note the date somewhere you will see it. Don't use a classic token with the `repo` scope, which can write to every repo you have.
+
+### The release pull request
+
+It makes the files say that precedent is released:
+
+- Change the Status line at the top of the README.
+- Take out "These work from the first release" above the install commands.
+- Take out `publish = false` in `Cargo.toml`, with the comment above it.
+- Check that `grep -rn "released yet" src README.md` finds nothing.
+
+## The first release
+
+| # | Step | Who | Undo |
+|---|---|---|---|
+| 8 | Check that `gh repo view <owner>/homebrew-tap` and `gh secret list` show the tap and the secret. Then run the Release workflow from `main` with the tag `v0.1.0` | maintainer | Delete the release and the tag. Downloads already made stay with whoever made them |
+| 9 | Four builds, the GitHub release, the Homebrew formula | automatic | Revert the commit in the tap |
+| 10 | On a clean machine, try the install script, Homebrew and mise, then `precedent init` and `precedent check` | maintainer | Nothing to undo |
+| 11 | Publish the first version to crates.io by hand (below) | maintainer | **Can't be undone.** `cargo yank` only stops new projects picking it up |
+| 12 | On crates.io, add this repo as a trusted publisher, then turn off publishing with tokens | maintainer | Turn it back on |
+
+Run step 8 right after checking: a missing tap or secret is only found after the release is already out.
+
+crates.io comes last because it is the one step that can't be taken back. The release run skips it with a notice, since crates.io can only be told to trust this repo after the first version exists.
+
+For step 11, make a token on crates.io that lasts one day and can only publish new crates. Then, from the released code:
+
+```
+git fetch --tags
+git switch --detach v0.1.0
+cargo login
+cargo publish --locked
+cargo logout
+```
+
+Revoke the token on crates.io.
+
+For step 12, give crates.io the owner, the repo `precedent`, the workflow file `release.yml` and no environment. It has to be `release.yml`, not `publish-crates.yml`, because crates.io checks the workflow that started the run. From then on no long-lived secret is needed: each run gets a token that stops working when the job ends.
+
+## Later releases
+
+1. Open a pull request that raises `version` in `Cargo.toml`, and run `cargo build` so `Cargo.lock` follows. **Maintainer**, or an agent.
+2. After it merges, run the Release workflow from `main` with the matching tag, such as `v0.2.0`. A tag that doesn't match the version is refused. **Maintainer.**
+3. The builds, the GitHub release, the Homebrew formula and crates.io. **Automatic.**
+
+A version with a suffix, such as `0.2.0-rc.1`, is marked as a pre-release and goes to neither Homebrew nor crates.io.
+
+If a release is bad, delete the GitHub release and its tag, revert the formula in the tap, run `cargo yank --version <version>`, and release a fixed version with a higher number.
+
+## Changing the release setup
+
+- The settings are in `dist-workspace.toml` and `Cargo.toml`. After a change, run `dist generate` with the dist version named there. Never edit `release.yml` by hand. CI fails when it is out of date.
+- To get dist, download it from its release page into a folder of its own and check it against the `.sha256` file beside it.
+- To move to a newer dist, change `cargo-dist-version`, and the address and checksum in `.github/workflows/ci.yml`.
+- To start releases from a pushed tag instead of the form, take `dispatch-releases` out of `dist-workspace.toml` and run `dist generate`. First add a rule on GitHub so only the maintainer can create version tags. `tests/release.rs` expects the form, so change it too.
+- `.leak-allow` holds one line: the public bot address dist writes into `release.yml`.
+- An archive built on your own machine holds your home folder's path. Never upload one. Release only what GitHub builds.
+
+Two things dist writes into `release.yml` that can't be changed by hand: the release jobs download dist's install script and run it without checking a checksum, and the crates.io job is handed all the repo's secrets.

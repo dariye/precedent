@@ -8,6 +8,36 @@ precedent is a way of writing those decisions down, a command-line tool that che
 
 **Status:** not released yet. `init`, `check`, `status`, `impact` and `coverage` work from source: run `cargo build --release` here, then run `target/release/precedent` from the root of your repo. The skill comes next. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
 
+## Install
+
+These work from the first release. Until then, [build it from source](#build-from-source).
+
+On Mac or Linux:
+
+```
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh
+```
+
+It goes in `~/.cargo/bin`, and you don't need Rust. Open a new terminal, then run `precedent --version`.
+
+Or use one of these:
+
+- Homebrew: `brew install dariye/tap/precedent`
+- mise: `mise use -g github:dariye/precedent`
+- Rust: `cargo install precedent --locked`
+
+## Build from source
+
+This works today. You need Rust from [rustup.rs](https://rustup.rs), which picks up the version this repo pins by itself.
+
+```
+git clone https://github.com/dariye/precedent
+cd precedent
+cargo install --path . --locked
+```
+
+That builds `precedent` and puts it in `~/.cargo/bin`. Run `precedent --version` to check.
+
 ## Start in a repo
 
 Run `precedent init` at the top of your repo. It guesses where things are, writes `precedent.toml` and adds `precedent check` to your pre-commit hook. It asks no questions and never replaces a file.
