@@ -179,6 +179,36 @@ fn folders(
     found
 }
 
+/// The top entries that are links to folders, and those that are git repos of their own, which a
+/// clone would not bring along. What git ignores is left unsaid, as other ignored files are.
+fn others(root: &Path, git: &Git, listing: &BTreeSet<PathBuf>) -> (Vec<String>, Vec<String>) {
+    let ignored = |name: &str| {
+        matches!(git, Git::Repo(_))
+            && git::run(root, &["check-ignore", "-q", "--", name])
+                .is_ok_and(|out| out.status.code() == Some(0))
+    };
+    let (mut links, mut repos) = (Vec::new(), Vec::new());
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let path = root.join(&name);
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.is_symlink() {
+            if path.is_dir() && (listing.contains(Path::new(&name)) || !ignored(&name)) {
+                links.push(name);
+            }
+        } else if meta.is_dir() && name != ".git" && path.join(".git").exists() && !ignored(&name) {
+            repos.push(name);
+        }
+    }
+    links.sort();
+    repos.sort();
+    (links, repos)
+}
+
 /// "a", "a and b", "a, b and c".
 fn and(names: &[String]) -> String {
     match names {
@@ -209,7 +239,7 @@ fn key(out: &mut String, comment: &str, name: &str, value: Option<String>, examp
 }
 
 pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
-    fs::read_dir(root).map_err(|e| format!("can't read this folder: {e}."))?;
+    fs::read_dir(root).map_err(|e| format!("can't read this folder: {}.", e.kind()))?;
     let listing = listing(root, git);
     let in_git = |path: &str| listing.contains(Path::new(path));
     let has_file = |path: &str| listing.iter().any(|p| p.starts_with(path));
@@ -236,6 +266,12 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         }
         (None, None) => "DECISIONS.md".to_string(),
     };
+    let toml_ignored = matches!(git, Git::Repo(_))
+        && git::run(root, &["check-ignore", "-q", "--", "precedent.toml"])
+            .is_ok_and(|out| out.status.code() == Some(0));
+    if toml_ignored {
+        notes.push("git ignores precedent.toml, so others and CI won't have it.".to_string());
+    }
     if rules.listed.is_none() {
         notes.push(match &rules.ignored {
             Some(path) => format!("git ignores {path}, so it was left out of precedent.toml."),
@@ -327,7 +363,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
             "they hold"
         };
         report.push(format!(
-            "Left out {}, because {they} the skill's notes, not code.",
+            "Left out {}, because {they} precedent's own notes, not code.",
             and(skill)
         ));
     }
@@ -342,6 +378,25 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         1 => report.push("Add it to precedent.toml if you want it checked.".to_string()),
         _ => {
             report.push("Add any of these to precedent.toml if you want them checked.".to_string())
+        }
+    }
+    // Said last: `check` wouldn't read these if they were listed.
+    let (links, repos) = others(root, git, &listing);
+    for (names, one, many) in [
+        (
+            &links,
+            "it is a link to a folder",
+            "they are links to folders",
+        ),
+        (
+            &repos,
+            "it is a git repo of its own",
+            "they are git repos of their own",
+        ),
+    ] {
+        if !names.is_empty() {
+            let why = if names.len() == 1 { one } else { many };
+            report.push(format!("Left out {}, because {why}.", and(names)));
         }
     }
     Ok(Guess {

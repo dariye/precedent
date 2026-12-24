@@ -272,3 +272,71 @@ fn the_json_page_matches_what_status_prints() {
         );
     }
 }
+
+#[test]
+fn status_says_when_the_listed_rfc_folder_is_not_there() {
+    let t = Temp::new("status-nofolder");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"gone\"\n",
+    );
+    t.write("DECISIONS.md", "# Decisions\n");
+    let out = text(&t);
+    assert!(
+        out.contains("\nRFCs       gone, missing or can't be read\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn status_points_at_check_for_more_than_one_warning() {
+    let t = Temp::new("status-warnings");
+    t.write("precedent.toml", "decisions = \"DECISIONS.md\"\n");
+    // Neither entry has a date.
+    t.write(
+        "DECISIONS.md",
+        "## 1. Loans: **two weeks**\n\n## 2. Fees: **none**\n",
+    );
+    let out = text(&t);
+    assert!(
+        out.ends_with("Check: 0 errors, 2 warnings. Run precedent check to see them.\n"),
+        "{out}"
+    );
+}
+
+// The decisions key is required, so taking the file out of precedent.toml can't be the advice.
+#[test]
+fn a_decisions_file_behind_a_locked_folder_says_to_fix_the_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = Temp::new("status-locked");
+    t.write("precedent.toml", "decisions = \"docs/log.md\"\n");
+    t.write("docs/log.md", "# Decisions\n");
+    let docs = t.path().join("docs");
+    let mode = |m| std::fs::set_permissions(&docs, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    let out = run(t.path(), &["status"]);
+    mode(0o755);
+    assert_eq!(
+        (out.code, out.err.as_str()),
+        (
+            2,
+            "precedent: precedent.toml lists docs/log.md as the decisions file, but it can't be read: permission denied. Fix the permissions on it and the folders above it, then run this again.\n"
+        )
+    );
+    assert_eq!(run(t.path(), &["status"]).code, 0);
+}
+
+#[test]
+fn a_decisions_path_through_a_file_does_not_blame_permissions() {
+    let t = Temp::new("status-through-file");
+    t.write("precedent.toml", "decisions = \"docs/log.md\"\n");
+    t.write("docs", "A file, not a folder.\n");
+    let out = run(t.path(), &["status"]);
+    assert_eq!(
+        (out.code, out.err.as_str()),
+        (
+            2,
+            "precedent: precedent.toml lists docs/log.md as the decisions file, but it can't be read: not a directory. Point decisions at your file of numbered entries, then run this again.\n"
+        )
+    );
+}

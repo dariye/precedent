@@ -41,13 +41,15 @@ impl World {
             fs::create_dir_all(root.join(dir)).unwrap();
         }
         fs::write(root.join("home/.gitconfig"), "").unwrap();
-        for tool in ["git", "sh", "env", "mkdir", "bash", "dash", "ksh", "zsh"] {
+        // The last three are shells a machine may not have.
+        let needed = [
+            "git", "sh", "env", "mkdir", "mkfifo", "bash", "awk", "sed", "cat", "tail", "dirname",
+            "readlink",
+        ];
+        for tool in needed.into_iter().chain(["dash", "ksh", "zsh"]) {
             match find(tool) {
                 Some(found) => symlink(found, root.join("tools").join(tool)).unwrap(),
-                None => assert!(
-                    !["git", "sh", "env", "mkdir", "bash"].contains(&tool),
-                    "{tool} is needed for these tests"
-                ),
+                None => assert!(!needed.contains(&tool), "{tool} is needed for these tests"),
             }
         }
         symlink(env!("CARGO_BIN_EXE_precedent"), root.join("bin/precedent")).unwrap();

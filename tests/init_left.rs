@@ -6,6 +6,8 @@ use common::world::{Ran, World};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
 
@@ -81,9 +83,6 @@ fn a_hook_that_is_not_a_shell_script_is_left_alone() {
         "echo no first line\n",
         "",
         "\u{7f}ELF\n",
-        // Starts as sh and hands itself to another program, which would read the block as its own.
-        "#!/bin/sh\n\":\" //; exec node \"$0\" \"$@\"\n",
-        "#!/bin/sh\nexec python3 \"$0\" \"$@\"\n",
     ];
     for (i, content) in hooks.into_iter().enumerate() {
         let w = repo(&format!("notshell{i}"));
@@ -92,6 +91,54 @@ fn a_hook_that_is_not_a_shell_script_is_left_alone() {
             &w,
             ".git/hooks/pre-commit isn't a shell script, so it was left alone. Make it run precedent check and stop the commit if that fails.\n",
         );
+    }
+}
+
+// The other program would read the block as part of its own script, and every commit would stop.
+#[test]
+fn a_hook_that_passes_itself_to_another_program_is_left_alone() {
+    let rest = [
+        "\":\" //; exec node \"$0\" \"$@\"\n",
+        "exec python3 \"$0\" \"$@\"\n",
+        "'''exec' \"/path/python3\" \"$0\" \"$@\"\n' '''\nprint(1)\n",
+        "\"exec\" \"/path/python3\" \"$0\" \"$@\"\nprint(1)\n",
+        "\"\"\"exec\" \"/path/python3\" \"$0\" \"$@\" #\"\"\"\nprint(1)\n",
+        "exec node \"${0}\" \"$@\"\n",
+        "exec python3 $0 \"$@\"\n",
+        "exec python3 \\\n  \"$0\" \"$@\"\n",
+        "if true; then exec ruby -x \"$0\"; fi\n",
+        "tail -n +5 \"$0\" | sh\nexit\n\necho hi\n",
+        "sed '1,3d' \"$0\" | python3\nexit\n",
+        "/usr/bin/awk 'NR>3' \"$0\" | perl\nexit\n",
+        "eval \"$(head -n 9 \"$0\")\"\n",
+        // Without `exec`: Python and Node both skip these first lines and read the rest.
+        "\x27\x27\x27:\x27\n\"/path/python3\" \"$0\" \"$@\"\nexit $?\n\x27\x27\x27\nprint(1)\n",
+        "\":\" //# ; node \"$0\" \"$@\"; exit $?\n",
+        // Apostrophes in comments and in double quotes open nothing.
+        "# don\x27t\npython3 \"$0\"\n# it\x27s\n",
+        "echo \"don\x27t\"; node \"$0\"; echo \"it\x27s\"\n",
+        // The path is kept, or given back, and may be passed on later.
+        "me=\"$0\"\npython3 \"$me\"\n",
+        "python3 \"$(readlink -f \"$0\")\"\n",
+        "me=$(echo \"$0\")\npython3 \"$me\"\n",
+        "python3 \"${0:-x}\"\n",
+        "python3 \"${0#./}\"\n",
+        // Things that aren't read, so the hook is left alone.
+        "awk \x27{ print $0 }\x27 a.txt\ncat <<EOF\nhello\nEOF\n",
+        "echo \"$0\n",
+        "eval \"echo \\$0\"\n",
+    ];
+    for (i, rest) in rest.into_iter().enumerate() {
+        let w = repo(&format!("itself{i}"));
+        write_hook(
+            &w.repo().join(".git/hooks/pre-commit"),
+            format!("#!/bin/sh\n{rest}"),
+        );
+        let ran = left_alone(
+            &w,
+            ".git/hooks/pre-commit uses $0 in a way that could pass it to another program, so it was left alone. If another program reads the file, make that program run precedent check and stop the commit if it fails.\nIf only the shell reads it, paste these lines after the first line of .git/hooks/pre-commit:\n  # >>> precedent\n",
+        );
+        assert!(pasted(&ran).ends_with("# <<< precedent\n"), "{rest}");
     }
 }
 
@@ -124,6 +171,57 @@ fn part_of_the_block_is_not_completed_or_doubled() {
             "{}",
             ran.both()
         );
+    }
+}
+
+/// The block as `init` writes it, marks and all.
+fn the_block() -> String {
+    let w = repo("theblock");
+    w.init();
+    w.read(".git/hooks/pre-commit")
+        .strip_prefix("#!/bin/sh\n")
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn a_block_that_may_never_run_is_not_said_to_run() {
+    let block = the_block();
+    let late = "has the precedent block, but not right after the first line, so it may never run. Move it there.\n";
+    let changed = "has the precedent marks, but not the lines precedent writes between them, so it may not run. Delete them, marks included, then run precedent init again.\n";
+    let edited = block.replace("exit 1", "exit 0");
+    let cases = [
+        (format!("#!/bin/sh\nexit 0\n{block}"), late),
+        (format!("#!/bin/sh\nnpm test\n\n{block}"), late),
+        (
+            "#!/bin/sh\n# >>> precedent\n# <<< precedent\n".to_string(),
+            changed,
+        ),
+        (format!("#!/bin/sh\n{edited}"), changed),
+    ];
+    for (i, (content, says)) in cases.into_iter().enumerate() {
+        let w = repo(&format!("misplaced{i}"));
+        write_hook(&w.repo().join(".git/hooks/pre-commit"), content);
+        let ran = left_alone(&w, &format!(".git/hooks/pre-commit {says}"));
+        assert!(!ran.out.contains("already runs"), "{}", ran.both());
+    }
+}
+
+#[test]
+fn comments_blank_lines_and_other_folders_blocks_may_come_first() {
+    let block = the_block();
+    let other = "# >>> precedent in sub\nexit 1\n# <<< precedent in sub\n";
+    let indented: String = block.lines().map(|l| format!("    {l}\n")).collect();
+    for (i, content) in [
+        format!("#!/bin/sh\n\n# Ours.\n{other}{block}npm test\n"),
+        format!("#!/bin/sh\n{indented}"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let w = repo(&format!("placed{i}"));
+        write_hook(&w.repo().join(".git/hooks/pre-commit"), content);
+        left_alone(&w, ".git/hooks/pre-commit already runs precedent check.\n");
     }
 }
 
@@ -185,6 +283,45 @@ fn husky_hooks_are_left_alone_and_its_own_file_is_named() {
     );
     w.write(".husky/pre-commit", format!("{}npm test\n", pasted(&ran)));
     left_alone(&w, ".husky/pre-commit already runs precedent check.\n");
+}
+
+const HUSKY_LATER: &str = "This repo has a .husky folder. Once husky is set up, git stops using this hook. Run precedent init again then.\n";
+
+// A fresh clone, before `npm install`: git still uses its own hooks, and soon won't.
+#[test]
+fn a_husky_repo_that_is_not_set_up_yet_is_told_that_the_hook_will_stop_running() {
+    let w = repo("huskylater");
+    w.write(".husky/pre-commit", "npm test\n");
+    let ran = w.init();
+    assert!(
+        ran.out
+            .contains("Added precedent check to .git/hooks/pre-commit."),
+        "{}",
+        ran.both()
+    );
+    assert!(ran.out.contains(HUSKY_LATER), "{}", ran.both());
+    let again = w.init();
+    assert!(again.out.contains("already runs"), "{}", again.both());
+    assert!(again.out.contains(HUSKY_LATER), "{}", again.both());
+
+    // Hooks kept in `.husky` itself stay the ones git uses.
+    let w = repo("huskyold");
+    w.write(".husky/pre-commit", "#!/bin/sh\nnpm test\n");
+    w.git(&["config", "core.hooksPath", ".husky"]);
+    let ran = w.init();
+    assert!(!ran.out.contains("Once husky"), "{}", ran.both());
+}
+
+// `.husky/_` is not in git, so it can be cleaned away while git still points at it.
+#[test]
+fn husky_is_known_by_its_folder_even_when_its_files_are_gone() {
+    let w = repo("huskygone");
+    w.git(&["config", "core.hooksPath", ".husky/_"]);
+    let ran = left_alone(
+        &w,
+        "Husky rewrites its hooks on every install, so the hook was left alone.\nPaste these lines at the top of .husky/pre-commit, or create that file with them:\n",
+    );
+    assert!(!w.has(".husky"), "{}", ran.both());
 }
 
 #[test]
@@ -249,6 +386,95 @@ fn a_hook_that_is_not_a_file_is_left_alone_and_never_opened() {
 }
 
 #[test]
+fn inside_gits_own_folder_nothing_is_written() {
+    let says = "precedent: there are no working files here, so nothing was written. Run precedent init in a checkout.\n";
+    let w = repo("dotgit");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["clone", "-q", "--bare", ".", "../bare.git"]);
+    // A common layout for worktrees: the folder above them points at a bare repo.
+    w.git(&["clone", "-q", "--bare", ".", "../proj/.bare"]);
+    fs::write(w.root.join("proj/.git"), "gitdir: ./.bare\n").unwrap();
+    for folder in [
+        w.root.join("proj"),
+        w.repo().join(".git"),
+        w.repo().join(".git/hooks"),
+        w.root.join("bare.git"),
+    ] {
+        let before: Vec<_> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        let ran = w.precedent_in(&folder, &["init", "--beads"]);
+        assert_eq!(ran.code, 2, "{}", ran.both());
+        assert_eq!((ran.out.as_str(), ran.err.as_str()), ("", says));
+        let after: Vec<_> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(before, after);
+    }
+}
+
+#[test]
+fn a_hook_that_cannot_be_read_is_left_alone_and_says_why() {
+    let w = repo("unreadablehook");
+    let hook = w.repo().join(".git/hooks/pre-commit");
+    write_hook(&hook, "#!/bin/sh\n");
+    let lock = |mode| fs::set_permissions(&hook, fs::Permissions::from_mode(mode)).unwrap();
+    lock(0o000);
+    let ran = w.init();
+    lock(0o755);
+    assert!(
+        ran.out.contains(
+            ".git/hooks/pre-commit can't be read (permission denied), so it was left alone.\n"
+        ),
+        "{}",
+        ran.both()
+    );
+}
+
+// Opening a named pipe waits for a writer that never comes.
+#[test]
+fn a_named_pipe_as_a_hook_is_never_opened() {
+    let w = repo("pipehook");
+    fs::create_dir_all(w.repo().join(".git/hooks")).unwrap();
+    let made = w.run_in(&w.repo(), "mkfifo", &[".git/hooks/pre-commit"]);
+    assert_eq!(made.code, 0, "{}", made.both());
+    let mut command = w.command("precedent", &w.repo());
+    command
+        .arg("init")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut init = command.spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while init.try_wait().unwrap().is_none() {
+        if Instant::now() > deadline {
+            init.kill().unwrap();
+            init.wait().unwrap();
+            panic!("init is stuck reading the pipe");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let ran = w.init();
+    assert!(
+        ran.out
+            .contains(".git/hooks/pre-commit isn't a file, so it was left alone.\n"),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn a_hooks_folder_that_is_a_link_to_nowhere_outside_is_left_alone() {
+    let w = repo("deadhooks");
+    fs::remove_dir_all(w.repo().join(".git/hooks")).ok();
+    symlink(w.root.join("home/gone/hooks"), w.repo().join(".git/hooks")).unwrap();
+    left_alone(&w, "outside this repo, so they were left alone.\n");
+    assert!(!w.root.join("home/gone").exists());
+}
+
+#[test]
 fn a_broken_repo_is_not_called_no_repo() {
     let w = World::new("brokenrepo");
     w.write(".git", "gitdir: /nowhere/at/all\n");
@@ -256,7 +482,14 @@ fn a_broken_repo_is_not_called_no_repo() {
         &w,
         "The hook was left alone because git couldn't read this repo.\n",
     );
-    assert!(ran.out.contains("not a git repository"), "{}", ran.both());
+    // Ours first, then git's, named as git's.
+    assert!(
+        ran.out.contains(
+            "The hook was left alone because git couldn't read this repo.\nGit said: fatal: not a git repository"
+        ),
+        "{}",
+        ran.both()
+    );
 
     let w = repo("nogit");
     fs::remove_file(w.root.join("tools/git")).unwrap();

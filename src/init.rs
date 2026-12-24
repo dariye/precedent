@@ -8,6 +8,7 @@ mod git;
 mod guess;
 mod hook;
 mod write;
+mod zero;
 
 use crate::config;
 use beads::Beads;
@@ -45,7 +46,7 @@ pub fn run(with_beads: bool) -> ExitCode {
         Ok(root) => setup(&root, with_beads, &mut said),
         Err(e) => said.fail(
             2,
-            format!("precedent: can't tell which folder this is: {e}"),
+            format!("precedent: can't tell which folder this is: {}", e.kind()),
         ),
     }
     // A reader that stops early is not a reason to change the result.
@@ -56,6 +57,12 @@ pub fn run(with_beads: bool) -> ExitCode {
 
 fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     let git = Git::look(root);
+    if matches!(git, Git::NoFiles) {
+        return said.fail(
+            2,
+            "precedent: there are no working files here, so nothing was written. Run precedent init in a checkout.",
+        );
+    }
     let kept = fs::symlink_metadata(root.join("precedent.toml")).is_ok();
     let guess = if kept {
         None
@@ -85,14 +92,14 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
                 let path = root.join("DECISIONS.md");
                 if let Err(e) = write::create(&path, guess::DECISIONS.as_bytes(), 0o666) {
                     cannot_write(said, "DECISIONS.md", &e);
-                    return say_beads(said, beads.as_ref());
+                    return say_beads(said, beads.as_ref(), false);
                 }
                 said.line("Wrote DECISIONS.md, an empty file for your decisions.");
             }
             let path = root.join("precedent.toml");
             if let Err(e) = write::create(&path, guess.toml.as_bytes(), 0o666) {
                 cannot_write(said, "precedent.toml", &e);
-                return say_beads(said, beads.as_ref());
+                return say_beads(said, beads.as_ref(), false);
             }
             for line in &guess.report {
                 said.line(line);
@@ -104,20 +111,21 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         (_, Some(hook)) => {
             if let Err(e) = hook.apply() {
                 cannot_write(said, &hook.path().display().to_string(), &e);
-                return say_beads(said, beads.as_ref());
+                return say_beads(said, beads.as_ref(), false);
             }
             for line in &hook.says {
                 said.line(line);
             }
         }
         (Git::Failed(why), _) => {
-            said.line(why);
             said.line("The hook was left alone because git couldn't read this repo.");
+            said.line(why);
         }
         _ => said.line("This isn't a git repo, so no hook was added."),
     }
 
-    say_beads(said, beads.as_ref());
+    let wrote = guess.is_some() || hook.as_ref().is_some_and(hook::Plan::writes);
+    say_beads(said, beads.as_ref(), wrote);
 
     if guess.is_some() {
         said.line("");
@@ -132,7 +140,17 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
             "Next: run precedent check."
         });
     } else {
-        if !matches!(beads, Some(Beads::SetUp)) {
+        let changed = matches!(
+            beads,
+            Some(
+                Beads::SetUp
+                    | Beads::Failed {
+                        unfinished: true,
+                        ..
+                    }
+            )
+        );
+        if !changed {
             said.line("Nothing changed.");
         }
         return;
@@ -143,29 +161,58 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     said.line("precedent isn't released yet, so CI has to build it from source first.");
 }
 
-fn say_beads(said: &mut Said, beads: Option<&Beads>) {
+/// `wrote` is whether this run wrote anything else.
+fn say_beads(said: &mut Said, beads: Option<&Beads>, wrote: bool) {
     match beads {
         None => {}
         Some(Beads::Left(why)) => said.line(why),
         Some(Beads::SetUp) => said.line(
-            "Set up beads in .beads. It also told git to ignore *.db files on this machine, in .git/info/exclude.",
+            "Set up beads in .beads. It also told git to ignore some files on this machine, such as *.db. See .git/info/exclude.",
         ),
-        Some(Beads::Failed(why)) => {
-            let rest = if said.code == 0 {
+        Some(Beads::Failed {
+            said: why,
+            unfinished,
+        }) => {
+            let rest = if said.code == 0 && wrote {
                 " Everything else was."
             } else {
                 ""
             };
             said.fail(1, format!("{why}\nBeads wasn't set up.{rest}"));
+            if *unfinished {
+                said.fail(
+                    1,
+                    "bd left an unfinished .beads folder. Delete it, then run precedent init --beads again.",
+                );
+            }
         }
     }
 }
 
 fn cannot_write(said: &mut Said, path: &str, e: &io::Error) {
-    let why = if e.kind() == io::ErrorKind::AlreadyExists {
+    said.fail(2, format!("precedent: couldn't write {path}: {}.", why(e)));
+}
+
+/// What went wrong, without the system's error number. Our own errors keep their sentence.
+fn why(e: &io::Error) -> String {
+    if e.kind() == io::ErrorKind::AlreadyExists {
         "something else created it just now, and it wasn't replaced".to_string()
+    } else if e.raw_os_error().is_some() {
+        e.kind().to_string()
     } else {
         e.to_string()
-    };
-    said.fail(2, format!("precedent: couldn't write {path}: {why}."));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::why;
+    use std::io;
+
+    #[test]
+    fn our_own_reason_is_kept_and_a_system_error_has_no_number() {
+        let ours = io::Error::other("it changed while precedent was working");
+        assert_eq!(why(&ours), "it changed while precedent was working");
+        assert_eq!(why(&io::Error::from_raw_os_error(13)), "permission denied");
+    }
 }
