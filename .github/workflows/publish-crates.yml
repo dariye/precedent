@@ -1,0 +1,57 @@
+name: Publish to crates.io
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # actions/checkout v7.0.1, pinned to its commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Decide whether to publish
+        id: decide
+        run: |
+          package=$(cargo metadata --no-deps --format-version 1 | jq -c '.packages[0]')
+          version=$(jq -r .version <<<"$package")
+          if [ "$(jq -c .publish <<<"$package")" = "[]" ]; then
+            echo "::notice::Cargo.toml says publish = false, so nothing goes to crates.io."
+            exit 0
+          fi
+          code=$(curl -sS -A precedent-release -o "$RUNNER_TEMP/index.json" -w '%{http_code}' https://index.crates.io/pr/ec/precedent)
+          case "$code" in
+            404)
+              echo "::notice::crates.io has no precedent yet. Publish the first version by hand: see docs/releasing.md."
+              exit 0 ;;
+            200)
+              if jq -e --arg v "$version" 'select(.vers == $v)' "$RUNNER_TEMP/index.json" > /dev/null; then
+                echo "::notice::precedent $version is already on crates.io."
+                exit 0
+              fi ;;
+            *)
+              echo "::error::crates.io answered $code, so it isn't clear whether $version is there."
+              exit 1 ;;
+          esac
+          echo "publish=yes" >> "$GITHUB_OUTPUT"
+      # rust-lang/crates-io-auth-action v1.0.6, pinned to its commit
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+        id: auth
+        if: steps.decide.outputs.publish == 'yes'
+      - name: Publish
+        if: steps.decide.outputs.publish == 'yes'
+        run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
