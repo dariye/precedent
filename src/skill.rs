@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -40,6 +41,8 @@ const FOLDER: &str = ".claude/skills/precedent";
 /// The skill this one takes over from. It is never touched.
 const OLD_FOLDER: &str = ".claude/skills/storyboard";
 const OLD_NOTE: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To remove the old one, delete that folder.";
+/// The file an agent reads first. It carries the version.
+const START: &str = "SKILL.md";
 /// The list of what the last install wrote, in the skill's folder.
 const LIST: &str = ".installed.json";
 const AGAIN: &str = "then run precedent skill install again.";
@@ -113,6 +116,12 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
     written
 }
 
+/// True when both paths are one file on this disk.
+fn same_file(a: &Path, b: &Path) -> bool {
+    let of = |path: &Path| fs::symlink_metadata(path).map(|meta| (meta.dev(), meta.ino()));
+    matches!((of(a), of(b)), (Ok(a), Ok(b)) if a == b)
+}
+
 fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
@@ -147,8 +156,18 @@ impl Target<'_> {
     }
 
     fn cant(&self, verb: &str, path: &Path, why: &str) -> String {
+        self.cant_after(verb, path, why, false)
+    }
+
+    /// As `cant`, saying so when the install stopped with part of the update done.
+    fn cant_after(&self, verb: &str, path: &Path, why: &str, updated: bool) -> String {
+        let updated = if updated {
+            " Some files were already updated."
+        } else {
+            ""
+        };
         format!(
-            "can't {verb} {}: {why}. Fix that, {AGAIN}",
+            "can't {verb} {}: {why}.{updated} Fix that, {AGAIN}",
             self.shown(path)
         )
     }
@@ -234,6 +253,10 @@ impl Target<'_> {
     }
 
     /// Stops when writing would lose something: a file that was edited, or one that isn't ours.
+    ///
+    /// A version that turns a file into a folder, a folder into a file, or changes only the letter
+    /// case of a name (with new text, on a Mac) stops here and calls the old file the user's own.
+    /// Nothing is lost, but don't rename a bundled file that way without changing this first.
     fn compare(&self, listed: &BTreeMap<String, String>, wanted: &Wanted) -> Result<(), String> {
         let mut edited = Vec::new();
         let mut in_the_way = None;
@@ -277,21 +300,54 @@ impl Target<'_> {
         }
     }
 
-    /// Removes what this version dropped, writes what differs, and writes the list last.
-    /// True when a file of the skill changed.
+    /// Writes one file, unless it holds this already. True when it wrote.
+    fn put(&self, full: &Path, bytes: &[u8], made: &mut Made) -> io::Result<bool> {
+        if fs::read(full).is_ok_and(|now| now == bytes) {
+            return Ok(false);
+        }
+        made.folders(full.parent().unwrap_or(&self.folder))?;
+        replace(full, bytes)?;
+        made.files.push(full.to_path_buf());
+        Ok(true)
+    }
+
+    /// Writes what differs, then removes what this version dropped, then writes the list.
+    /// `SKILL.md` is written after the other files, because the version in it is how an agent
+    /// tells that the skill is current (§24). True when a file of the skill changed.
     fn write(
         &self,
         listed: &BTreeMap<String, String>,
         wanted: &Wanted,
         made: &mut Made,
+        first: bool,
     ) -> Result<bool, String> {
         let mut changed = false;
+        // A first install that fails takes back what it wrote, so only an update says this.
+        let cant = |verb, full: &Path, e: io::Error, changed: bool| {
+            let why = e.kind().to_string();
+            self.cant_after(verb, full, &why, changed && !first)
+        };
+        let others = wanted.iter().filter(|(path, _)| *path != START);
+        for (path, bytes) in others.chain(wanted.get_key_value(START)) {
+            let full = self.folder.join(path);
+            match self.put(&full, bytes, made) {
+                Ok(wrote) => changed |= wrote,
+                Err(e) => return Err(cant("write", &full, e, changed)),
+            }
+        }
         for path in listed.keys().filter(|path| !wanted.contains_key(*path)) {
             let full = self.folder.join(path);
+            // On a Mac a name that differs only by letter case is a file that was just written.
+            if wanted
+                .keys()
+                .any(|kept| same_file(&full, &self.folder.join(kept)))
+            {
+                continue;
+            }
             match fs::remove_file(&full) {
                 Ok(()) => changed = true,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(self.cant("delete", &full, &e.kind().to_string())),
+                Err(e) => return Err(cant("delete", &full, e, changed)),
             }
             // Folders this left empty go too. One that holds anything can't be removed.
             for above in full.ancestors().skip(1) {
@@ -308,19 +364,11 @@ impl Target<'_> {
         };
         let mut list = serde_json::to_vec_pretty(&list).map_err(|e| e.to_string())?;
         list.push(b'\n');
-        let files = wanted.iter().map(|(path, bytes)| (path.as_str(), bytes));
-        for (path, bytes) in files.chain([(LIST, &list)]) {
-            let full = self.folder.join(path);
-            if fs::read(&full).is_ok_and(|now| now == *bytes) {
-                continue;
-            }
-            made.folders(full.parent().unwrap_or(&self.folder))
-                .and_then(|()| replace(&full, bytes))
-                .map_err(|e| self.cant("write", &full, &e.kind().to_string()))?;
-            made.files.push(full);
-            changed |= path != LIST;
+        let full = self.folder.join(LIST);
+        match self.put(&full, &list, made) {
+            Ok(_) => Ok(changed),
+            Err(e) => Err(cant("write", &full, e, changed)),
         }
-        Ok(changed)
     }
 
     fn install(&self, wanted: &Wanted) -> Result<String, String> {
@@ -342,7 +390,7 @@ impl Target<'_> {
                 let why = why.unwrap_or_else(|| e.kind().to_string());
                 self.cant("write", &self.folder, &why)
             })
-            .and_then(|()| self.write(&listed, wanted, &mut made));
+            .and_then(|()| self.write(&listed, wanted, &mut made, first));
         let folder = self.shown(&self.folder);
         match done {
             Err(why) => {

@@ -509,6 +509,8 @@ fn a_first_install_that_fails_leaves_nothing_behind() {
         said.ends_with("Fix that, then run precedent skill install again."),
         "{said}"
     );
+    // Nothing is left, so nothing is said to have changed.
+    assert!(!said.contains("already updated"), "{said}");
     assert_eq!(snapshot(home.path()), BTreeMap::new());
 }
 
@@ -529,10 +531,70 @@ fn a_write_that_fails_says_where_and_leaves_no_temporary_file() {
         said.ends_with(". Fix that, then run precedent skill install again."),
         "{said}"
     );
+    assert!(!said.contains("already updated"), "{said}");
     let names: Vec<String> = snapshot(&references).into_keys().collect();
     assert_eq!(names, ["review.md"]);
     // The next run finishes the job.
     assert_eq!(install(&home, SECOND, "1.0.0").unwrap(), UPDATED);
+}
+
+/// Takes away the right to write in a folder of the skill, for one install.
+fn install_with_read_only(home: &Temp, folder_name: &str, files: Files) -> String {
+    let path = folder(home).join(folder_name);
+    let allow = |mode| fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o500);
+    let said = install(home, files, "2.0.0");
+    allow(0o700);
+    said.unwrap_err()
+}
+
+/// Two folders, so one file can be written before another fails.
+const OLD_SET: Files = &[
+    ("SKILL.md", "Version {{version}}.\n"),
+    ("more/a.md", "A.\n"),
+    ("references/review.md", "Read the rules.\n"),
+    ("references/old.md", "Old.\n"),
+];
+const NEW_SET: Files = &[
+    ("SKILL.md", "Version {{version}}.\n"),
+    ("more/a.md", "A, rewritten.\n"),
+    ("references/review.md", "Read all the rules.\n"),
+];
+
+// The version in SKILL.md is how an agent tells the skill is current, so it changes only once the
+// other files have (§24). Nothing already updated is taken back, and the message says so.
+#[test]
+fn a_failed_update_leaves_the_old_version_and_says_what_changed() {
+    let home = Temp::new("update-fails");
+    install(&home, OLD_SET, "1.0.0").unwrap();
+    let said = install_with_read_only(&home, "references", NEW_SET);
+    assert!(
+        said.starts_with("can't write ~/.claude/skills/precedent/references/review.md: "),
+        "{said}"
+    );
+    assert!(
+        said.ends_with(
+            ". Some files were already updated. Fix that, then run precedent skill install again."
+        ),
+        "{said}"
+    );
+    assert_eq!(read(&home, "more/a.md"), "A, rewritten.\n");
+    assert_eq!(read(&home, "SKILL.md"), "Version 1.0.0.\n");
+    // A dropped file goes only after the new ones are in.
+    assert_eq!(read(&home, "references/old.md"), "Old.\n");
+    assert_eq!(install(&home, NEW_SET, "2.0.0").unwrap(), UPDATED);
+    assert!(!folder(&home).join("references/old.md").exists());
+}
+
+// On a Mac both names are one file, so removing the old name would remove what was just written.
+#[test]
+fn a_file_renamed_only_by_letter_case_is_kept() {
+    let home = Temp::new("case");
+    install(&home, &[("references/Rev.md", "Same.\n")], "1.0.0").unwrap();
+    let renamed: Files = &[("references/rev.md", "Same.\n")];
+    install(&home, renamed, "2.0.0").unwrap();
+    assert_eq!(read(&home, "references/rev.md"), "Same.\n");
+    assert_eq!(install(&home, renamed, "2.0.0").unwrap(), CURRENT);
 }
 
 // RFC 0003, "A storyboard folder beside the target is still there after the install".
