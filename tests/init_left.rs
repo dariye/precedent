@@ -482,14 +482,16 @@ fn a_broken_repo_is_not_called_no_repo() {
         &w,
         "The hook was left alone because git couldn't read this repo.\n",
     );
-    // Ours first, then git's, named as git's.
-    assert!(
-        ran.out.contains(
-            "The hook was left alone because git couldn't read this repo.\nGit said: fatal: not a git repository"
-        ),
-        "{}",
-        ran.both()
+    // Ours first, then git's, named as git's. Its words differ from one version to the next, so
+    // they are asked for rather than written down here.
+    let git = w.run_in(&w.repo(), "git", &["rev-parse", "--is-inside-work-tree"]);
+    assert!(!git.err.trim().is_empty(), "{}", git.both());
+    let expected = format!(
+        "The hook was left alone because git couldn't read this repo.\nGit said: {}\n",
+        git.err.trim()
     );
+    assert!(ran.out.contains(&expected), "{}", ran.both());
+    assert!(!ran.out.contains("This isn't a git repo"), "{}", ran.both());
 
     let w = repo("nogit");
     fs::remove_file(w.root.join("tools/git")).unwrap();
