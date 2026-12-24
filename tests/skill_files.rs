@@ -245,6 +245,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "every open question is listed, however many",
     ),
     (
+        "SKILL.md",
+        "`bd create \"<question>\" --type decision`",
+        "a question's bead is one that the list of open questions finds",
+    ),
+    (
         "references/handoff.md",
         "Add no decision without the user's yes.",
         "a builder settles nothing",
