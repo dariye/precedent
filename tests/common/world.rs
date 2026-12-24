@@ -41,11 +41,13 @@ impl World {
             fs::create_dir_all(root.join(dir)).unwrap();
         }
         fs::write(root.join("home/.gitconfig"), "").unwrap();
-        for tool in ["git", "sh", "env", "mkdir", "bash", "dash", "ksh", "zsh"] {
+        for tool in [
+            "git", "sh", "env", "mkdir", "mkfifo", "bash", "dash", "ksh", "zsh",
+        ] {
             match find(tool) {
                 Some(found) => symlink(found, root.join("tools").join(tool)).unwrap(),
                 None => assert!(
-                    !["git", "sh", "env", "mkdir", "bash"].contains(&tool),
+                    !["git", "sh", "env", "mkdir", "mkfifo", "bash"].contains(&tool),
                     "{tool} is needed for these tests"
                 ),
             }

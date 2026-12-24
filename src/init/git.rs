@@ -71,7 +71,10 @@ impl Repo {
         let prefix = lines(root, &["rev-parse", "--show-prefix"])?.concat();
         let listed = lines(&top, &["worktree", "list", "--porcelain"])?;
         // The entries are parted by empty lines.
-        let bare = listed.iter().take_while(|l| !l.is_empty()).any(|l| l == "bare");
+        let bare = listed
+            .iter()
+            .take_while(|l| !l.is_empty())
+            .any(|l| l == "bare");
         let worktrees = listed
             .iter()
             .filter_map(|line| line.strip_prefix("worktree "))

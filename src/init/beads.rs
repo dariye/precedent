@@ -87,7 +87,11 @@ pub fn setup(root: &Path, git: &Git) -> Beads {
 fn first_part(stream: &[u8]) -> String {
     let text = String::from_utf8_lossy(stream);
     let text = text.trim();
-    text.split("\n\n").next().unwrap_or(text).trim_end().to_string()
+    text.split("\n\n")
+        .next()
+        .unwrap_or(text)
+        .trim_end()
+        .to_string()
 }
 
 /// An empty folder to be `bd`'s home, removed when it goes out of scope.

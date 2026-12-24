@@ -6,6 +6,8 @@ use common::world::{Ran, World};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
 
@@ -275,7 +277,8 @@ fn a_husky_repo_that_is_not_set_up_yet_is_told_that_the_hook_will_stop_running()
     w.write(".husky/pre-commit", "npm test\n");
     let ran = w.init();
     assert!(
-        ran.out.contains("Added precedent check to .git/hooks/pre-commit."),
+        ran.out
+            .contains("Added precedent check to .git/hooks/pre-commit."),
         "{}",
         ran.both()
     );
@@ -408,6 +411,46 @@ fn a_hook_that_cannot_be_read_is_left_alone_and_says_why() {
         "{}",
         ran.both()
     );
+}
+
+// Opening a named pipe waits for a writer that never comes.
+#[test]
+fn a_named_pipe_as_a_hook_is_never_opened() {
+    let w = repo("pipehook");
+    fs::create_dir_all(w.repo().join(".git/hooks")).unwrap();
+    let made = w.run_in(&w.repo(), "mkfifo", &[".git/hooks/pre-commit"]);
+    assert_eq!(made.code, 0, "{}", made.both());
+    let mut command = w.command("precedent", &w.repo());
+    command
+        .arg("init")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut init = command.spawn().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while init.try_wait().unwrap().is_none() {
+        if Instant::now() > deadline {
+            init.kill().unwrap();
+            init.wait().unwrap();
+            panic!("init is stuck reading the pipe");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let ran = w.init();
+    assert!(
+        ran.out
+            .contains(".git/hooks/pre-commit isn't a file, so it was left alone.\n"),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn a_hooks_folder_that_is_a_link_to_nowhere_outside_is_left_alone() {
+    let w = repo("deadhooks");
+    fs::remove_dir_all(w.repo().join(".git/hooks")).ok();
+    symlink(w.root.join("home/gone/hooks"), w.repo().join(".git/hooks")).unwrap();
+    left_alone(&w, "outside this repo, so they were left alone.\n");
+    assert!(!w.root.join("home/gone").exists());
 }
 
 #[test]

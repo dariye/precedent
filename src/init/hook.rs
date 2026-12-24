@@ -517,3 +517,24 @@ impl Plan {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::real;
+    use std::fs;
+
+    // Git resolves links in the paths it prints, so only this reaches a link that leads nowhere.
+    // Where it leads can't be told, so it must not count as inside the repo.
+    #[test]
+    fn a_path_at_or_below_a_link_to_nothing_has_no_real_path() {
+        let dir = std::env::temp_dir().join(format!("precedent-real-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let link = dir.join("hooks");
+        std::os::unix::fs::symlink(dir.join("gone/hooks"), &link).unwrap();
+        let (at, below) = (real(&link), real(&link.join("pre-commit")));
+        let missing = real(&dir.join("new"));
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((at, below), (None, None));
+        assert!(missing.is_some_and(|p| p.ends_with("new")));
+    }
+}

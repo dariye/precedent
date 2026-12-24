@@ -41,24 +41,30 @@ impl Drop for Aside {
 pub fn create(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
     let aside = Aside::new(path, content, mode)?;
     match fs::hard_link(&aside.0, path) {
-        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => {
-            // Some file systems have no hard links. This still refuses to replace.
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(mode)
-                .open(path)?;
-            let written = file.write_all(content);
-            if written.is_err() {
-                let _ = fs::remove_file(path);
-            }
-            written
-        }
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => create_in_place(path, content, mode),
         linked => linked,
     }
 }
 
+/// For file systems that have no hard links. This still refuses to replace.
+fn create_in_place(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(mode)
+        .open(path)?;
+    let written = file.write_all(content);
+    if written.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    written
+}
+
 /// Puts `after` where `before` is, keeping the mode. Stops if the file is no longer `before`.
+///
+/// The result is a new file. Extra file attributes are not carried over, and a second name the old
+/// file had elsewhere (a hard link) keeps the old text. That is safer than writing into a file
+/// that may be shared.
 pub fn replace(path: &Path, before: &[u8], after: &[u8]) -> io::Result<()> {
     let mode = fs::metadata(path)?.permissions();
     let aside = Aside::new(path, after, 0o600)?;
@@ -74,7 +80,7 @@ pub fn replace(path: &Path, before: &[u8], after: &[u8]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{create, replace};
+    use super::{create, create_in_place, replace};
     use std::fs;
 
     fn folder(tag: &str) -> std::path::PathBuf {
@@ -96,6 +102,23 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(kept, "theirs\n");
         assert_eq!(count, 1, "nothing is left beside it");
+    }
+
+    #[test]
+    fn without_hard_links_a_file_is_still_never_replaced() {
+        let dir = folder("inplace");
+        let path = dir.join("precedent.toml");
+        fs::write(&path, "theirs\n").unwrap();
+        let refused = create_in_place(&path, b"ours\n", 0o666);
+        let kept = fs::read_to_string(&path).unwrap();
+        let new = dir.join("DECISIONS.md");
+        let made = create_in_place(&new, b"ours\n", 0o666);
+        let written = fs::read_to_string(&new).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(refused.is_err());
+        assert_eq!(kept, "theirs\n");
+        assert!(made.is_ok());
+        assert_eq!(written, "ours\n");
     }
 
     #[test]

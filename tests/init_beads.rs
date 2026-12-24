@@ -26,6 +26,11 @@ fn stand_in(w: &World, script: &str) {
   echo \"BD_DISABLE_METRICS $BD_DISABLE_METRICS\"
   echo \"BEADS_DIR ${{BEADS_DIR-unset}}\"
   echo \"GIT_CONFIG_GLOBAL ${{GIT_CONFIG_GLOBAL-unset}}\"
+  echo \"GIT_SSH_COMMAND ${{GIT_SSH_COMMAND-unset}}\"
+  echo \"DOLT_ROOT_PATH ${{DOLT_ROOT_PATH-unset}}\"
+  echo \"XDG_DATA_HOME $XDG_DATA_HOME\"
+  echo \"XDG_STATE_HOME $XDG_STATE_HOME\"
+  echo \"XDG_CACHE_HOME $XDG_CACHE_HOME\"
   for f in \"$HOME\"/* \"$HOME\"/.[!.]*; do [ -e \"$f\" ] && echo \"in home $f\"; done
   [ -e .git/hooks/pre-commit ] && echo \"the hook was already there\"
 }} >> '{record}'
@@ -82,7 +87,12 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     command
         .args(["init", "--beads"])
         .env("BEADS_DIR", w.root.join("elsewhere"))
-        .env("BD_DISABLE_METRICS", "0");
+        .env("BD_DISABLE_METRICS", "0")
+        .env("GIT_SSH_COMMAND", "theirs")
+        .env("DOLT_ROOT_PATH", w.root.join("elsewhere"))
+        .env("XDG_DATA_HOME", w.root.join("home/data"))
+        .env("XDG_STATE_HOME", w.root.join("home/state"))
+        .env("XDG_CACHE_HOME", w.root.join("home/cache"));
     let ran = World::finish(command);
     assert_eq!(ran.code, 0, "{}", ran.both());
     assert!(
@@ -109,7 +119,16 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     assert_eq!(line("GIT_CONFIG_GLOBAL"), "unset");
     let home = line("HOME");
     assert_ne!(Path::new(&home), w.root.join("home"));
-    assert!(line("XDG_CONFIG_HOME").starts_with(&home), "{calls}");
+    assert_eq!(line("GIT_SSH_COMMAND"), "unset");
+    assert_eq!(line("DOLT_ROOT_PATH"), "unset");
+    for name in [
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+    ] {
+        assert!(line(name).starts_with(&home), "{name}: {calls}");
+    }
     assert!(!calls.contains("in home"), "{calls}");
     assert!(!calls.contains("the hook was already there"), "{calls}");
     assert!(

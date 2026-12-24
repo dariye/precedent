@@ -383,8 +383,16 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     // Said last: `check` wouldn't read these if they were listed.
     let (links, repos) = others(root, git, &listing);
     for (names, one, many) in [
-        (&links, "it is a link to a folder", "they are links to folders"),
-        (&repos, "it is a git repo of its own", "they are git repos of their own"),
+        (
+            &links,
+            "it is a link to a folder",
+            "they are links to folders",
+        ),
+        (
+            &repos,
+            "it is a git repo of its own",
+            "they are git repos of their own",
+        ),
     ] {
         if !names.is_empty() {
             let why = if names.len() == 1 { one } else { many };
