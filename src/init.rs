@@ -85,14 +85,14 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
                 let path = root.join("DECISIONS.md");
                 if let Err(e) = write::create(&path, guess::DECISIONS.as_bytes(), 0o666) {
                     cannot_write(said, "DECISIONS.md", &e);
-                    return say_beads(said, beads.as_ref());
+                    return say_beads(said, beads.as_ref(), false);
                 }
                 said.line("Wrote DECISIONS.md, an empty file for your decisions.");
             }
             let path = root.join("precedent.toml");
             if let Err(e) = write::create(&path, guess.toml.as_bytes(), 0o666) {
                 cannot_write(said, "precedent.toml", &e);
-                return say_beads(said, beads.as_ref());
+                return say_beads(said, beads.as_ref(), false);
             }
             for line in &guess.report {
                 said.line(line);
@@ -104,7 +104,7 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         (_, Some(hook)) => {
             if let Err(e) = hook.apply() {
                 cannot_write(said, &hook.path().display().to_string(), &e);
-                return say_beads(said, beads.as_ref());
+                return say_beads(said, beads.as_ref(), false);
             }
             for line in &hook.says {
                 said.line(line);
@@ -117,7 +117,8 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         _ => said.line("This isn't a git repo, so no hook was added."),
     }
 
-    say_beads(said, beads.as_ref());
+    let wrote = guess.is_some() || hook.as_ref().is_some_and(hook::Plan::writes);
+    say_beads(said, beads.as_ref(), wrote);
 
     if guess.is_some() {
         said.line("");
@@ -132,7 +133,17 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
             "Next: run precedent check."
         });
     } else {
-        if !matches!(beads, Some(Beads::SetUp)) {
+        let changed = matches!(
+            beads,
+            Some(
+                Beads::SetUp
+                    | Beads::Failed {
+                        unfinished: true,
+                        ..
+                    }
+            )
+        );
+        if !changed {
             said.line("Nothing changed.");
         }
         return;
@@ -143,20 +154,30 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     said.line("precedent isn't released yet, so CI has to build it from source first.");
 }
 
-fn say_beads(said: &mut Said, beads: Option<&Beads>) {
+/// `wrote` is whether this run wrote anything else.
+fn say_beads(said: &mut Said, beads: Option<&Beads>, wrote: bool) {
     match beads {
         None => {}
         Some(Beads::Left(why)) => said.line(why),
         Some(Beads::SetUp) => said.line(
-            "Set up beads in .beads. It also told git to ignore *.db files on this machine, in .git/info/exclude.",
+            "Set up beads in .beads. It also told git to ignore some files on this machine, such as *.db. See .git/info/exclude.",
         ),
-        Some(Beads::Failed(why)) => {
-            let rest = if said.code == 0 {
+        Some(Beads::Failed {
+            said: why,
+            unfinished,
+        }) => {
+            let rest = if said.code == 0 && wrote {
                 " Everything else was."
             } else {
                 ""
             };
             said.fail(1, format!("{why}\nBeads wasn't set up.{rest}"));
+            if *unfinished {
+                said.fail(
+                    1,
+                    "bd left an unfinished .beads folder. Delete it, then run precedent init --beads again.",
+                );
+            }
         }
     }
 }

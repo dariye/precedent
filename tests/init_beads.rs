@@ -86,7 +86,7 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     let ran = World::finish(command);
     assert_eq!(ran.code, 0, "{}", ran.both());
     assert!(
-        ran.out.contains("\nSet up beads in .beads. It also told git to ignore *.db files on this machine, in .git/info/exclude.\n"),
+        ran.out.contains("\nSet up beads in .beads. It also told git to ignore some files on this machine, such as *.db. See .git/info/exclude.\n"),
         "{}",
         ran.both()
     );
@@ -159,6 +159,65 @@ fn a_failing_bd_is_shown_and_everything_else_is_still_done() {
         "{}",
         ran.both()
     );
+}
+
+const UNFINISHED: &str =
+    "bd left an unfinished .beads folder. Delete it, then run precedent init --beads again.\n";
+
+// A later run would take the folder as set up, so this run has to say what it is.
+#[test]
+fn a_bd_that_fails_half_way_says_to_delete_what_it_left() {
+    let w = repo("half");
+    stand_in(&w, "mkdir .beads\necho 'Error: disk full' >&2\nexit 1");
+    let ran = beads(&w);
+    assert_eq!(ran.code, 1, "{}", ran.both());
+    assert!(
+        ran.err.contains(&format!(
+            "Error: disk full\nBeads wasn't set up. Everything else was.\n{UNFINISHED}"
+        )),
+        "{}",
+        ran.both()
+    );
+    assert!(w.has(".beads"), "it isn't precedent's to delete");
+
+    let w = repo("nothing-left");
+    stand_in(&w, "exit 1");
+    assert!(!beads(&w).both().contains("unfinished"));
+}
+
+#[test]
+fn a_failing_bd_on_a_later_run_does_not_claim_that_the_rest_was_just_done() {
+    let w = repo("later");
+    assert_eq!(w.init().code, 0);
+    stand_in(&w, "echo 'Error: no database' >&2\nexit 3");
+    let ran = beads(&w);
+    assert_eq!(ran.code, 1, "{}", ran.both());
+    assert_eq!(ran.err, "Error: no database\nBeads wasn't set up.\n");
+    assert!(ran.out.ends_with("Nothing changed.\n"), "{}", ran.both());
+
+    // It did leave something, so that can't be said either.
+    stand_in(&w, "mkdir .beads\nexit 3");
+    let ran = beads(&w);
+    assert!(!ran.out.contains("Nothing changed."), "{}", ran.both());
+    assert!(ran.err.ends_with(UNFINISHED), "{}", ran.both());
+}
+
+// The real bd ends a failure with pages of its own internals, after an empty line.
+#[test]
+fn only_the_first_part_of_what_bd_says_is_shown() {
+    let w = repo("long");
+    stand_in(
+        &w,
+        "printf 'Setting up.\\n\\nmore progress\\n'\nprintf 'Error: disk full\\n\\ngoroutine 1 [running]:\\n' >&2\nexit 1",
+    );
+    let ran = beads(&w);
+    assert!(
+        ran.err
+            .starts_with("Setting up.\nError: disk full\nBeads wasn't set up."),
+        "{}",
+        ran.both()
+    );
+    assert!(!ran.both().contains("goroutine"), "{}", ran.both());
 }
 
 #[test]

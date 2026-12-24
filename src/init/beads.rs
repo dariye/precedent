@@ -16,8 +16,11 @@ pub enum Beads {
     /// `bd` wasn't run, and this is why.
     Left(String),
     SetUp,
-    /// What `bd` said.
-    Failed(String),
+    /// What `bd` said, and whether it left a `.beads` folder behind.
+    Failed {
+        said: String,
+        unfinished: bool,
+    },
 }
 
 const ALREADY: &str = "Beads is already set up, so it was left as it is.";
@@ -57,13 +60,28 @@ pub fn setup(root: &Path, git: &Git) -> Beads {
     }
     match run(root) {
         Ok(out) if out.status.success() => Beads::SetUp,
-        Ok(out) => {
-            let said = [out.stdout, out.stderr].concat();
-            Beads::Failed(String::from_utf8_lossy(&said).trim().to_string())
-        }
+        Ok(out) => Beads::Failed {
+            said: [first_part(&out.stdout), first_part(&out.stderr)]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            // There was none before, or `bd` wouldn't have been run.
+            unfinished: has_beads(root),
+        },
         Err(e) if e.kind() == io::ErrorKind::NotFound => Beads::Left(MISSING.to_string()),
-        Err(e) => Beads::Failed(format!("bd couldn't be run: {e}")),
+        Err(e) => Beads::Failed {
+            said: format!("bd couldn't be run: {}", e.kind()),
+            unfinished: has_beads(root),
+        },
     }
+}
+
+/// What a stream says up to its first empty line. After that `bd` prints its own internals.
+fn first_part(stream: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stream);
+    let text = text.trim();
+    text.split("\n\n").next().unwrap_or(text).trim_end().to_string()
 }
 
 /// An empty folder to be `bd`'s home, removed when it goes out of scope.
