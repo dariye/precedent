@@ -395,11 +395,14 @@ fn a_repo_with_no_main_says_how_to_get_one() {
         !err.contains("set-head") && !err.contains("git fetch"),
         "{err}"
     );
+    // A remote by another name is no more use.
+    git(t.path(), &["remote", "add", "upstream", "../elsewhere"]);
+    stops(t.path(), &["no remote called origin"]);
     git(t.path(), &["remote", "add", "origin", "../elsewhere"]);
     stops(
         t.path(),
         &[
-            "git fetch origin main",
+            "git fetch origin main:refs/remotes/origin/main",
             "fetch-depth: 0",
             "git remote set-head origin <branch>",
         ],
@@ -585,7 +588,10 @@ fn a_base_file_that_cannot_be_read_stops_impact() {
             CONFIG.replace("DECISIONS.md", "docs/log.md"),
         );
     });
-    stops(t.path(), &["docs is a link"]);
+    stops(
+        t.path(),
+        &["docs is a link", "Put a real folder at that path on main"],
+    );
 
     // precedent.toml is a link.
     let t = repo();
@@ -608,6 +614,18 @@ fn a_base_file_that_cannot_be_read_stops_impact() {
         ],
     );
 
+    // A zero byte isn't text either.
+    let t = repo();
+    base_with(&t, || t.write("DECISIONS.md", b"a\0b"));
+    t.write("DECISIONS.md", &entries);
+    stops(t.path(), &["DECISIONS.md", "zero byte"]);
+
+    // Git can't list the folder it was in, which is not the same as the file not being there.
+    let t = repo();
+    longer_loans(&t);
+    lose(t.path(), "main^{tree}");
+    stops(t.path(), &["can't read precedent.toml", "git says"]);
+
     // Git can't hand it over.
     let t = repo();
     let blob = git(t.path(), &["rev-parse", "main:DECISIONS.md"]);
@@ -622,9 +640,18 @@ fn a_base_file_that_cannot_be_read_stops_impact() {
     stops(t.path(), &["can't read DECISIONS.md", "git says"]);
 }
 
-// A clone without every file must not go and fetch one (§7).
-#[test]
-fn impact_never_fetches_a_missing_file() {
+/// Whether the clone holds an object, asked without letting git fetch it.
+fn has(cwd: &Path, object: &str) -> bool {
+    clean("git", cwd, &["cat-file", "-e", object])
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+/// A clone that left files out, on a branch that changed decision 1, and the base's decisions file.
+fn partial(filter: &str) -> (Temp, Temp, String) {
     let source = repo();
     git(source.path(), &["config", "uploadpack.allowFilter", "true"]);
     longer_loans(&source);
@@ -633,22 +660,22 @@ fn impact_never_fetches_a_missing_file() {
     git(source.path(), &["switch", "-q", "main"]);
     let t = Temp::new("impact-partial");
     let url = format!("file://{}", source.path().display());
-    git(
-        t.path(),
-        &["clone", "-q", "--filter=blob:none", "-b", "work", &url, "."],
-    );
+    let filter = format!("--filter={filter}");
+    git(t.path(), &["clone", "-q", &filter, "-b", "work", &url, "."]);
     let blob = git(source.path(), &["rev-parse", "main:DECISIONS.md"]);
-    let here = || {
-        clean("git", t.path(), &["cat-file", "-e", &blob])
-            .env("GIT_NO_LAZY_FETCH", "1")
-            .output()
-            .unwrap()
-            .status
-            .success()
-    };
-    assert!(!here(), "the clone should start without the base's file");
+    assert!(
+        !has(t.path(), &blob),
+        "the clone should start without the base's file"
+    );
+    (source, t, blob)
+}
+
+// A clone without every file must not go and fetch one (§7).
+#[test]
+fn impact_never_fetches_a_missing_file() {
+    let (_source, t, blob) = partial("blob:none");
     stops(t.path(), &["can't read DECISIONS.md"]);
-    assert!(!here(), "impact fetched it");
+    assert!(!has(t.path(), &blob), "impact fetched it");
 }
 
 // Paths are taken from the folder `precedent.toml` is in, not from the top of the git repo.
@@ -701,4 +728,294 @@ fn a_decisions_file_that_cannot_be_read_stops_impact_before_git() {
     let t = Temp::new("impact-nofile");
     t.write("precedent.toml", "decisions = \"DECISIONS.md\"\n");
     stops(t.path(), &["there is no such file"]);
+}
+
+// Git sets variables for a hook that point it at the repo, and in a worktree they would make it
+// read from the top instead of this folder. Run from a real hook, so they are the real ones.
+#[test]
+fn impact_in_a_hook_reads_the_folder_it_runs_in() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = Temp::new("impact-hook");
+    let main = t.path().join("repo");
+    std::fs::create_dir(&main).unwrap();
+    init(&main, "main");
+    // One product at the top and one in lib/.
+    files(&t, "repo/");
+    files(&t, "repo/lib/");
+    t.write(
+        "repo/lib/DECISIONS.md",
+        log(&[entry(1, "Another product", "Yes.")]),
+    );
+    commit(&main, "start");
+    let seen = t.path().join("seen.txt");
+    let vars = t.path().join("vars.txt");
+    let hook = main.join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(
+        &hook,
+        format!(
+            "#!/bin/sh\nenv | grep '^GIT_' >> '{}'\ncd lib && '{}' impact > '{}' 2>&1\n",
+            vars.display(),
+            env!("CARGO_BIN_EXE_precedent"),
+            seen.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let linked = t.path().join("linked");
+    let path = linked.to_str().unwrap();
+    git(&main, &["worktree", "add", "-q", "-b", "work", path]);
+
+    // Only the top product's decision changes, so lib/ has nothing to list.
+    let changed = log(&[
+        entry(1, "Loan length", "Three weeks."),
+        entry(2, "Late fees", "None."),
+    ]);
+    let unchanged = format!(
+        "Compared with {}, where this branch left main.\n\nNo decision changed.\n",
+        short(&main, "main")
+    );
+    std::fs::write(linked.join("DECISIONS.md"), changed).unwrap();
+    // `-a` makes git hand the hook a temporary index as well.
+    git(&linked, &["commit", "-q", "-a", "-m", "longer loans"]);
+    assert!(
+        std::fs::read_to_string(&vars).unwrap().contains("GIT_DIR="),
+        "the hook should be given GIT_DIR"
+    );
+    assert_eq!(std::fs::read_to_string(&seen).unwrap(), unchanged);
+}
+
+/// Runs the command a message names, word for word, from `git` to the next full stop or comma.
+fn follow(cwd: &Path, message: &str, starting: &str, branch: &str) {
+    let from = message
+        .find(&format!("git {starting}"))
+        .unwrap_or_else(|| panic!("no git {starting} in {message}"));
+    let rest = &message[from..];
+    let end = [". ", ", ", ".\n", " to download"]
+        .iter()
+        .filter_map(|stop| rest.find(stop))
+        .min()
+        .unwrap();
+    let command = rest[..end].replace("<branch>", branch);
+    // Through a shell, so the quoting in it is tried too.
+    let out = clean("sh", cwd, &["-c", &command]).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{command}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// A clone of a repo whose main branch is `main`, holding only the branch `work`.
+fn single_branch(main: &str, depth: &[&str]) -> (Temp, Temp) {
+    let source = Temp::new("impact-source");
+    init(source.path(), main);
+    files(&source, "");
+    commit(source.path(), "start");
+    git(source.path(), &["switch", "-q", "-c", "work"]);
+    commit(source.path(), "on work");
+    git(source.path(), &["switch", "-q", main]);
+    commit(source.path(), "main moves on");
+    let t = Temp::new("impact-single");
+    let url = format!("file://{}", source.path().display());
+    let mut args = vec!["clone", "-q", "--single-branch", "-b", "work"];
+    args.extend(depth);
+    args.extend([url.as_str(), "."]);
+    git(t.path(), &args);
+    (source, t)
+}
+
+// A clone of one branch doesn't track main, so the command has to say where to put it.
+#[test]
+fn the_printed_fetch_finds_main_in_a_clone_of_one_branch() {
+    let (_source, t) = single_branch("main", &[]);
+    let err = stops(t.path(), &["can't find a main branch"]);
+    follow(t.path(), &err, "fetch origin main", "");
+    assert!(text(t.path()).contains("No decision changed."));
+
+    // With one commit of history, there is one more command to follow.
+    let (_source, t) = single_branch("main", &["--depth=1"]);
+    let err = stops(t.path(), &["can't find a main branch"]);
+    follow(t.path(), &err, "fetch origin main", "");
+    let err = stops(t.path(), &["shallow"]);
+    follow(t.path(), &err, "fetch --unshallow", "");
+    assert!(text(t.path()).contains("No decision changed."));
+}
+
+#[test]
+fn the_printed_commands_find_a_main_branch_with_another_name() {
+    let (_source, t) = single_branch("trunk", &[]);
+    let err = stops(t.path(), &["another name"]);
+    let other = &err[err.find("another name").unwrap()..];
+    follow(t.path(), other, "fetch origin <branch>", "trunk");
+    follow(t.path(), other, "remote set-head", "trunk");
+    assert!(
+        text(t.path()).contains("where this branch left origin/trunk."),
+        "{}",
+        text(t.path())
+    );
+}
+
+// Git before 2.45 doesn't know GIT_NO_LAZY_FETCH, so this puts a git in front that forgets it (§7).
+#[test]
+fn an_older_git_never_fetches_a_missing_file_either() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_source, t, blob) = partial("blob:none");
+    let path = std::env::var("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    let old = Temp::new("impact-oldgit");
+    old.write(
+        "git",
+        format!(
+            "#!/bin/sh\nunset GIT_NO_LAZY_FETCH\nexec '{}' \"$@\"\n",
+            real.display()
+        ),
+    );
+    std::fs::set_permissions(
+        old.path().join("git"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let out = clean(env!("CARGO_BIN_EXE_precedent"), t.path(), &["impact"])
+        .env("PATH", format!("{}:{path}", old.path().display()))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(!has(t.path(), &blob), "impact fetched it");
+}
+
+/// Deletes one object, as a damaged repository would have lost it.
+fn lose(cwd: &Path, rev: &str) {
+    let object = git(cwd, &["rev-parse", rev]);
+    let file = cwd
+        .join(".git/objects")
+        .join(&object[..2])
+        .join(&object[2..]);
+    std::fs::remove_file(file).unwrap();
+}
+
+// A main that can't be read is not a main that isn't there, so no older one stands in (§22).
+#[test]
+fn a_damaged_main_or_branch_stops_impact() {
+    let t = repo();
+    commit(t.path(), "newer");
+    git(
+        t.path(),
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+    );
+    git(t.path(), &["switch", "-q", "main"]);
+    lose(t.path(), "refs/remotes/origin/main");
+    stops(
+        t.path(),
+        &["can't read the commit", "origin/main", "git says", "Clone"],
+    );
+
+    // HEAD's own commit is gone, so the branch does have commits.
+    let t = repo();
+    commit(t.path(), "newer");
+    lose(t.path(), "HEAD");
+    let err = stops(t.path(), &["can't read the commit", "HEAD", "Clone"]);
+    assert!(!err.contains("no commits yet"), "{err}");
+
+    // A crash can leave a ref file empty, and a damaged one can hold anything.
+    for content in ["", "garbage\n"] {
+        let t = repo();
+        commit(t.path(), "newer");
+        git(
+            t.path(),
+            &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        );
+        std::fs::write(t.path().join(".git/refs/remotes/origin/main"), content).unwrap();
+        stops(
+            t.path(),
+            &[
+                "can't read the commit origin/main",
+                "Clone",
+                "ignoring broken ref",
+            ],
+        );
+
+        std::fs::write(t.path().join(".git/refs/heads/work"), content).unwrap();
+        std::fs::remove_file(t.path().join(".git/refs/remotes/origin/main")).unwrap();
+        let err = stops(t.path(), &["can't read the commit HEAD", "Clone"]);
+        assert!(!err.contains("no commits yet"), "{err}");
+    }
+}
+
+// The file a clone left out is named, with the command that downloads it (§21).
+#[test]
+fn the_printed_command_downloads_what_a_partial_clone_left_out() {
+    for (filter, first) in [("blob:none", "DECISIONS.md"), ("tree:0", "precedent.toml")] {
+        let (_source, t, _) = partial(filter);
+        let mut err = stops(t.path(), &[&format!("can't read {first} as it was at ")]);
+        // Each run names the next file that is missing, and there are two that could be.
+        for _ in 0..2 {
+            follow(t.path(), &err, "show", "");
+            let out = precedent(t.path(), &["impact"]);
+            if out.code == 0 {
+                err.clear();
+                assert!(out.out.contains("changed: Loan length"), "{}", out.out);
+                break;
+            }
+            err = out.err;
+        }
+        assert_eq!(err, "", "{filter}");
+    }
+}
+
+// The command is typed into a shell, so a space in the path must not split it.
+#[test]
+fn the_printed_command_works_for_a_path_with_a_space() {
+    let source = repo();
+    git(source.path(), &["config", "uploadpack.allowFilter", "true"]);
+    let at = "docs/the log.md";
+    base_with(&source, || {
+        source.write(at, log(&[entry(1, "Loan length", "Two weeks.")]));
+        source.write("precedent.toml", CONFIG.replace("DECISIONS.md", at));
+    });
+    source.write(at, log(&[entry(1, "Loan length", "Three weeks.")]));
+    commit(source.path(), "longer loans");
+    git(source.path(), &["switch", "-q", "main"]);
+    let t = Temp::new("impact-space");
+    let url = format!("file://{}", source.path().display());
+    git(
+        t.path(),
+        &["clone", "-q", "--filter=blob:none", "-b", "work", &url, "."],
+    );
+    let err = stops(t.path(), &["can't read docs/the log.md"]);
+    follow(t.path(), &err, "show", "");
+    assert!(text(t.path()).contains("changed: Loan length"));
+}
+
+// A folder where the file is now was not a missing file (§22).
+#[test]
+fn a_decisions_path_that_was_a_folder_stops_impact() {
+    let t = repo();
+    let config = CONFIG.replace("DECISIONS.md", "log");
+    base_with(&t, || {
+        t.write("log/old.md", "Old notes.\n");
+        t.write("precedent.toml", &config);
+    });
+    std::fs::remove_dir_all(t.path().join("log")).unwrap();
+    let entries = log(&[entry(1, "Loan length", "Two weeks.")]);
+    t.write("log", &entries);
+    let short = short(t.path(), "main");
+    stops(
+        t.path(),
+        &[&format!(
+            "can't read log as it was at {short}. It wasn't a file there. Put a file at that path on your main branch, merge it into this branch, then run this again."
+        )],
+    );
+    // Following that.
+    commit(t.path(), "a file now");
+    git(t.path(), &["switch", "-q", "main"]);
+    std::fs::remove_dir_all(t.path().join("log")).unwrap();
+    t.write("log", &entries);
+    commit(t.path(), "a file on main");
+    git(t.path(), &["switch", "-q", "work"]);
+    git(t.path(), &["merge", "-q", "--no-edit", "main"]);
+    assert!(text(t.path()).contains("No decision changed."));
 }

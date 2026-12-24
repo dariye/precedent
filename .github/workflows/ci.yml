@@ -30,7 +30,7 @@ jobs:
       # Into the log and the summary page, which the PR links to. It is there to be read, so it
       # never fails the job, and it shows the reason when it can't run (§11).
       - name: List the places citing changed decisions
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
         run: |
           {
