@@ -350,6 +350,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "With a guide, a question marked `for the user` doesn't stop you either, but the rest still does.",
         "a guide hands over past the user's questions and nothing else",
     ),
+    (
+        "references/handoff.md",
+        "When anything is missing or a question is open, you say the product isn't fully ready, and the page lists any open questions.",
+        "a page written early is never called ready",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
