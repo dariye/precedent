@@ -13,12 +13,12 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 
 - Beads labelled `needs-user` are the user's to settle, one at a time and in order. Bring options and a recommendation. Never settle one yourself, and never build past one.
 - When the user settles one: record their answer on the bead, close it, write or rewrite the entry in `DECISIONS.md` with a one-line reason, and update `PRODUCT.md` in the same commit.
-- If the work needs a rule nobody has written, draft an RFC and stop.
+- Settle how the code does something in the code. Ask only about a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. Ask the guide the rules file names, or the user when there is none. Don't guess. Go on with the work that doesn't depend on the answer.
 - The agent that drafts an RFC doesn't accept it, the one that accepts it doesn't build it, and the one that builds it doesn't review it.
 
 ## Building
 
-- Work in a worktree on a task branch. The user approves the plan and merges. Hand-off files go in `.handoff/`, which git ignores.
+- Work in a worktree on a task branch. The user approves the plan. Agents may push, and merge once the review is clean and CI passes. Publishing a release or making the repo public needs the user's yes. Hand-off files go in `.handoff/`, which git ignores.
 - Never pass by weakening a rule, a check or an example. If one can't be met, say which and why.
 - A new check starts with an example that breaks the rule. After it passes, break the check on purpose and confirm a test fails.
 - Examples are made up. Never copy text from a real project.
