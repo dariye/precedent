@@ -353,6 +353,8 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
     let mut title_column: Option<usize> = None;
     // The row's range, its cells as text (code spans left out), and its first cell with code spans in.
     let mut in_row: Option<(Range<usize>, Vec<String>, String)> = None;
+    // Where each cell of the row is written.
+    let mut written: Vec<Range<usize>> = Vec::new();
     for (event, range) in parser(text) {
         match event {
             Event::Start(Tag::TableHead) => {
@@ -369,8 +371,12 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
                     title_column = column("title");
                 }
             }
-            Event::Start(Tag::TableRow) => in_row = Some((range, Vec::new(), String::new())),
+            Event::Start(Tag::TableRow) => {
+                in_row = Some((range, Vec::new(), String::new()));
+                written.clear();
+            }
             Event::Start(Tag::TableCell) => {
+                written.push(range);
                 if let Some((_, cells, _)) = in_row.as_mut() {
                     cells.push(String::new());
                 }
@@ -386,16 +392,11 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
                 }
             }
             // A number in backticks is still the row's number, but a code span never names a decision.
-            // In the Decision column it leaves a mark, so `check` and `status` read the cell alike.
             Event::Code(t) => {
-                if let Some((_, cells, first)) = in_row.as_mut() {
-                    if cells.len() == 1 {
-                        first.push_str(&t);
-                    } else if decision_column == Some(cells.len() - 1)
-                        && let Some(cell) = cells.last_mut()
-                    {
-                        cell.push(BLANKED);
-                    }
+                if let Some((_, cells, first)) = in_row.as_mut()
+                    && cells.len() == 1
+                {
+                    first.push_str(&t);
                 }
             }
             Event::End(TagEnd::TableRow) => {
@@ -403,9 +404,10 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
                     let Some(number) = FOUR_DIGITS.captures(&first) else {
                         continue;
                     };
+                    // Read from the text `check` reads, so the two can't disagree about a cell.
                     let decisions = decision_column
-                        .and_then(|i| cells.get(i))
-                        .map_or_else(Vec::new, |c| decisions_cited(c));
+                        .and_then(|i| written.get(i))
+                        .map_or_else(Vec::new, |cell| decisions_cited(&blanked[cell.clone()]));
                     let title = title_column
                         .and_then(|i| cells.get(i))
                         .map(|c| c.trim().to_string())

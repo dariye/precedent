@@ -133,6 +133,9 @@ fn a_mark_that_opens_the_next_word_does_not_end_a_list() {
         ("~3, 5 `days` is enough", "3"),
         ("~3, 5 \u{201c}minutes\u{201d} is enough", "3"),
         ("~3, 5 !important", "3"),
+        ("~3, 5 .py files", "3"),
+        ("~1, 9 . Then", "1 9"),
+        ("~1, 9. Then", "1 9"),
         ("~3, 5 \u{2026}minutes", "3"),
         ("\"~1, 9\" then", "1 9"),
         ("*~1, 9* then", "1 9"),
@@ -419,4 +422,86 @@ fn missing(number: u32) -> String {
     signed(&format!(
         "~{number} is cited but DECISIONS.md has no entry {number}."
     ))
+}
+
+/// Ways a Decision cell gets written. Only decisions 4 and 6 exist.
+const CELLS: [&str; 30] = [
+    "~4, 99",
+    "~4, 99      ",
+    "[~4](../DECISIONS.md), 99",
+    "~4, [99](../DECISIONS.md)",
+    "[~4, 99](../DECISIONS.md)",
+    "[more](../DECISIONS.md \"~99\")",
+    "**~4**, 99",
+    "~4, **99**",
+    "**~4, 99**",
+    "~4, *99*",
+    "~~old~~ ~4, 99",
+    "~4, 99<br>",
+    "~4, 99 <br/> later",
+    "<b>~4, 99</b>",
+    "~4, 99 <!-- later -->",
+    "<!-- ~99 --> ~4",
+    "~4, 99 `x`",
+    "`~99` ~4",
+    "~4, 99 \\| 98",
+    "~4&nbsp;, 99",
+    "~4, 99&nbsp;",
+    "~~4,99",
+    "~~4, 99 &amp; 98",
+    "~4-6",
+    "~4 and ~99",
+    "~4, 99.",
+    "~4, 99 (new)",
+    "~4, 99 days",
+    "RFC 6761 ~99",
+    "",
+];
+
+// Whatever `status` says an index row names, `check` has looked at, and the other way round.
+#[test]
+fn status_and_check_read_the_same_decisions_from_an_index_cell() {
+    let t = repo();
+    t.write("rfcs/0001-loans.md", "# Loans\n\n- **Status**: Accepted\n");
+    let unknown = |numbers: Vec<String>| {
+        let mut numbers: Vec<String> = numbers
+            .into_iter()
+            .filter(|n| n != "4" && n != "6")
+            .collect();
+        numbers.sort();
+        numbers.dedup();
+        numbers
+    };
+    let mut differ = Vec::new();
+    for cell in CELLS {
+        // The cell is last with and without its closing pipe, and then has a column after it.
+        for row in [
+            format!("| 0001 | Loans | Accepted | {cell} |"),
+            format!("| 0001 | Loans | Accepted | {cell}"),
+            format!("| 0001 | Loans | {cell} | Accepted |"),
+        ] {
+            let middle = row.ends_with("Accepted |");
+            let head = if middle {
+                "| RFC | Title | Decision | Status |"
+            } else {
+                "| RFC | Title | Status | Decision |"
+            };
+            t.write(
+                "rfcs/README.md",
+                signed(&format!("{head}\n| --- | --- | --- | --- |\n{row}\n")),
+            );
+            let status = unknown(serde_json::from_value(named(&t)).unwrap());
+            let check = unknown(
+                problems(&t)
+                    .iter()
+                    .filter_map(|p| p.strip_prefix('\u{a7}'))
+                    .filter_map(|p| p.split_once(' ').map(|(n, _)| n.to_string()))
+                    .collect(),
+            );
+            if status != check {
+                differ.push(format!("{row:?}: status {status:?}, check {check:?}"));
+            }
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
 }

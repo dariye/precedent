@@ -36,19 +36,21 @@ A citation is `§7`, or two signs and a number. Every number in a list is read.
 - Numbers are joined by a comma, `and`, `or`, `&`, or a comma with `and` or `or`, with at most one space on each side. A no-break space counts as a space. A `+` joins only numbers that have their own sign.
 - A number with its own `§` always goes on the list, as in `§1, §2 and §3`.
 - After `§§`, bare numbers go on the list too, as in `§§1, 2 and 9`.
-- After a single `§`, bare numbers count in a range such as `§4-6`, or in a list that ends the line or is followed by `.` `;` `!` `?` `…` `)` `]` `}` `|` `*` `_` `~`, an em dash, a quote mark, a backtick, `-->` or a closing tag such as `</b>`, with at most one space before it. A `|` may have any number, so a padded table cell ends a list. A comma or colon doesn't end it. After a space, a mark with a word right behind it opens that word and ends nothing, so `§3, 5 *minutes*` cites only `§3`. Nor does a mark with a number right behind it, so `§3, 5~10 minutes` cites only `§3`.
+- After a single `§`, bare numbers count in a range such as `§4-6`, or in a list that ends the line or is closed by punctuation.
+- What closes such a list: `.` `;` `!` `?` `…` `)` `]` `}` `|` `*` `_` `~`, an em dash, a quote mark, a backtick, `-->` or a closing tag such as `</b>`, with at most one space before it. A `|` may have any number, so a padded table cell ends a list.
+- What doesn't: a comma, a colon, `<br>` or another opening tag, and a spaced `-` or `–`. Nor does a mark that opens the next word after a space, as in `§3, 5 *minutes*` or `§3, 5 .py files`, or one with a number right behind it, as in `§3, 5~10 minutes`. Each of these cites only `§3`.
 - A range is `-` or `–` with no spaces. After `§§`, one space on each side is allowed. An em dash is never a range.
 - A range counts every number from the first to the last, when both have one to three digits, no leading zero and the last is higher. Otherwise only the two written numbers count. A range counts once for each number in it, so `§4-6` is three.
 - A bare number isn't part of a list when it has four or more digits, or is part of a date, a time, a fraction, a decimal written with a point, a percentage or a word such as `5th`.
 - The `.2` in `§4.2` is skipped, so the list goes on after it.
-- A list right after an RFC number belongs to the RFC, so `RFC 0012 §2 and §4` cites no decision. `RFC 0012, §4` cites decision 4, because the comma comes before the first sign.
+- A list right after an RFC number belongs to the RFC, so `RFC 0012 §2 and §4` cites no decision. `RFC 0012, §4` cites decision 4, because the comma comes before the first sign. In a record, a code span between an RFC number and its section changes nothing, so ``RFC 6761 `x` §4`` cites no decision. In code, where backticks aren't blanked, the same words cite decision 4.
 - One sign and a space, as in `§ 7`, is how laws are written, and isn't a citation.
 
 What this costs:
 
 - `§1, 2 and 9 say` cites only `§1`. Write `§§1, 2 and 9` or `§1, §2 and §9`.
 - A list ends at the end of its line, so a bare number on the next line isn't read.
-- A comma always separates, so a decimal comma reads as two numbers: `§§1, 2,5 litres` cites 2 and 5, and `§§1, 10,000 loans` cites 10 and 000.
+- A comma always separates, so a decimal comma reads as two numbers: `§§1, 2,5 litres` cites 2 and 5, and `§§1, 10,000 loans` cites 10 and 000. After a single `§` it happens when the list is closed, so `§3, 10,000.` cites 3, 10 and 000.
 - `§§1 to 9` cites only `§1`. Write `§§1-9`.
 - `§§3 and 4, 5 minutes` cites 5, so does `§§3, 5-day loans`, and a law written `§§ 7-8` is read as decisions 7 and 8.
 - `§4.2-6` cites only 4. Write `§4-6`.
