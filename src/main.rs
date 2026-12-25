@@ -35,7 +35,7 @@ enum Command {
     },
     /// List the decisions no test cites.
     Coverage,
-    /// List every place citing each decision this branch changed.
+    /// List what to reread: places citing a decision this branch changed, and decisions cited by what it changed.
     Impact {
         /// List the places citing one decision instead, such as 7.
         #[arg(value_name = "NUMBER")]

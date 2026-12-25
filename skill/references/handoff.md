@@ -20,7 +20,7 @@ Rules for the builder:
 - Add no decision without the user's yes.
 - Cite a decision in the code only where someone might otherwise undo it by mistake, with the reason beside it. Code that cites nothing is normal.
 - A test that shows a decision cites it, so `precedent coverage` can count it.
-- After a decision changes, run `precedent impact` and check every place it lists. The reviewer does the same.
+- Before you hand over, run `precedent impact`. Check every place in the first list, and compare your change with every decision in the second. The reviewer does the same.
 - The change that finishes an RFC's work adds its `Built:` line.
 - Run `precedent check` before you commit.
 - If the code and the rules disagree, say so and ask. Don't quietly change either.

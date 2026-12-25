@@ -1,4 +1,5 @@
-//! `impact`: every place citing a decision, so someone can check that it still holds (§11).
+//! `impact`: what to reread. Every place citing a decision, so someone can check that it still
+//! holds, and the decisions cited by what the branch changed (§11).
 
 use crate::citations::Cited;
 use crate::config;
@@ -6,14 +7,24 @@ use crate::git::{self, Then};
 use crate::records::{self, Decision};
 use crate::repo::{self, Decoded, Kind, Repo};
 use crate::report::{self, Numbered};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::Path;
 
 /// The groups places are listed under, in this order.
 const GROUPS: [&str; 3] = ["code", "tests", "records"];
 
-/// A line that cites a decision: its group, file and line. One line is one place.
+/// A line that cites a decision: its group, file and line. One line is one place. Line 0 stands
+/// for the whole file.
 type Place<'a> = (&'static str, &'a str, usize);
+
+fn group(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Code => GROUPS[0],
+        Kind::Test => GROUPS[1],
+        Kind::Rules | Kind::Decisions | Kind::Rfc => GROUPS[2],
+    }
+}
 
 /// Every place citing the decision. An entry naming its own number isn't one.
 fn places<'a>(repo: &'a Repo, number: &str, entries: &[Numbered]) -> BTreeSet<Place<'a>> {
@@ -31,18 +42,11 @@ fn places<'a>(repo: &'a Repo, number: &str, entries: &[Numbered]) -> BTreeSet<Pl
                     .iter()
                     .any(|&(first, last)| (first..=last).contains(&c.line))
         })
-        .map(|c| {
-            let group = match c.kind {
-                Kind::Code => GROUPS[0],
-                Kind::Test => GROUPS[1],
-                Kind::Rules | Kind::Decisions | Kind::Rfc => GROUPS[2],
-            };
-            (group, c.file.as_str(), c.line)
-        })
+        .map(|c| (group(c.kind), c.file.as_str(), c.line))
         .collect()
 }
 
-/// The places under their group names, each as file and line.
+/// The places under their group names, each as file and line, or the file alone.
 fn listed(places: &BTreeSet<Place>) -> Vec<String> {
     let mut out = Vec::new();
     for group in GROUPS {
@@ -50,7 +54,10 @@ fn listed(places: &BTreeSet<Place>) -> Vec<String> {
         if under.peek().is_some() {
             out.push(format!("  {group}"));
         }
-        out.extend(under.map(|(_, file, line)| format!("    {file}:{line}")));
+        out.extend(under.map(|&(_, file, line)| match line {
+            0 => format!("    {file}"),
+            _ => format!("    {file}:{line}"),
+        }));
     }
     out
 }
@@ -90,6 +97,8 @@ fn one(repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Vec<String>, St
 struct Before {
     entries: Vec<Decision>,
     note: Option<String>,
+    /// Where the rules file was.
+    rules: Option<String>,
 }
 
 fn none_because(why: &str) -> Before {
@@ -98,6 +107,7 @@ fn none_because(why: &str) -> Before {
         note: Some(format!(
             "That commit {why}, so every decision is listed as added."
         )),
+        rules: None,
     }
 }
 
@@ -131,14 +141,21 @@ fn before(root: &Path, base: &git::Base) -> Result<Before, String> {
         return Ok(none_because(unusable));
     };
     let path = repo::shown(&config.decisions);
+    let rules = config.rules.as_ref().map(repo::shown);
     let why = match git::read(root, &base.commit, &path)? {
-        Then::Missing => return Ok(none_because("has no decisions file")),
+        Then::Missing => {
+            return Ok(Before {
+                rules,
+                ..none_because("has no decisions file")
+            });
+        }
         Then::Link(at) => return Err(linked(&at, &path, base)),
         Then::File(bytes) => match repo::decode(bytes) {
             Decoded::Text(text) => {
                 return Ok(Before {
                     entries: records::decisions(&text),
                     note: None,
+                    rules,
                 });
             }
             Decoded::NotText => "it has a zero byte, so it isn't text".to_string(),
@@ -206,7 +223,135 @@ fn total(changes: &[(Change, &Numbered)], places: usize) -> String {
     }
 }
 
-/// The places citing each decision this branch changed.
+/// A line with each run of white space as one space.
+fn spaced(line: &str) -> String {
+    line.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Which lines of a changed record to count: those that aren't lines of it as it was at the base.
+/// `None` counts them all, for a record with no earlier copy that can be read as text. `was_at` is
+/// tried before the record's own path.
+fn new_lines(
+    root: &Path,
+    base: &git::Base,
+    file: &str,
+    was_at: Option<&str>,
+) -> Result<Option<BTreeSet<usize>>, String> {
+    let Ok(Decoded::Text(now)) = fs::read(root.join(file)).map(repo::decode) else {
+        return Ok(None);
+    };
+    for path in was_at.into_iter().chain([file]) {
+        let Then::File(bytes) = git::read(root, &base.commit, path)? else {
+            continue;
+        };
+        let Decoded::Text(old) = repo::decode(bytes) else {
+            return Ok(None);
+        };
+        let old: BTreeSet<String> = old.lines().map(spaced).collect();
+        let lines = now.lines().enumerate();
+        return Ok(Some(
+            lines
+                .filter(|(_, line)| !old.contains(&spaced(line)))
+                .map(|(i, _)| i + 1)
+                .collect(),
+        ));
+    }
+    Ok(None)
+}
+
+/// The second list: each decision cited by what the branch changed, with where. `first` holds the
+/// numbers already listed, which aren't listed again.
+fn reread(
+    root: &Path,
+    repo: &Repo,
+    entries: &[Numbered],
+    base: &git::Base,
+    rules_was_at: Option<&str>,
+    first: &BTreeSet<&str>,
+) -> Result<Vec<String>, String> {
+    let cites: Vec<_> = repo
+        .citations
+        .iter()
+        .filter(|c| c.kind != Kind::Decisions)
+        .filter_map(|c| match &c.cited {
+            Cited::Decision(n) if !first.contains(n.as_str()) => Some((n.as_str(), c)),
+            _ => None,
+        })
+        .collect();
+    let files = cites.iter().map(|(_, c)| c.file.as_str()).collect();
+    let changed = git::changed(root, &base.commit, &files)?;
+    let mut lines = BTreeMap::new();
+    let mut found: BTreeMap<&str, BTreeSet<Place>> = BTreeMap::new();
+    for (number, c) in cites {
+        let file = c.file.as_str();
+        let Some(reaches) = changed.get(file) else {
+            continue;
+        };
+        let line = match c.kind {
+            // Code and tests count whole.
+            Kind::Code | Kind::Test => 0,
+            Kind::Rules | Kind::Decisions | Kind::Rfc => {
+                if !lines.contains_key(file) {
+                    // For a link, the old text is its target's.
+                    let rules_were = rules_was_at.filter(|_| c.kind == Kind::Rules);
+                    let was_at = reaches.as_deref().or(rules_were);
+                    lines.insert(file, new_lines(root, base, file, was_at)?);
+                }
+                if lines[file].as_ref().is_some_and(|l| !l.contains(&c.line)) {
+                    continue;
+                }
+                c.line
+            }
+        };
+        found
+            .entry(number)
+            .or_default()
+            .insert((group(c.kind), file, line));
+    }
+
+    // In the order of the decisions file. A number with no entry is `check`'s to report.
+    let found: Vec<(&Numbered, &BTreeSet<Place>)> = entries
+        .iter()
+        .filter_map(|n| Some((n, found.get(n.number)?)))
+        .collect();
+    if found.is_empty() {
+        return Ok(vec![
+            String::new(),
+            if first.is_empty() {
+                "Nothing this branch changed cites a decision.".to_string()
+            } else {
+                "What this branch changed cites no other decision.".to_string()
+            },
+        ]);
+    }
+    let one = found.len() == 1;
+    let mut out = vec![
+        String::new(),
+        if one {
+            "This branch changed places that cite this decision, and the decision stayed as it was:"
+        } else {
+            "This branch changed places that cite these decisions, and the decisions stayed as they were:"
+        }
+        .to_string(),
+        String::new(),
+    ];
+    for (decision, places) in &found {
+        let choice = decision.entries[0].choice.as_ref();
+        let choice = choice.map_or_else(String::new, |c| format!(": {c}"));
+        out.push(format!("§{}: {}{choice}", decision.number, decision.title));
+        out.extend(listed(places));
+    }
+    out.push(String::new());
+    out.push(format!(
+        "{} to reread. Check that each change still does what {}.",
+        report::count(found.len(), "decision"),
+        if one { "it says" } else { "they say" }
+    ));
+    Ok(out)
+}
+
+/// The places citing each decision this branch changed, then the decisions cited by what else it
+/// changed.
 fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>, String> {
     let base = git::base(root)?;
     let before = before(root, &base)?;
@@ -253,6 +398,11 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
     } else if changes.is_empty() {
         out.push(String::new());
         out.push("No decision changed.".to_string());
+    }
+    if !entries.is_empty() {
+        let first = changes.iter().map(|(_, d)| d.number).collect();
+        let rules_was_at = before.rules.as_deref();
+        out.extend(reread(root, repo, entries, &base, rules_was_at, &first)?);
     }
     Ok(out)
 }

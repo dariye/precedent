@@ -34,6 +34,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `check` passes with warnings: a decision with no choice or no date, an RFC missing from the index, an RFC whose status is none of Draft, Accepted or Refused, or an accepted RFC that names no decision. With `--strict`, warnings fail too (§10).
 - This repo runs `check --strict` (§10).
 - When a branch changes a decision, `impact` lists every place that cites it, with its file and line: code, tests, and the rules file, other decisions and accepted RFCs. That list is never an error or a warning (§11).
+- `impact` then lists the other decisions cited by what the branch changed: anywhere in a changed code or test file (one that was only moved doesn't count), or on a changed line of the rules file, an accepted RFC or its index row (an RFC or index that was moved and edited counts whole). It gives each one's title and choice, and the files or lines. It says what to reread, never that something is wrong, and doesn't name a changed file that cites nothing (§11).
 - `impact` compares the working tree with the commit where the branch left main, and prints which commit that is. Main is the first of `origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists. It reads history with the `git` command and never fetches. When it finds no main, it stops with exit code 2 and says what to fetch (§11).
 - A decision changed when its entry's text differs, with runs of white space counted as one space, or when the entry is gone. A new entry is listed as added. The base's own `precedent.toml` says where its decisions file was, and a base without one has no decisions (§11).
 - A base `precedent.toml` or decisions file that is a link, or a decisions file under a linked folder, stops `impact` with exit code 2, and so does a base decisions file that isn't readable text, or a decisions path that was a folder at the base (§11).
@@ -76,7 +77,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 - `check`: pass or fail, for hooks and CI. Exit code 0 is a pass, 1 is a fail and 2 means it couldn't run. `check --strict` fails on warnings too (§10).
 - `status`: the paths in `precedent.toml`, how many decisions there are, each RFC with its status, the decision it names and its `Built:` line, the accepted RFCs not marked built, and how many errors and warnings `check` finds. `status --json` is what the skill reads (§7, §13, §22).
-- `impact`: every place citing each decision this branch changed. `impact §7`, also written `impact 7`, lists the places citing one decision, changed or not, and needs no git (§11).
+- `impact`: every place citing each decision this branch changed, then the decisions cited by the other things it changed. `impact §7`, also written `impact 7`, lists the places citing one decision, changed or not, and needs no git (§11).
 - `coverage`: decisions no test cites, split into deliberate and gaps (§12).
 - `init`: set up a repo. `init --beads` sets up beads too (§8, §14, §23).
 - `skill install`: install the matching skill, `precedent`. It takes over from `storyboard` (§17, §24).
