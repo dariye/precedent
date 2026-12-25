@@ -1665,23 +1665,28 @@ fn impact_runs_no_filter_and_writes_nothing() {
     let marker = marks.path().join("ran");
     let t = repo();
     let clean = format!("sh -c 'echo ran >> \"{}\"; cat'", marker.display());
-    for (key, value) in [
-        ("filter.mine.clean", clean.as_str()),
-        ("filter.mine.required", "true"),
-        ("filter.gone.clean", "no-such-program"),
-        ("filter.gone.required", "true"),
-    ] {
-        git(t.path(), &["config", key, value]);
-    }
-    t.write(
-        ".gitattributes",
-        "*.py filter=mine\nPRODUCT.md filter=gone\n",
-    );
+    git(t.path(), &["config", "filter.mine.clean", &clean]);
+    git(t.path(), &["config", "filter.mine.required", "true"]);
+    t.write(".gitattributes", "* filter=mine\n");
     t.write("src/a.py", citing(1, "days = 30"));
     let before = everything(&t.path().join(".git"));
     assert_eq!(second(t.path()), loans(&code("src/a.py")));
     assert!(!marker.exists(), "the filter ran");
     assert_eq!(everything(&t.path().join(".git")), before);
+}
+
+// Someone without the program, such as Git LFS, still gets the lists.
+#[test]
+fn a_filter_whose_program_is_missing_does_not_stop_impact() {
+    let t = repo();
+    git(
+        t.path(),
+        &["config", "filter.gone.clean", "no-such-program"],
+    );
+    git(t.path(), &["config", "filter.gone.required", "true"]);
+    t.write(".gitattributes", "* filter=gone\n");
+    t.write("src/a.py", citing(1, "days = 30"));
+    assert_eq!(second(t.path()), loans(&code("src/a.py")));
 }
 
 // What a filter stores isn't what is on disk, and the filter isn't run to find out.
