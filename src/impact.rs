@@ -235,12 +235,12 @@ fn new_lines(
     root: &Path,
     base: &git::Base,
     file: &str,
-    was_at: Option<&str>,
+    was_at: [Option<&str>; 2],
 ) -> Result<Option<BTreeSet<usize>>, String> {
     let Ok(Decoded::Text(now)) = fs::read(root.join(file)).map(repo::decode) else {
         return Ok(None);
     };
-    for path in was_at.into_iter().chain([file]) {
+    for path in was_at.into_iter().flatten().chain([file]) {
         let Then::File(bytes) = git::read(root, &base.commit, path)? else {
             continue;
         };
@@ -294,7 +294,7 @@ fn reread(
                 if !lines.contains_key(file) {
                     // For a link, the old text is its target's.
                     let rules_were = rules_was_at.filter(|_| c.kind == Kind::Rules);
-                    let was_at = reaches.as_deref().or(rules_were);
+                    let was_at = [rules_were, reaches.as_deref()];
                     lines.insert(file, new_lines(root, base, file, was_at)?);
                 }
                 if lines[file].as_ref().is_some_and(|l| !l.contains(&c.line)) {
