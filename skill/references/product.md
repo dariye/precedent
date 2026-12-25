@@ -25,7 +25,7 @@ Pick what the product needs. These are not a form to fill in.
 - What do they do today instead?
 - What one thing must the first version do so well that nothing else matters?
 - What is left out of the first version, though people will ask for it?
-- What can you see that tells you the first version is done?
+- What is the first goal called, such as v0, and what can you see that tells you it is reached?
 - Who is it not for?
 
 **How it works**
