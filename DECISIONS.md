@@ -18,7 +18,7 @@ Decided 2026-12-23. Reasoning: precedent-3j6. It has to work on the user's own r
 
 ## 4. Scope: **all of it, one decision at a time**
 
-Decided 2026-12-23. Reasoning: precedent-996. The whole plan in `docs/build-plan.md` gets built. The user settles each open decision in order, and the work runs through Paseo.
+Decided 2026-12-23. Reasoning: precedent-996. The whole first plan gets built. It is finished, so it was removed on 2026-12-26, and git keeps it as `docs/build-plan.md`. What comes next follows the goal in `PRODUCT.md` (§20). The user settles each open decision in order, and the work runs through Paseo.
 
 ## 5. Name: **precedent, as a working name**
 
