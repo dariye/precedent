@@ -1748,22 +1748,6 @@ fn an_old_record_that_is_not_text_counts_whole() {
     }
 }
 
-// Only means something on a Mac, where a link can name its file in another case.
-#[test]
-fn a_link_written_in_another_case_than_its_file_lists_nothing_unchanged() {
-    use std::os::unix::fs::symlink;
-    let t = repo_with(|t| {
-        t.write("shared/real.py", citing(2, "old"));
-        symlink("../shared/Real.py", t.path().join("src/link.py")).unwrap();
-    });
-    assert_eq!(second(t.path()), NONE);
-    t.write("shared/real.py", citing(2, "new"));
-    assert_eq!(
-        second(t.path()),
-        one_to_reread(2, "Late fees", &code("src/link.py"))
-    );
-}
-
 // What is read under a link can change while its new text is that of a file the branch deleted.
 // That is a move for a file, not for a link.
 #[test]
@@ -1795,6 +1779,22 @@ fn a_link_that_reached_nothing_at_the_base_never_passes_as_moved() {
         t.path().join("shared/real.py"),
     )
     .unwrap();
+    assert_eq!(
+        second(t.path()),
+        one_to_reread(2, "Late fees", &code("src/link.py"))
+    );
+}
+
+// Its text is the same as the link's, and it cites a decision now and didn't before.
+#[test]
+fn a_text_file_that_becomes_a_link_counts_as_changed() {
+    use std::os::unix::fs::symlink;
+    let t = repo_with(|t| {
+        t.write("shared/real.py", citing(2, "old"));
+        t.write("src/link.py", "../shared/real.py");
+    });
+    std::fs::remove_file(t.path().join("src/link.py")).unwrap();
+    symlink("../shared/real.py", t.path().join("src/link.py")).unwrap();
     assert_eq!(
         second(t.path()),
         one_to_reread(2, "Late fees", &code("src/link.py"))

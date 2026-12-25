@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 /// Main is the first of these that exists (§11). Full names, so a tag called `main` is never one.
@@ -272,10 +272,12 @@ fn through_link(root: &Path, path: &str) -> bool {
     })
 }
 
-/// Each file and link at a commit, by its path from the top of the repository, and by content id.
+/// Each file and link at a commit, by its path from the top of the repository.
 #[derive(Default)]
 struct Tree<'a> {
-    at: HashMap<&'a str, &'a str>,
+    files: HashMap<&'a str, &'a str>,
+    links: HashMap<&'a str, &'a str>,
+    /// The files again, by content id.
     by_id: HashMap<&'a str, Vec<&'a str>>,
 }
 
@@ -284,13 +286,21 @@ struct Tree<'a> {
 fn tree(listing: &[u8]) -> Tree<'_> {
     let mut tree = Tree::default();
     for entry in listing.split(|&b| b == 0) {
-        if let Some((meta, path)) = std::str::from_utf8(entry)
+        let Some((meta, path)) = std::str::from_utf8(entry)
             .ok()
             .and_then(|e| e.split_once('\t'))
-            && let [_, "blob", id] = meta.split(' ').collect::<Vec<_>>()[..]
-        {
-            tree.at.insert(path, id);
-            tree.by_id.entry(id).or_default().push(path);
+        else {
+            continue;
+        };
+        match meta.split(' ').collect::<Vec<_>>()[..] {
+            ["120000", _, id] => {
+                tree.links.insert(path, id);
+            }
+            [mode, _, id] if mode.starts_with("100") => {
+                tree.files.insert(path, id);
+                tree.by_id.entry(id).or_default().push(path);
+            }
+            _ => {}
         }
     }
     tree
@@ -314,15 +324,22 @@ fn reached(top: &Path, root: &Path, file: &str, base: &Tree) -> Option<PathBuf> 
     let folder = fs::canonicalize(root.join(folder)).ok()?;
     let link = folder.join(name);
     let target = fs::read_link(&link).ok()?;
-    let id = base.at.get(link.strip_prefix(top).ok()?.to_str()?)?;
+    let id = base.links.get(link.strip_prefix(top).ok()?.to_str()?)?;
     if blob(top, id)? != target.as_os_str().as_encoded_bytes() {
         return None;
     }
-    // No other link may be met on the way.
-    if through_link(&folder, target.to_str()?) {
-        return None;
+    // Where the text points, if no other link is met on the way.
+    let mut points = folder;
+    for part in target.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                points.pop();
+            }
+            _ => points.push(part),
+        }
     }
-    fs::canonicalize(&link).ok()
+    fs::canonicalize(&link).ok().filter(|real| *real == points)
 }
 
 /// The content id of each of `files`, as paths from `top`, taken from the bytes as they are. No
@@ -343,6 +360,14 @@ fn ids(top: &Path, files: &[&str]) -> Result<Vec<String>, String> {
         }
     }
     Ok(out)
+}
+
+/// A file being compared: its name, the path from the top where its content is, and whether that
+/// is by way of a link.
+struct Compared<'a> {
+    file: &'a str,
+    real: String,
+    linked: bool,
 }
 
 /// Which of `files`, relative to `root`, differ from `commit`. One that only moved doesn't. One
@@ -369,22 +394,27 @@ pub(crate) fn changed<'a>(
     let base = tree(&listing.stdout);
 
     let mut out = BTreeMap::new();
-    let mut compared: Vec<(&str, String)> = Vec::new();
+    let mut compared: Vec<Compared> = Vec::new();
     for &file in files {
-        let real = if through_link(root, file) {
+        let linked = through_link(root, file);
+        let real = if linked {
             reached(&top, root, file, &base)
         } else {
             fs::canonicalize(root.join(file)).ok()
         };
         let real = real.as_deref().and_then(|r| r.strip_prefix(&top).ok());
         match real.and_then(Path::to_str) {
-            Some(real) => compared.push((file, real.to_string())),
+            Some(real) => compared.push(Compared {
+                file,
+                real: real.to_string(),
+                linked,
+            }),
             None => {
                 out.insert(file, None);
             }
         }
     }
-    let paths: Vec<&str> = compared.iter().map(|(_, real)| real.as_str()).collect();
+    let paths: Vec<&str> = compared.iter().map(|c| c.real.as_str()).collect();
     let now = ids(&top, &paths)?;
     // Still a file under this very name, not under another case or behind a link.
     let holds = |path: &&str| {
@@ -404,12 +434,13 @@ pub(crate) fn changed<'a>(
         text.contains("\r\n")
             && blob(&top, id).is_some_and(|old| old == text.replace("\r\n", "\n").into_bytes())
     };
-    for ((file, real), now) in compared.iter().zip(&now) {
-        let unchanged = match base.at.get(real.as_str()) {
+    for (compared, now) in compared.iter().zip(&now) {
+        let real = compared.real.as_str();
+        let unchanged = match base.files.get(real) {
             Some(&id) => id == now || same_but_for_line_ends(real, id),
             // Moved: the same content was at a path that no longer holds it.
             None => {
-                !through_link(root, file)
+                !compared.linked
                     && !nested(real)
                     && base
                         .by_id
@@ -420,9 +451,12 @@ pub(crate) fn changed<'a>(
         if unchanged {
             continue;
         }
-        let full = top.join(real);
-        let real = full.strip_prefix(&real_root).ok().and_then(Path::to_str);
-        out.insert(*file, real.map(str::to_string));
+        let reaches = compared.linked.then(|| top.join(real));
+        let reaches = reaches
+            .as_deref()
+            .and_then(|r| r.strip_prefix(&real_root).ok())
+            .and_then(Path::to_str);
+        out.insert(compared.file, reaches.map(str::to_string));
     }
     Ok(out)
 }
