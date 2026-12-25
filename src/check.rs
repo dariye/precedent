@@ -231,7 +231,7 @@ fn citation_findings(repo: &Repo, out: &mut Vec<Finding>) {
     let rfcs: BTreeSet<&String> = rfc_list(repo).iter().map(|r| &r.number).collect();
     let dl = &repo.decisions_path;
     let rl = &repo.rfcs_path;
-    for c in &repo.citations {
+    for c in repo.citations.iter().filter(|c| repo.counts(c)) {
         let line = Some(c.line);
         match &c.cited {
             Cited::Decision(n) => {
@@ -295,7 +295,10 @@ fn citation_findings(repo: &Repo, out: &mut Vec<Finding>) {
 fn scanned(repo: &Repo) -> String {
     let cited = |kind| {
         count(
-            repo.citations.iter().filter(|c| c.kind == kind).count(),
+            repo.citations
+                .iter()
+                .filter(|c| c.kind == kind && repo.counts(c))
+                .count(),
             "citation",
         )
     };

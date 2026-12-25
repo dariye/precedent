@@ -40,6 +40,8 @@ pub struct Found {
     pub cited: Cited,
     /// The range as written, for a number that was only inside one.
     pub range: Option<String>,
+    /// Followed by a dot and a digit, as a section of a standard is, or inside a range with such an end.
+    pub dotted: bool,
 }
 
 /// One number of a list, where it was written.
@@ -61,9 +63,15 @@ enum Join {
     Dash,
 }
 
+struct Listing {
+    digits: String,
+    /// The range as written, when the number was only inside one.
+    range: Option<String>,
+    dotted: bool,
+}
+
 struct List {
-    /// Each number, with the range as written when it was only inside one.
-    numbers: Vec<(String, Option<String>)>,
+    numbers: Vec<Listing>,
     /// Byte offset in the line where the list stops.
     end: usize,
 }
@@ -72,11 +80,12 @@ struct List {
 pub fn find(text: &str) -> Vec<Found> {
     let mut found = Vec::new();
     for (i, line) in text.lines().enumerate() {
-        let mut push = |cited, range| {
+        let mut push = |cited, range, dotted| {
             found.push(Found {
                 line: i + 1,
                 cited,
                 range,
+                dotted,
             })
         };
         let mut at = 0;
@@ -85,7 +94,7 @@ pub fn find(text: &str) -> Vec<Found> {
             at = m.get(0).map_or(line.len(), |all| all.end());
             if let Some(rfc) = m.get(1) {
                 if rfc.as_str().starts_with('0') {
-                    push(Cited::Rfc(rfc.as_str().to_string()), None);
+                    push(Cited::Rfc(rfc.as_str().to_string()), None, false);
                 }
                 // A list right after an RFC number is the RFC's own sections, so it is passed over.
                 let rest =
@@ -95,8 +104,8 @@ pub fn find(text: &str) -> Vec<Found> {
                 }
             } else if let Some(list) = list(line, start) {
                 at = list.end;
-                for (number, range) in list.numbers {
-                    push(Cited::Decision(number), range);
+                for n in list.numbers {
+                    push(Cited::Decision(n.digits), n.range, n.dotted);
                 }
             }
         }
@@ -108,18 +117,27 @@ pub fn find(text: &str) -> Vec<Found> {
 fn list(line: &str, at: usize) -> Option<List> {
     let double = line[at..].starts_with("§§");
     let first = signed(line, at)?;
-    let mut numbers = vec![(first.digits.to_string(), None)];
+    let listing = |number: Number, range: Option<String>, dotted: bool| Listing {
+        digits: number.digits.to_string(),
+        range,
+        dotted,
+    };
+    // Only a signed number has its `.2` passed over, so only it can be dotted.
+    let has_dot = |number: Number| after(line, number) > number.end;
+    let mut numbers = vec![listing(first, None, has_dot(first))];
     // How many of the numbers are sure. Bare ones after one sign wait for the end of the list.
     let mut sure = 1;
     let mut end = after(line, first);
     let mut last = first;
     let mut pos = end;
     while let Some((join, next)) = step(line, pos, double) {
-        let dotted = pos > last.end;
+        let last_dotted = pos > last.end;
         // A bare number has to stand alone. A `+` only joins signed ones, and after `4.2` a dash
         // and a bare number is more likely a section than a decision.
         if !next.signed
-            && (join == Join::Plus || (join == Join::Dash && dotted) || !stands_alone(line, next))
+            && (join == Join::Plus
+                || (join == Join::Dash && last_dotted)
+                || !stands_alone(line, next))
         {
             break;
         }
@@ -127,11 +145,16 @@ fn list(line: &str, at: usize) -> Option<List> {
         let sure_range = join == Join::Dash && sure == numbers.len();
         if join == Join::Dash {
             let written = &line[last.start..next.end];
+            let dotted = last_dotted || has_dot(next);
             for n in between(last.digits, next.digits) {
-                numbers.push((n.to_string(), Some(written.to_string())));
+                numbers.push(Listing {
+                    digits: n.to_string(),
+                    range: Some(written.to_string()),
+                    dotted,
+                });
             }
         }
-        numbers.push((next.digits.to_string(), None));
+        numbers.push(listing(next, None, has_dot(next)));
         pos = after(line, next);
         last = next;
         if next.signed || double || sure_range {

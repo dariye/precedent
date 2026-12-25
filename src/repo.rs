@@ -38,6 +38,21 @@ pub struct Citation {
     pub cited: Cited,
     /// The range as written, for a number that was only inside one.
     pub range: Option<String>,
+    /// Written with a dot, so it counts only as `counts` says.
+    pub dotted: bool,
+}
+
+/// Whether a decision number counts. One written with a dot counts only when its decision exists, or
+/// when the decisions file couldn't be read, because a standard numbers its sections that way (§9).
+fn counts(number: &str, dotted: bool, decisions: Option<&[Decision]>) -> bool {
+    !dotted || decisions.is_none_or(|all| all.iter().any(|d| d.number == number))
+}
+
+fn counted(citation: &Citation, decisions: Option<&[Decision]>) -> bool {
+    match &citation.cited {
+        Cited::Decision(n) => counts(n, citation.dotted, decisions),
+        Cited::Rfc(_) => true,
+    }
 }
 
 #[derive(Debug)]
@@ -291,6 +306,7 @@ fn cite(out: &mut Vec<Citation>, file: &str, kind: Kind, text: &str, first_line:
             kind,
             cited: found.cited,
             range: found.range,
+            dotted: found.dotted,
         });
     }
 }
@@ -342,6 +358,7 @@ fn read_rfcs(
     root: &Path,
     folder: &str,
     files: Vec<(String, String)>,
+    entries: Option<&[Decision]>,
     citations: &mut Vec<Citation>,
     problems: &mut Vec<Finding>,
 ) -> RfcFolder {
@@ -379,8 +396,8 @@ fn read_rfcs(
                 .decisions
                 .iter()
                 .chain(rows.iter().flat_map(|r| &r.decisions));
-            for n in named {
-                if !decisions.contains(n) {
+            for (n, dotted) in named {
+                if counts(n, *dotted, entries) && !decisions.contains(n) {
                     decisions.push(n.clone());
                 }
             }
@@ -415,6 +432,7 @@ fn read_folders(
     root: &Path,
     config: &Config,
     present: &Present,
+    entries: Option<&[Decision]>,
     citations: &mut Vec<Citation>,
     problems: &mut Vec<Finding>,
 ) -> (Vec<Folder>, LeftOut) {
@@ -451,7 +469,7 @@ fn read_folders(
         by_gitignore: scan.left_out,
         ..LeftOut::default()
     };
-    // Each file read, with how many citations it holds.
+    // Each file read, with how many citations it holds that count.
     let mut read: BTreeMap<PathBuf, usize> = BTreeMap::new();
     for path in &scan.files {
         let full = root.join(path);
@@ -472,7 +490,8 @@ fn read_folders(
                 };
                 let before = citations.len();
                 cite(citations, &file, kind, &text, 1);
-                read.insert(path.clone(), citations.len() - before);
+                let held = citations[before..].iter().filter(|c| counted(c, entries));
+                read.insert(path.clone(), held.count());
             }
             Decoded::NotText | Decoded::NotUtf8 => left_out.not_text += 1,
             Decoded::Failed(why) => {
@@ -510,6 +529,11 @@ fn read_folders(
 }
 
 impl Repo {
+    /// Whether a citation counts: every one does, except a dotted number with no decision (§9).
+    pub fn counts(&self, citation: &Citation) -> bool {
+        counted(citation, self.decisions.as_deref())
+    }
+
     /// Reads the repo at `root`. An `Err` means it couldn't be read at all, and says why.
     pub fn load(root: &Path) -> Result<Repo, String> {
         let config = config::load(root)?;
@@ -558,13 +582,26 @@ impl Repo {
         }
 
         let rfcs = match rfc_names {
-            Some(files) => read_rfcs(root, &rfcs_path, files, &mut citations, &mut problems),
+            Some(files) => read_rfcs(
+                root,
+                &rfcs_path,
+                files,
+                decisions.as_deref(),
+                &mut citations,
+                &mut problems,
+            ),
             None if config.rfcs.is_none() => RfcFolder::NotListed,
             None => RfcFolder::Unavailable,
         };
 
-        let (folders, left_out) =
-            read_folders(root, &config, &present, &mut citations, &mut problems);
+        let (folders, left_out) = read_folders(
+            root,
+            &config,
+            &present,
+            decisions.as_deref(),
+            &mut citations,
+            &mut problems,
+        );
         let ignored = present.ignored.iter().map(|p| label(p)).collect();
 
         Ok(Repo {

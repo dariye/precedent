@@ -1800,3 +1800,20 @@ fn a_text_file_that_becomes_a_link_counts_as_changed() {
         one_to_reread(2, "Late fees", &code("src/link.py"))
     );
 }
+
+// `check` says nothing about a dotted number whose decision is gone, so `impact` has to (§9, §11).
+#[test]
+fn removing_a_decision_still_lists_the_places_that_cite_it_with_a_dot() {
+    let t = repo_with(|t| {
+        t.write("src/a.py", format!("# {}.2\n", decision(2)));
+    });
+    t.write(
+        "DECISIONS.md",
+        log(&[entry(1, "Loan length", "Two weeks.")]),
+    );
+    let out = text(t.path());
+    assert!(out.contains("is gone: Late fees"), "{out}");
+    assert!(out.contains("  code\n    src/a.py:1\n"), "{out}");
+    let check = precedent(t.path(), &["check"]);
+    assert_eq!(check.code, 0, "{}", check.out);
+}

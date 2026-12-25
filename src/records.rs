@@ -200,17 +200,20 @@ pub struct RfcHeader {
     /// Line of the Status item, or of the first list, or 1.
     pub line: usize,
     /// The decisions cited in the first list.
-    pub decisions: Vec<String>,
+    pub decisions: Vec<Named>,
     /// What the `Built:` item says, when it says anything.
     pub built: Option<String>,
 }
 
+/// A decision number in an RFC's header or index row, and whether it was written with a dot.
+pub type Named = (String, bool);
+
 /// The decision numbers cited in `text`, in order.
-fn decisions_cited(text: &str) -> Vec<String> {
+fn decisions_cited(text: &str) -> Vec<Named> {
     citations::find(text)
         .into_iter()
         .filter_map(|f| match f.cited {
-            Cited::Decision(n) => Some(n),
+            Cited::Decision(n) => Some((n, f.dotted)),
             Cited::Rfc(_) => None,
         })
         .collect()
@@ -341,7 +344,7 @@ pub struct IndexRow {
     /// The Title column, when there is one.
     pub title: Option<String>,
     /// The decisions cited in the Decision column.
-    pub decisions: Vec<String>,
+    pub decisions: Vec<Named>,
 }
 
 /// The rows of the tables in an RFC index.
