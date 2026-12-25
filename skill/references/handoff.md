@@ -1,6 +1,6 @@
 # handoff: the page a builder starts from
 
-Write it when the product is ready to build: `precedent check` passes, no question is open, and a review that still counts found nothing serious. If it isn't, say what is missing and stop, unless the user says to build anyway or `refine` reached its number of reviews. Then the page lists the open questions, and you say it isn't ready.
+Write it when the product is ready to build: `precedent check` passes, no question is open, and a review that still counts found nothing serious. If it isn't, say what is missing and stop, unless the user says to build anyway or `refine` reached its number of reviews. With a guide, a question marked `for the user` doesn't stop you either, but the rest still does. When a question is open, the page lists it, and you say the product isn't fully ready.
 
 Write `precedent/README.md` like this, with the repo's own paths:
 

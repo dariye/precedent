@@ -61,7 +61,7 @@ Say in a few lines where things stand: decisions, RFCs, open questions, what `pr
 
 1. `precedent check` finds errors: fix them.
 2. No rules file: `product`.
-3. Open questions: `decide`.
+3. Open questions: `decide`. A guide skips those marked `for the user`.
 4. No review that found nothing serious and still counts (`references/review.md`): `review`.
 5. No `precedent/README.md`: `handoff`.
 6. A draft RFC: `rfc accept`, in a session that didn't draft it.

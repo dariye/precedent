@@ -345,6 +345,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "A rule the guide writes says no more than the entry it cites.",
         "a guide's choice can't hide in a rule line",
     ),
+    (
+        "references/handoff.md",
+        "With a guide, a question marked `for the user` doesn't stop you either, but the rest still does.",
+        "a guide hands over past the user's questions and nothing else",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
