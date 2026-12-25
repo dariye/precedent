@@ -8,7 +8,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - **For:** the user first, then other people who build with coding agents (§3).
 - **What it is:** a framework for keeping many agents building to one product constitution (§16, §19). It has three parts: a way of writing down rules, decisions and RFCs, a command-line tool that checks they still agree with the code and tests, and a skill for judgement, such as interviewing, writing decisions, classifying RFCs and review (§7).
 - **Goal:** 0.1, the first public release. A stranger can install it, run it on a normal repo without false alarms, and trust what it reports (§20).
-- **Done when:** every rule has an example that fails without its check, this repo passes `check --strict` in CI, the 21 repos of the December 2026 test show no known false alarms, the user has looked through every decision made for them, and a clean machine can install the release build and run `init` and `check` from the README alone (§20).
+- **Done when:** every rule has an example that fails without its check, this repo passes `check --strict` in CI, the 21 repos it was tried on in December 2026 show no known false alarms, the user has looked through every decision made for them, and a clean machine can install the release build and run `init` and `check` from the README alone (§20).
 
 ## Rules
 
