@@ -727,7 +727,7 @@ fn impact_says_when_there_is_no_numbered_entry() {
     assert_eq!(
         text(t.path()),
         format!(
-            "Compared with {}, where this branch left main.\n\nDECISIONS.md has no numbered entries yet. Add one as ## 1. Title: **choice**.\ncheck finds 3 errors, so this list may be incomplete. Run precedent check.\n",
+            "Compared with {}, where this branch left main.\n\nDECISIONS.md has no numbered entries yet. Add one as ## 1. Title: **choice**.\ncheck finds 1 error, so this list may be incomplete. Run precedent check.\n",
             short(t.path(), "main")
         )
     );

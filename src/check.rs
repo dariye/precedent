@@ -222,11 +222,43 @@ fn rfc_findings(repo: &Repo, out: &mut Vec<Finding>) {
     }
 }
 
+/// One error for a decisions file with no entry, in place of one for each citation of it (§10).
+fn no_decisions(repo: &Repo, out: &mut Vec<Finding>) {
+    if !repo.decisions.as_ref().is_some_and(Vec::is_empty) {
+        return;
+    }
+    let mut cited = repo
+        .citations
+        .iter()
+        .filter(|c| matches!(c.cited, Cited::Decision(_)) && repo.counts(c));
+    let Some(first) = cited.next() else {
+        return;
+    };
+    let (path, at) = (
+        &repo.decisions_path,
+        format!("{}:{}", first.file, first.line),
+    );
+    let need = match 1 + cited.count() {
+        1 => format!("1 citation needs one. It is at {at}."),
+        n => format!("{n} citations need one. The first is at {at}."),
+    };
+    out.push(finding(
+        "no-decisions",
+        Level::Error,
+        path,
+        None,
+        format!("{path} has no numbered entries, but {need}"),
+        "Write each decision as ## 1. Title: **choice**, with the date under it, or point decisions in precedent.toml at the file that has them. For a law or a standard, put a space after the sign, as in § 5.",
+    ));
+}
+
 /// An error for every citation of a decision or RFC that doesn't exist.
 fn citation_findings(repo: &Repo, out: &mut Vec<Finding>) {
+    // With no entry at all, `no_decisions` says so once.
     let decisions: Option<BTreeSet<&String>> = repo
         .decisions
         .as_ref()
+        .filter(|d| !d.is_empty())
         .map(|d| d.iter().map(|d| &d.number).collect());
     let rfcs: BTreeSet<&String> = rfc_list(repo).iter().map(|r| &r.number).collect();
     let dl = &repo.decisions_path;
@@ -401,6 +433,7 @@ impl Repo {
             entry_findings(&self.decisions_path, entries, &mut findings);
         }
         rfc_findings(self, &mut findings);
+        no_decisions(self, &mut findings);
         citation_findings(self, &mut findings);
         findings
             .sort_by(|a, b| (&a.file, a.line.unwrap_or(0)).cmp(&(&b.file, b.line.unwrap_or(0))));

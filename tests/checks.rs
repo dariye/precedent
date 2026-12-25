@@ -974,3 +974,93 @@ fn findings_on_one_line_keep_their_order() {
         ]
     );
 }
+
+const NO_ENTRY: &str = "# Decisions\n\n### 1. Loan length: **two weeks**\n";
+
+const FIX_NO_ENTRY: &str = "Write each decision as ## 1. Title: **choice**, with the date under it, or point decisions in precedent.toml at the file that has them. For a law or a standard, put a space after the sign, as in § 5.";
+
+// One cause, one error: a file with no entry isn't reported again for each citation (§10).
+#[test]
+fn a_decisions_file_with_no_entry_is_one_error_that_names_the_first_citation() {
+    let t = repo(&[
+        ("DECISIONS.md", NO_ENTRY),
+        (
+            "PRODUCT.md",
+            &format!("# Rules\n\n- One ({}).\n", decision(2)),
+        ),
+        (
+            "src/b.py",
+            &format!("# {} and {}\n", decision(1), decision(3)),
+        ),
+    ]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    let found = findings(&t);
+    one(&found, "no-decisions", "DECISIONS.md");
+    assert_eq!(found[0].line, None);
+    assert_eq!(
+        found[0].problem,
+        "DECISIONS.md has no numbered entries, but 3 citations need one. The first is at PRODUCT.md:3."
+    );
+    assert_eq!(found[0].fix, FIX_NO_ENTRY);
+}
+
+#[test]
+fn one_citation_of_a_decisions_file_with_no_entry_is_said_in_the_singular() {
+    let t = repo(&[
+        ("DECISIONS.md", "# Decisions\n"),
+        ("src/a.py", &format!("\n# {}\n", decision(1))),
+    ]);
+    let found = findings(&t);
+    one(&found, "no-decisions", "DECISIONS.md");
+    assert_eq!(
+        found[0].problem,
+        "DECISIONS.md has no numbered entries, but 1 citation needs one. It is at src/a.py:2."
+    );
+}
+
+// A new project passes after `init`, and what doesn't count as a citation doesn't need an entry (§10).
+#[test]
+fn a_decisions_file_with_no_entry_passes_when_nothing_needs_one() {
+    let t = repo(&[
+        ("DECISIONS.md", "# Decisions\n"),
+        ("src/a.py", &format!("# {}.2\n", decision(5))),
+        (
+            "rfcs/0001-holds.md",
+            &format!("# Holds\n\n- **Status**: Draft\n\nSee {}.\n", decision(4)),
+        ),
+    ]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    t.write(
+        "rfcs/README.md",
+        "| RFC | Title |\n| --- | --- |\n| 0001 | Holds |\n",
+    );
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+}
+
+// A file that can't be read isn't an empty one, and keeps its own error (§10).
+#[test]
+fn a_missing_or_damaged_decisions_file_is_not_called_empty() {
+    let t = repo(&[("src/b.py", &format!("# {}\n", decision(1)))]);
+    t.write("DECISIONS.md", b"a\0");
+    one(&findings(&t), "unreadable-file", "DECISIONS.md");
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    one(&findings(&t), "missing-path", "precedent.toml");
+}
+
+// Only the missing decisions are folded into one. A missing RFC is its own cause (§10).
+#[test]
+fn a_decisions_file_with_no_entry_leaves_other_errors_alone() {
+    let t = repo(&[
+        ("DECISIONS.md", "# Decisions\n"),
+        ("src/b.py", &format!("# {} {}\n", decision(1), rfc("0009"))),
+    ]);
+    let kinds: Vec<&str> = findings(&t).iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, ["no-decisions", "unknown-rfc"]);
+}
