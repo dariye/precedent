@@ -7,7 +7,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - **Problem:** a product built by many agents has a big organisation's communication problem. Decisions and taste don't reach whoever is doing the work, and nothing notices when the code drifts from them. The more agents there are, the worse it gets (§19).
 - **For:** the user first, then other people who build with coding agents (§3).
 - **What it is:** a framework for keeping many agents building to one product constitution (§16, §19). It has three parts: a way of writing down rules, decisions and RFCs, a command-line tool that checks they still agree with the code and tests, and a skill for judgement, such as interviewing, writing decisions, classifying RFCs and review (§7).
-- **Done when:** every rule has an example that fails without its check, this repo passes its own check in CI, three of the user's own repos pass with no known false alarms, and a clean machine can install it from the README alone (§20).
+- **Goal:** 0.1, the first public release. A stranger can install it, run it on a normal repo without false alarms, and trust what it reports (§20).
+- **Done when:** every rule has an example that fails without its check, this repo passes `check --strict` in CI, the 21 repos of the December 2026 test show no known false alarms, the user has looked through every decision made for them, and a clean machine can install the release build and run `init` and `check` from the README alone (§20).
 
 ## Rules
 
@@ -67,7 +68,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - The skill covers interviewing for a new product, settling one decision, writing an RFC and classifying it, accepting one, a fresh reader's review of the rules against each other, comparing code with the rules, handing over to a builder, and the loop that repeats until the product is ready to build (§24).
 - The skill has one file format, no scripts, no short forms such as `/decide`, and no command for shortening old decision files. It writes no superseded marks or amendment notes, and marks a withdrawn RFC as Refused (§24).
 - Ready to build means `check` passes, no question is open, and a fresh reader found nothing serious. A review counts while the rules, decisions and RFCs are the same as at the commit it read. The loop stops at a number of reviews agreed with the user, and stopping there is never called ready (§24).
-- A job that changes files commits only those. On main it asks first, and the loop also offers a branch. The skill never pushes (§24).
+- A job that changes files commits only those, and never skips a git hook. precedent doesn't say how a project uses version control or releases. The project's own docs do: whether to ask first, work on a branch, push or merge. Nothing needs a remote (§24).
 - The skill starts from `precedent status --json`, runs `coverage` and `impact` in reviews, and never counts for itself what the CLI reports. When its version isn't the binary's, it says to run `skill install` again (§24).
 - The skill writes a decision only when the user confirmed it in one restated line, or asked someone to decide in their place, once or as a guide. Then the entry says who decided. It never accepts an RFC in the session that drafted it (§24, §26).
 - The rules file names the current goal, such as v0, beside `Done when:`. Both are rewritten in place for the next goal (§26).
