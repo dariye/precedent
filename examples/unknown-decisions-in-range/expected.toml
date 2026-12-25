@@ -1,0 +1,47 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "src/loans.py"
+line = 3
+cites = "§4 is cited by the range §1-9"
+problem = "§4 is cited by the range §1-9 but DECISIONS.md has no entry 4."
+fix = "Split the range so it leaves out 4, or add entry 4."
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "src/loans.py"
+line = 3
+cites = "§6 is cited by the range §1-9"
+problem = "§6 is cited by the range §1-9 but DECISIONS.md has no entry 6."
+fix = "Split the range so it leaves out 6, or add entry 6."
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "src/loans.py"
+line = 3
+cites = "§7 is cited by the range §1-9"
+problem = "§7 is cited by the range §1-9 but DECISIONS.md has no entry 7."
+fix = "Split the range so it leaves out 7, or add entry 7."
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "src/loans.py"
+line = 3
+cites = "§8 is cited by the range §1-9"
+problem = "§8 is cited by the range §1-9 but DECISIONS.md has no entry 8."
+fix = "Split the range so it leaves out 8, or add entry 8."
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "src/loans.py"
+line = 3
+cites = "§9"
+problem = "§9 is cited but DECISIONS.md has no entry 9."
+fix = "Cite an existing decision, or add entry 9."

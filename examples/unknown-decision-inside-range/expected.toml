@@ -1,0 +1,11 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "src/loans.py"
+line = 3
+cites = "§4 is cited by the range §3–§5"
+problem = "§4 is cited by the range §3–§5 but DECISIONS.md has no entry 4."
+fix = "Split the range so it leaves out 4, or add entry 4."

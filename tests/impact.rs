@@ -157,3 +157,16 @@ fn an_index_row_shared_by_two_rfcs_is_listed_once() {
         out.out
     );
 }
+
+#[test]
+fn impact_lists_a_decision_cited_later_in_a_list() {
+    let t = repo();
+    t.write("src/b.py", format!("# \u{a7}{}, 2\n", decision(1)));
+    let out = run(t.path(), &["impact", "2"]);
+    assert_eq!(
+        out.out,
+        format!("{}: Late fees\n  code\n    src/b.py:1\n", decision(2)),
+        "{}",
+        out.err
+    );
+}

@@ -1,6 +1,6 @@
 //! Decisions, RFC headers and the RFC index, read from markdown by a real parser.
 
-use crate::citations::{self, Cited};
+use crate::citations::{self, BLANKED, Cited};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use regex::Regex;
 use std::ops::Range;
@@ -33,7 +33,7 @@ impl Lines {
     }
 }
 
-/// The text with code spans and code blocks replaced by spaces, so a citation shown as an example is not read.
+/// The text with code spans and code blocks blanked out, so a citation shown as an example is not read.
 /// Length and line breaks stay the same, so line numbers still match.
 pub fn blank_code(text: &str) -> String {
     let mut bytes = text.as_bytes().to_vec();
@@ -43,7 +43,7 @@ pub fn blank_code(text: &str) -> String {
         if code {
             for b in &mut bytes[range] {
                 if *b != b'\n' && *b != b'\r' {
-                    *b = b' ';
+                    *b = BLANKED as u8;
                 }
             }
         }
@@ -353,6 +353,8 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
     let mut title_column: Option<usize> = None;
     // The row's range, its cells as text (code spans left out), and its first cell with code spans in.
     let mut in_row: Option<(Range<usize>, Vec<String>, String)> = None;
+    // Where each cell of the row is written.
+    let mut written: Vec<Range<usize>> = Vec::new();
     for (event, range) in parser(text) {
         match event {
             Event::Start(Tag::TableHead) => {
@@ -369,8 +371,12 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
                     title_column = column("title");
                 }
             }
-            Event::Start(Tag::TableRow) => in_row = Some((range, Vec::new(), String::new())),
+            Event::Start(Tag::TableRow) => {
+                in_row = Some((range, Vec::new(), String::new()));
+                written.clear();
+            }
             Event::Start(Tag::TableCell) => {
+                written.push(range);
                 if let Some((_, cells, _)) = in_row.as_mut() {
                     cells.push(String::new());
                 }
@@ -398,9 +404,10 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
                     let Some(number) = FOUR_DIGITS.captures(&first) else {
                         continue;
                     };
+                    // Read from the text `check` reads, so the two can't disagree about a cell.
                     let decisions = decision_column
-                        .and_then(|i| cells.get(i))
-                        .map_or_else(Vec::new, |c| decisions_cited(c));
+                        .and_then(|i| written.get(i))
+                        .map_or_else(Vec::new, |cell| decisions_cited(&blanked[cell.clone()]));
                     let title = title_column
                         .and_then(|i| cells.get(i))
                         .map(|c| c.trim().to_string())
