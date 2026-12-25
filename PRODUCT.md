@@ -68,7 +68,12 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - Ready to build means `check` passes, no question is open, and a fresh reader found nothing serious. A review counts while the rules, decisions and RFCs are the same as at the commit it read. The loop stops at a number of reviews agreed with the user, and stopping there is never called ready (§24).
 - A job that changes files commits only those. On main it asks first, and the loop also offers a branch. The skill never pushes (§24).
 - The skill starts from `precedent status --json`, runs `coverage` and `impact` in reviews, and never counts for itself what the CLI reports. When its version isn't the binary's, it says to run `skill install` again (§24).
-- The skill writes a decision only when the user confirmed it in one restated line, or asked someone to decide in their place. Then the entry says who decided. It never accepts an RFC in the session that drafted it (§24).
+- The skill writes a decision only when the user confirmed it in one restated line, or asked someone to decide in their place, once or as a guide. Then the entry says who decided. It never accepts an RFC in the session that drafted it (§24, §26).
+- The rules file names the current goal, such as v0, beside `Done when:`. Both are rewritten in place for the next goal (§26).
+- The user may name a guide, a person or a model, for one goal. The guide settles open questions that stand in the way of that goal and accepts RFCs it didn't draft. Its role ends when the goal is reached or the user says so (§26).
+- Four things always go to the user: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo (§26).
+- A guide's decision holds as soon as it's written. Before a goal counts as reached, the user looks through every decision the guide made since the user last looked, the hardest to undo first (§26).
+- A builder stops only for a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. It asks the guide, or the user when there is none. Everything else it settles in the code (§25, §26).
 - Anything a reader needs to follow a decision or build an RFC is in the repo, not only in beads (§14).
 - A pass is never described as proof that code follows a decision (§7).
 

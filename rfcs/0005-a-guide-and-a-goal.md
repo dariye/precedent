@@ -1,6 +1,7 @@
 # RFC 0005: a guide and a goal
 
-- **Status**: Draft
+- **Status**: Accepted 2026-12-25, by the user
+- **Decision**: §24, §26
 
 **How it fits:** it adds rules, and it widens §24. Today an agent may decide only when the user asked it to, one job at a time. This lets the user name a guide once, for one goal. It also changes a line in the skill that §25 already leaves out of date.
 

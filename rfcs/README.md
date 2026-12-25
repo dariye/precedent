@@ -7,4 +7,4 @@ Proposals that change `PRODUCT.md` or `DECISIONS.md`. A draft is a proposal, not
 | [0001](0001-status-impact-coverage.md) | status, impact and coverage | Accepted 2026-12-23 | §11, §12, §22 |
 | [0002](0002-init.md) | init | Accepted 2026-12-23 | §14, §23 |
 | [0003](0003-skill.md) | The skill and skill install | Accepted 2026-12-23 | §24 |
-| [0005](0005-a-guide-and-a-goal.md) | a guide and a goal | Draft | |
+| [0005](0005-a-guide-and-a-goal.md) | a guide and a goal | Accepted 2026-12-25 | §24, §26 |
