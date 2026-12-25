@@ -1,0 +1,162 @@
+# Commands
+
+Run these at the top of your repo. The examples are from a made-up town library. Its four decisions are Loan length, Renewals, Opening hours and Reminders.
+
+- [init](#init)
+- [check](#check)
+- [status](#status)
+- [impact](#impact)
+- [coverage](#coverage)
+- [skill install](#skill-install)
+- [Exit codes](#exit-codes)
+
+## init
+
+`precedent init` guesses where things are, writes `precedent.toml` and adds `precedent check` to your pre-commit hook. It asks no questions and never replaces a file.
+
+```console
+$ precedent init
+Wrote precedent.toml:
+  rules      PRODUCT.md
+  decisions  DECISIONS.md
+  rfcs       rfcs
+  code       scripts, src
+  tests      tests
+Left out docs and examples, because their text often shows citations as examples.
+Left out .github, because hidden folders usually hold settings.
+Add any of these to precedent.toml if you want them checked.
+Added precedent check to .git/hooks/pre-commit. It runs before each commit.
+
+Next: read precedent.toml and correct anything it got wrong, then run precedent check.
+In CI, run precedent check. On pull requests, also run precedent impact, with full git history.
+CI needs precedent installed first. The Install part of precedent's README says how.
+```
+
+When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks the files as they are on disk, not only what you staged, so CI should run `precedent check` too.
+
+`precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git.
+
+## check
+
+`precedent check` fails when something cites a decision or RFC that doesn't exist, or a record is broken. A record is the rules file, the decisions file or an RFC. A pass means the links and records hold up, not that the code follows a decision. Each count of citations is how many that path holds.
+
+```console
+$ precedent check
+Scanned PRODUCT.md (3 citations), DECISIONS.md (4 decisions, 0 citations in the file), rfcs (3 RFCs, 3 citations), src (2 files, 3 citations), tests (1 file, 1 citation).
+Ignored src/vendor. Left out 0 files named by .gitignore, 0 files that aren't text, 0 links to folders and 0 files in the rfcs folder.
+0 errors, 0 warnings.
+The links and records hold up.
+```
+
+`precedent check --strict` fails on warnings too. [Reading files](reading-files.md) says which files are read and what counts as a citation.
+
+## status
+
+`precedent status` shows what is in the repo.
+
+```console
+$ precedent status
+Rules      PRODUCT.md
+Decisions  DECISIONS.md, 4 decisions
+RFCs       rfcs, 3 RFCs
+Code       src
+Tests      tests
+Ignored    src/vendor
+
+RFC 0001  Accepted  §4  Reminders        not marked built
+RFC 0002  Draft     -   Renewing online
+RFC 0003  Refused   -   Late fees
+
+Accepted, not marked built: RFC 0001.
+Check: 0 errors, 0 warnings.
+```
+
+`precedent status --json` prints [the same facts for a program](json.md).
+
+## impact
+
+`precedent impact` lists what to reread before you merge. It compares your files with the commit where the branch left main, so work you haven't committed counts too. If it can't find main, it says what to fetch.
+
+- First, it lists every place citing a decision your branch changed, so you can check that each still holds.
+- Then it lists the decisions cited by what else your branch changed, so you can check that each change still does what they say.
+- A code or test file counts whole. The rules file and accepted RFCs count by their changed lines.
+
+In this example a branch changed decision 1, one rule and `src/reminders.py`:
+
+```console
+$ precedent impact
+Compared with d3d3a23, where this branch left main.
+
+§1 changed: Loan length
+  code
+    src/loans.py:3
+  tests
+    tests/test_loans.py:5
+  records
+    PRODUCT.md:7
+
+1 decision changed, cited in 3 places. Check that each place still holds.
+
+This branch changed places that cite this decision, and the decision stayed as it was:
+
+§4: Reminders: two days before the due date
+  code
+    src/reminders.py
+  records
+    PRODUCT.md:9
+
+1 decision to reread. Check that each change still does what it says.
+```
+
+These are always listed:
+
+- a file that a filter stores in another form, such as with Git LFS
+- a file in a submodule or a nested repository
+- a rules file or RFC under a linked folder
+- a link that goes through a linked folder, to another link, to a file git doesn't track, or out of the repository
+
+`precedent impact 1` lists the places citing decision 1, changed or not, and needs no git.
+
+```console
+$ precedent impact 1
+§1: Loan length
+  code
+    src/loans.py:3
+  tests
+    tests/test_loans.py:5
+  records
+    PRODUCT.md:7
+```
+
+## coverage
+
+`precedent coverage` lists the decisions no test cites. A decision that needs no test says why in its entry, on a line starting `**No test:**`.
+
+```console
+$ precedent coverage
+Gaps: no test cites these.
+  §2  Renewals
+  §4  Reminders
+No test, on purpose:
+  §3  Opening hours: it is a notice on the door, so there is nothing to run.
+1 of 4 decisions is cited by a test.
+```
+
+## skill install
+
+The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, settling decisions and reviewing RFCs.
+
+With precedent [installed](../README.md#install), run `precedent skill install` to put it in `~/.claude/skills/precedent`, then type `/precedent` in Claude Code. Run it again after you update precedent. It never writes over a file you edited.
+
+For another agent, copy that folder to where the agent looks for skills, and copy it again after each update. To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
+
+## Exit codes
+
+| Command | 0 | 1 | 2 |
+| --- | --- | --- | --- |
+| `check` | pass | fail | couldn't run |
+| `status`, `impact`, `coverage` | ran | not used | couldn't run |
+| `init` | finished | `bd` (beads) failed | couldn't run or couldn't write |
+| `skill install` | installed and current | not used | stopped without installing |
+
+`status`, `impact` and `coverage` never fail on what they find. When `check` would find errors, they say so, because their list may be incomplete.
