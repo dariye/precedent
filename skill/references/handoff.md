@@ -1,6 +1,6 @@
 # handoff: the page a builder starts from
 
-Write it when the product is ready to build: `precedent check` passes, no question is open, and a review that still counts found nothing serious. If it isn't, say what is missing and stop, unless the user says to build anyway or `refine` reached its number of reviews. With a guide, a question marked `for the user` doesn't stop you either, but the rest still does. When anything is missing or a question is open, you say the product isn't fully ready, and the page lists any open questions.
+Write it when the product is ready to build: `precedent check` passes, no question is open, and a review that still counts found nothing serious. If it isn't, say what is missing and stop, unless the user says to build anyway or `refine` reached its number of reviews. With a guide, a question marked `for the user` doesn't stop you either, but the rest still does. When anything is missing or a question is open, the page says the product isn't fully ready and what is missing, and lists any open questions.
 
 Write `precedent/README.md` like this, with the repo's own paths:
 
@@ -16,7 +16,7 @@ Read these in order, then build.
 Rules for the builder:
 
 - Build only what the rules and accepted RFCs say.
-- Settle how the code does something in the code. Ask only about a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. Ask the guide the rules file names, or the user when there is none. Don't guess. The exact words of a message, and how a file is laid out inside the repo, are details unless a rule names them or another program reads them. Go on with the work that doesn't depend on the answer.
+- Settle how the code does something in the code. Ask only about a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. Ask the guide the rules file names, or the user when there is none. Don't guess. The exact words of a message, and how the code is split into files, are details unless a rule names them or another program reads them. Go on with the work that doesn't depend on the answer.
 - Add no decision without a yes from the user or that guide.
 - With a guide, the goal isn't reached until the user has looked at the guide's decisions.
 - Cite a decision in the code only where someone might otherwise undo it by mistake, with the reason beside it. Code that cites nothing is normal.

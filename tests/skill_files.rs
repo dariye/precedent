@@ -352,7 +352,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/handoff.md",
-        "When anything is missing or a question is open, you say the product isn't fully ready, and the page lists any open questions.",
+        "When anything is missing or a question is open, the page says the product isn't fully ready and what is missing, and lists any open questions.",
         "a page written early is never called ready",
     ),
 ];
