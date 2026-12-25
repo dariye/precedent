@@ -93,8 +93,6 @@ fn a_bare_number_that_is_part_of_something_else_is_never_in_a_list() {
         ("~~1 and 4.5 metres", "1"),
         ("~1, 4.5.", "1"),
         ("~~1, 10:30", "1"),
-        ("~~1, 2,5 litres", "1"),
-        ("~~1,2,9", "1"),
         ("~~1, 1/2", "1"),
         ("~~1, 50%", "1"),
         ("~~1, 5th", "1"),
@@ -102,6 +100,83 @@ fn a_bare_number_that_is_part_of_something_else_is_never_in_a_list() {
         ("~~1, 5_000", "1"),
         ("~~1, 5.", "1 5"),
         ("~~1, 999", "1 999"),
+    ]);
+}
+
+#[test]
+fn a_comma_without_a_space_still_separates_numbers() {
+    reads(&[
+        ("~~1,2,9", "1 2 9"),
+        ("~~12,13,14 and 15", "12 13 14 15"),
+        ("~~1-3,9", "1 2 3 9"),
+        ("(~1,2,9)", "1 2 9"),
+        ("~3, 2,5 litres", "3"),
+        // The cost: a decimal comma reads as two numbers.
+        ("~~1, 2,5 litres", "1 2 5"),
+        ("~~1, 10,000 loans", "1 10 000"),
+    ]);
+}
+
+#[test]
+fn a_table_edge_ends_a_list_however_wide_the_padding() {
+    reads(&[("| ~1, 9      | x |", "1 9"), ("| ~1, 9\t | x |", "1 9")]);
+}
+
+#[test]
+fn a_mark_that_opens_the_next_word_does_not_end_a_list() {
+    reads(&[
+        ("~3, 5 *minutes* is enough", "3"),
+        ("~3, 5 **minutes** is enough", "3"),
+        ("~3, 5 _minutes_ is enough", "3"),
+        ("~3, 5 \"minutes\" is enough", "3"),
+        ("~3, 5 'minutes' is enough", "3"),
+        ("~3, 5 `days` is enough", "3"),
+        ("~3, 5 \u{201c}minutes\u{201d} is enough", "3"),
+        ("~3, 5 !important", "3"),
+        ("~3, 5 \u{2026}minutes", "3"),
+        ("\"~1, 9\" then", "1 9"),
+        ("*~1, 9* then", "1 9"),
+        ("~1, 9 */", "1 9"),
+        ("~1, 9 |x", "1 9"),
+        ("~1, 9 -->x", "1 9"),
+        ("~1, 9\"and so on", "1 9"),
+    ]);
+}
+
+#[test]
+fn more_endings_close_a_list() {
+    reads(&[
+        ("<b>~1, 9</b>", "1 9"),
+        ("{~1, 9}", "1 9"),
+        ("~1, 9\u{2026}", "1 9"),
+        ("~1, 9 \u{2014} the loans", "1 9"),
+        ("~3, 5 < 10", "3"),
+        ("~3, 5 <em>minutes</em>", "3"),
+    ]);
+}
+
+// A `~` here would stand for the sign, so these write the sign itself.
+#[test]
+fn a_tilde_closes_strikethrough_and_not_a_number_after_it() {
+    let count = |line: &str| find(line).len();
+    assert_eq!(count("~~\u{a7}1, 9~~"), 2);
+    assert_eq!(count("~~old \u{a7}1, 9~~"), 2);
+    assert_eq!(count("\u{a7}3, 5 ~10 in all"), 1);
+    assert_eq!(count("\u{a7}3, 5 ~~minutes~~"), 1);
+}
+
+#[test]
+fn a_no_break_space_is_a_space_after_two_signs_and_by_a_separator() {
+    reads(&[
+        ("~~\u{a0}1, 2", "1 2"),
+        ("~~1 and\u{a0}9", "1 9"),
+        ("~~1\u{a0}and 9", "1 9"),
+        ("~1,\u{a0}9.", "1 9"),
+        ("~~2\u{a0}-\u{a0}4", "2 3 4"),
+        ("~1, 9\u{a0}.", "1 9"),
+        ("~1 -\u{a0}3", "1"),
+        ("~1-\u{a0}3", "1"),
+        ("the act (~\u{a0}7)", ""),
     ]);
 }
 
@@ -282,4 +357,62 @@ fn a_list_in_an_index_row_reaches_status_and_check() {
         problems,
         [signed("~99 is cited but DECISIONS.md has no entry 99.")]
     );
+}
+
+/// Cells padded the way a formatter leaves them.
+#[test]
+fn a_padded_index_cell_reaches_status_and_check() {
+    let t = repo();
+    t.write(
+        "rfcs/README.md",
+        signed("| RFC  | Title | Status   | Decision    |\n| ---- | ----- | -------- | ----------- |\n| 0001 | Loans | Accepted | ~4, 99      |\n"),
+    );
+    t.write("rfcs/0001-loans.md", "# Loans\n\n- **Status**: Accepted\n");
+    assert_eq!(named(&t), serde_json::json!(["4", "99"]));
+    assert_eq!(problems(&t), [missing(99)]);
+}
+
+// Blanked code is still something on the line, so the list before it has not ended.
+#[test]
+fn a_code_span_at_the_end_of_a_record_line_does_not_end_a_list() {
+    let t = repo();
+    t.write(
+        "DECISIONS.md",
+        entry(4) + &entry(6) + &signed("See ~4, 5 `days`\nand ~6, 7 `days`.\n"),
+    );
+    t.write(
+        "rfcs/README.md",
+        signed("| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | Loans `v2` | Accepted | ~4, 5 `days` |\n"),
+    );
+    t.write("rfcs/0001-loans.md", "# Loans\n\n- **Status**: Accepted\n");
+    assert_eq!(problems(&t), Vec::<String>::new());
+    assert_eq!(named(&t), serde_json::json!(["4"]));
+}
+
+#[test]
+fn a_code_span_between_an_rfc_number_and_its_section_changes_nothing() {
+    let t = repo();
+    t.write(
+        "DECISIONS.md",
+        entry(4) + &entry(6) + &signed("RFC 6761 `x` ~9 says so.\n"),
+    );
+    assert_eq!(problems(&t), Vec::<String>::new());
+}
+
+/// The decisions `status` shows for the first RFC.
+fn named(t: &Temp) -> serde_json::Value {
+    let status = run(t.path(), &["status", "--json"]);
+    let json: serde_json::Value = serde_json::from_str(&status.out).unwrap();
+    json["rfcs"][0]["decisions"].clone()
+}
+
+fn problems(t: &Temp) -> Vec<String> {
+    let report = check(t.path()).unwrap();
+    report.findings.into_iter().map(|f| f.problem).collect()
+}
+
+fn missing(number: u32) -> String {
+    signed(&format!(
+        "~{number} is cited but DECISIONS.md has no entry {number}."
+    ))
 }

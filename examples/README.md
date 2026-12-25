@@ -63,6 +63,7 @@ A test matches both results, `kind`, `level`, `file` and `line` exactly, and all
 | `rfc-without-known-status` | an RFC header says Parked, and only the header | warning |
 | `missing-ignore-path` | `ignore` lists a folder that doesn't exist | error |
 | `unknown-decision-after-two-signs` | a list after `§§` names a decision that doesn't exist | error |
+| `unknown-decision-in-tight-list` | a list with no spaces after its commas names a decision that doesn't exist | error |
 | `unknown-decision-in-bare-list` | a list in brackets after one `§` names a decision that doesn't exist | error |
 | `unknown-decisions-in-range` | a range `§1-9` covers decisions that don't exist | five errors |
 | `unknown-decision-inside-range` | a decision in the middle of a range doesn't exist | error |

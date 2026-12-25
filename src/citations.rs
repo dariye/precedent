@@ -9,9 +9,21 @@ static START: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bRFC\s+(\d+)(?:\]\([^)]*\))?|§").unwrap());
 
 /// What may end a list of bare numbers after one sign. A comma or a colon doesn't.
-const CLOSERS: [char; 18] = [
-    '.', ';', '!', '?', ')', ']', '|', '*', '_', '"', '\'', '`', '“', '”', '‘', '’', '«', '»',
+const CLOSERS: [char; 22] = [
+    '.', ';', '!', '?', ')', ']', '}', '|', '*', '_', '~', '"', '\'', '`', '“', '”', '‘', '’', '«',
+    '»', '…', '\u{2014}',
 ];
+
+/// The closers that can also open the next word.
+const OPENERS: [char; 14] = [
+    '!', '*', '_', '~', '"', '\'', '`', '“', '”', '‘', '’', '«', '»', '…',
+];
+
+/// A space, or the no-break space that some editors type.
+const SPACES: [char; 2] = [' ', '\u{a0}'];
+
+/// What code in a record is blanked to. It isn't a space, so a list still sees something there.
+pub const BLANKED: char = '\u{1}';
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Cited {
@@ -76,7 +88,8 @@ pub fn find(text: &str) -> Vec<Found> {
                     push(Cited::Rfc(rfc.as_str().to_string()), None);
                 }
                 // A list right after an RFC number is the RFC's own sections, so it is passed over.
-                let rest = line[at..].trim_start();
+                let rest =
+                    line[at..].trim_start_matches(|c: char| c.is_whitespace() || c == BLANKED);
                 if let Some(list) = list(line, line.len() - rest.len()) {
                     at = list.end;
                 }
@@ -138,7 +151,7 @@ fn list(line: &str, at: usize) -> Option<List> {
 fn signed(line: &str, at: usize) -> Option<Number<'_>> {
     let rest = line[at..].strip_prefix('§')?;
     let rest = match rest.strip_prefix('§') {
-        Some(two) => two.strip_prefix(' ').unwrap_or(two),
+        Some(two) => two.strip_prefix(SPACES).unwrap_or(two),
         None => rest,
     };
     let mut number = bare(line, line.len() - rest.len())?;
@@ -174,20 +187,20 @@ fn after(line: &str, number: Number) -> usize {
 /// A separator and the number after it, with at most one space on each side.
 fn step(line: &str, at: usize, double: bool) -> Option<(Join, Number<'_>)> {
     fn space(text: &str) -> &str {
-        text.strip_prefix(' ').unwrap_or(text)
+        text.strip_prefix(SPACES).unwrap_or(text)
     }
     /// `and` or `or`, when it is a word of its own.
     fn word(text: &str) -> Option<&str> {
         let rest = text
             .strip_prefix("and")
             .or_else(|| text.strip_prefix("or"))?;
-        rest.starts_with([' ', '§']).then_some(rest)
+        (rest.starts_with(SPACES) || rest.starts_with('§')).then_some(rest)
     }
     let before = &line[at..];
     let text = space(before);
     let (join, rest) = if let Some(rest) = text.strip_prefix(['-', '–']) {
         // A dash with spaces around it is often just a dash, so only two signs allow them.
-        if !double && (text != before || rest.starts_with(' ')) {
+        if !double && (text != before || rest.starts_with(SPACES)) {
             return None;
         }
         (Join::Dash, space(rest))
@@ -212,7 +225,8 @@ fn stands_alone(line: &str, number: Number) -> bool {
         Some('%' | '/') => true,
         // `_` also ends italics, so it is part of a word only when the word goes on.
         Some('_') => second.is_some_and(char::is_alphanumeric),
-        Some('.' | ':' | ',') => digit(second),
+        // A comma is left out, because `1,2,9` is far more often a list than a decimal.
+        Some('.' | ':') => digit(second),
         // One dash and a number is a range. Two make a date.
         Some('-' | '–') => bare(line, number.end + first.map_or(0, char::len_utf8))
             .and_then(|month| line[month.end..].strip_prefix(['-', '–']))
@@ -237,6 +251,16 @@ fn between(from: &str, to: &str) -> std::ops::Range<u16> {
 
 /// The line ends here, or closing punctuation follows with at most one space before it.
 fn closes(rest: &str) -> bool {
-    let next = rest.strip_prefix(' ').unwrap_or(rest);
-    rest.trim_end().is_empty() || next.starts_with(CLOSERS) || next.starts_with("-->")
+    // A table's edge closes a list however wide the cell is padded.
+    if rest.trim_end().is_empty() || rest.trim_start().starts_with('|') {
+        return true;
+    }
+    let next = rest.strip_prefix(SPACES).unwrap_or(rest);
+    // After a space, a mark with a word behind it opens that word, as in `5 *minutes*`.
+    let opens = next.len() < rest.len()
+        && next.starts_with(OPENERS)
+        && next
+            .trim_start_matches(OPENERS)
+            .starts_with(char::is_alphanumeric);
+    next.starts_with("-->") || next.starts_with("</") || (next.starts_with(CLOSERS) && !opens)
 }

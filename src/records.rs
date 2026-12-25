@@ -1,6 +1,6 @@
 //! Decisions, RFC headers and the RFC index, read from markdown by a real parser.
 
-use crate::citations::{self, Cited};
+use crate::citations::{self, BLANKED, Cited};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use regex::Regex;
 use std::ops::Range;
@@ -33,7 +33,7 @@ impl Lines {
     }
 }
 
-/// The text with code spans and code blocks replaced by spaces, so a citation shown as an example is not read.
+/// The text with code spans and code blocks blanked out, so a citation shown as an example is not read.
 /// Length and line breaks stay the same, so line numbers still match.
 pub fn blank_code(text: &str) -> String {
     let mut bytes = text.as_bytes().to_vec();
@@ -43,7 +43,7 @@ pub fn blank_code(text: &str) -> String {
         if code {
             for b in &mut bytes[range] {
                 if *b != b'\n' && *b != b'\r' {
-                    *b = b' ';
+                    *b = BLANKED as u8;
                 }
             }
         }
@@ -386,11 +386,16 @@ pub fn index_rows(text: &str) -> Vec<IndexRow> {
                 }
             }
             // A number in backticks is still the row's number, but a code span never names a decision.
+            // In the Decision column it leaves a mark, so `check` and `status` read the cell alike.
             Event::Code(t) => {
-                if let Some((_, cells, first)) = in_row.as_mut()
-                    && cells.len() == 1
-                {
-                    first.push_str(&t);
+                if let Some((_, cells, first)) = in_row.as_mut() {
+                    if cells.len() == 1 {
+                        first.push_str(&t);
+                    } else if decision_column == Some(cells.len() - 1)
+                        && let Some(cell) = cells.last_mut()
+                    {
+                        cell.push(BLANKED);
+                    }
                 }
             }
             Event::End(TagEnd::TableRow) => {
