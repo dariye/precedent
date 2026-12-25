@@ -1,6 +1,6 @@
 # precedent
 
-precedent is a command-line tool that tells you when your code points at a decision that no longer exists.
+precedent keeps your code and the decisions behind it in step. It tells you when code cites a decision that no longer exists, and what to reread when a decision changes.
 
 Here is `DECISIONS.md` from a made-up town library. Each decision has a number:
 
@@ -33,7 +33,7 @@ Not listed in precedent.toml: rules, rfcs, tests, ignore.
 1 error, 0 warnings.
 ```
 
-When many people and agents build one product, decisions don't reach whoever is doing the work. precedent keeps them in markdown beside the code, and shows what to reread when one changes.
+When many people and agents build one product, decisions often don't reach whoever is doing the work. precedent keeps them in markdown beside the code, and shows what to reread when one changes.
 
 **Status:** not released yet. For now, [build it from source](#build-from-source).
 
