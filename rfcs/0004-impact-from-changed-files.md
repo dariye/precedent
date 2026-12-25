@@ -1,6 +1,7 @@
 # RFC 0004: impact, starting from the code
 
-- **Status**: Draft
+- **Status**: Accepted 2026-12-25, by the user
+- **Decision**: §11
 
 **How it fits:** it adds to §11 and contradicts nothing. §11 starts from a decision that changed and lists what cites it. This starts from the code that changed and lists what it cites. It still never blocks.
 
