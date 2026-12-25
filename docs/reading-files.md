@@ -16,14 +16,30 @@ Only the repo's own `.gitignore` files count. A parent folder's `.gitignore`, yo
 
 A file is read once, as its most specific kind. The rules file, the decisions file and everything in the `rfcs` folder never count as code or tests, even when a listed folder holds them.
 
+## Tests beside the code
+
+An item in `tests` with a `*` and no `/` is a file name pattern, as in `tests = ["tests", "*_test.go"]`. Every file under the `code` paths whose name matches is a test.
+
+- `*` stands for any characters, or none. Nothing else is special, so `?`, `[` and `{` are ordinary characters.
+- The pattern is compared with the file's name, in the case it is written. A folder's name never counts, so list a folder such as `src/__tests__` by its path.
+- For a link to a file, the link's own name is compared.
+- Files that `ignore` or `.gitignore` leaves out aren't matched.
+- A pattern that matches no file is an error, and so is one that is only `*`, or one with no `code` path to look in.
+- A file or folder at the root with a `*` in its own name can't be listed under `tests`.
+
+Test files at the root count only when `code` covers the root, as in `code = ["."]`. Tests written inside a code file, as in Rust, don't count.
+
 ## Links
 
 A link to a folder isn't followed. A broken link in a listed folder is a file that can't be read, and is reported at the link.
 
 ## What counts as text
 
-- A file with a zero byte isn't text. It is skipped, except in the rules file, the decisions file, the RFC files and the RFC index, where it is an error.
-- Text that isn't valid UTF-8 is an error. One leading byte order mark is ignored.
+- A file with a zero byte, or one that isn't valid UTF-8, isn't text. It is skipped and counted. PDFs, images and keys are the usual ones.
+- In the rules file, the decisions file, the RFC files and the RFC index, both are errors.
+- One leading byte order mark is ignored.
+
+What this costs: a source file saved in an older encoding, such as Latin-1, isn't read either. A wrong citation in it isn't reported, `impact` doesn't list it, and `coverage` doesn't count it. If `check` leaves out more files that aren't text than you expect, look for one and save it as UTF-8. A file that stops being text on a branch isn't listed by `impact`, like a file that was deleted.
 
 ## Special files
 
@@ -42,7 +58,8 @@ A citation is `§7`, or two signs and a number. Every number in a list is read.
 - A range is `-` or `–` with no spaces. After `§§`, one space on each side is allowed. An em dash is never a range.
 - A range counts every number from the first to the last, when both have one to three digits, no leading zero and the last is higher. Otherwise only the two written numbers count. A range counts once for each number in it, so `§4-6` is three.
 - A bare number isn't part of a list when it has four or more digits, or is part of a date, a time, a fraction, a decimal written with a point, a percentage or a word such as `5th`.
-- The `.2` in `§4.2` is skipped, so the list goes on after it.
+- A number followed by a dot and a digit, as in `§4.2`, cites decision 4 when there is one. When there isn't, `check` neither reports nor counts it. The `.2` is skipped, so the list goes on after it, and each number is judged by itself: in `§4.2 and §9`, a missing 9 is an error.
+- A number only inside a range is treated as if it had a dot when either end has one, as in `§3.1-§5.2`.
 - A list right after an RFC number belongs to the RFC, so `RFC 0012 §2 and §4` cites no decision. `RFC 0012, §4` cites decision 4, because the comma comes before the first sign. In a record, a code span between an RFC number and its section changes nothing, so ``RFC 6761 `x` §4`` cites no decision. In code, where backticks aren't blanked, the same words cite decision 4.
 - One sign and a space, as in `§ 7`, is how laws are written, and isn't a citation.
 
@@ -55,7 +72,9 @@ What this costs:
 - `§§1 to 9` cites only `§1`. Write `§§1-9`.
 - `§§3 and 4, 5 minutes` cites 5, so does `§§3, 5-day loans`, and a law written `§§ 7-8` is read as decisions 7 and 8.
 - `§4.2-6` cites only 4. Write `§4-6`.
-- `§3.5` cites decision 3.
+- `§3.5` cites decision 3 where there is one, even when it means a section of a standard. In a test, that marks decision 3 as tested. Where there is no decision 3, nothing is said, so a mistyped `§36.2` isn't reported.
+- When a branch removes decision 63, `impact` lists the places that say `§63.2`. After that branch is merged, nothing does.
+- A law cited as `§5(n)` is read as decision 5. Write `§ 5(n)`, with a space.
 - An RFC's list ends at `/`, `to`, `;` or a spaced dash, so in `RFC 6761 §4/§9`, `§4 to §9` and `§4 – §9` after it, the second number is read as this repo's decision.
 - A short date reads as a range: `§9, 16-08` cites 9, 16 and 08, and `§9-16-08` cites 9 to 16 and 08.
 - After `§§`, a spaced dash that is only a pause still makes a range, so `§§1, 2 - 5 loans` cites 1 to 5.
@@ -66,4 +85,4 @@ What this costs:
 
 `check` prints how many files it read under each listed path, and what it ignored. It counts what it left out: files named by `.gitignore`, files that aren't text, links to folders, and, when an `rfcs` folder is listed, files left out because they are in it.
 
-Beside each path it scanned, `check` prints how many citations it found there, 0 included. Every citation counts, two on one line as two. Draft and refused RFCs, and those with an unknown status, add none, and a file that couldn't be read has no count.
+Beside each path it scanned, `check` prints how many citations it found there, 0 included. Every citation counts, two on one line as two, except a number with a dot whose decision doesn't exist. A pattern in `tests` is shown like a path, with its own counts. A file under two listed paths, or under a code path and a pattern, counts under both. Draft and refused RFCs, and those with an unknown status, add none, and a file that couldn't be read has no count.
