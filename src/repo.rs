@@ -124,8 +124,13 @@ pub struct Repo {
 pub enum Decoded {
     Text(String),
     NotText,
+    /// Skipped in code and tests like any other file that isn't text, and an error in a record.
+    NotUtf8,
     Failed(String),
 }
+
+/// Why a record that isn't UTF-8 can't be read.
+pub const NOT_UTF8: &str = "it isn't valid UTF-8, so a citation in it can't be read";
 
 /// Reads bytes as text, the same way for a file on disk and for one from history.
 pub fn decode(bytes: Vec<u8>) -> Decoded {
@@ -138,9 +143,7 @@ pub fn decode(bytes: Vec<u8>) -> Decoded {
             Some(rest) => Decoded::Text(rest.to_string()),
             None => Decoded::Text(text),
         },
-        Err(_) => {
-            Decoded::Failed("it isn't valid UTF-8, so a citation in it can't be read".to_string())
-        }
+        Err(_) => Decoded::NotUtf8,
     }
 }
 
@@ -254,7 +257,18 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
     }
 }
 
-/// Reads a rules, decisions or RFC file. A zero byte is an error here, not a skip.
+fn unread_record(rel: &str, why: &str, problems: &mut Vec<Finding>) -> Option<String> {
+    problems.push(problem(
+        "unreadable-file",
+        rel,
+        None,
+        format!("The file can't be read: {why}."),
+        "Save it as UTF-8 text, or take it out of precedent.toml.",
+    ));
+    None
+}
+
+/// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip.
 fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String> {
     let (text, fix) = match load_file(&root.join(rel)) {
         Decoded::Text(text) => return Some(text),
@@ -262,10 +276,8 @@ fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String>
             format!("{rel} has a zero byte, so it isn't text and its citations can't be read."),
             "Save it as plain text, or take it out of precedent.toml.",
         ),
-        Decoded::Failed(why) => (
-            format!("The file can't be read: {why}."),
-            "Save it as UTF-8 text, or take it out of precedent.toml.",
-        ),
+        Decoded::NotUtf8 => return unread_record(rel, NOT_UTF8, problems),
+        Decoded::Failed(why) => return unread_record(rel, &why, problems),
     };
     problems.push(problem("unreadable-file", rel, None, text, fix));
     None
@@ -462,12 +474,12 @@ fn read_folders(
                 cite(citations, &file, kind, &text, 1);
                 read.insert(path.clone(), citations.len() - before);
             }
-            Decoded::NotText => left_out.not_text += 1,
+            Decoded::NotText | Decoded::NotUtf8 => left_out.not_text += 1,
             Decoded::Failed(why) => {
                 let fix = if why.starts_with("it is a link") {
                     "Remove the link, or point it at a file that exists."
                 } else {
-                    "Save it as UTF-8 text, or add its folder to ignore in precedent.toml."
+                    "Fix its permissions or remove it, or add it to ignore in precedent.toml."
                 };
                 problems.push(problem(
                     "unreadable-file",

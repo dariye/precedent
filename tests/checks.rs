@@ -207,19 +207,57 @@ fn a_zero_byte_in_code_is_skipped_and_counted_not_an_error() {
     assert!(out.out.contains("1 file that isn't text"), "{}", out.out);
 }
 
-// Text that isn't UTF-8 is an error (§8).
+// A code or test file that isn't UTF-8 is skipped and counted, as a zero byte is (§8).
 #[test]
-fn text_that_is_not_utf8_is_an_error_wherever_it_sits() {
+fn text_that_is_not_utf8_is_skipped_in_code_and_tests() {
     let t = repo(&[]);
-    t.write("src/old.py", b"# caf\xe9 \xa7 1\n");
-    one(&findings(&t), "unreadable-file", "src/old.py");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\ntests = [\"tests\"]\n",
+    );
+    t.write("src/old.py", b"# caf\xe9 \xa7999\n");
+    t.write("tests/key.der", b"\x30\x82\xff\xfe");
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+    assert!(out.out.contains("2 files that aren't text"), "{}", out.out);
+    assert!(out.out.contains("src (1 file, 0 citations)"), "{}", out.out);
+}
+
+// In a record it stays an error, because a record is always meant to be read (§8).
+#[test]
+fn text_that_is_not_utf8_is_an_error_in_a_record() {
     let t = repo(&[]);
     t.write("PRODUCT.md", b"# caf\xe9\n");
     t.write(
         "precedent.toml",
         "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\n",
     );
-    one(&findings(&t), "unreadable-file", "PRODUCT.md");
+    let found = findings(&t);
+    one(&found, "unreadable-file", "PRODUCT.md");
+    assert_eq!(
+        found[0].problem,
+        "The file can't be read: it isn't valid UTF-8, so a citation in it can't be read."
+    );
+    assert_eq!(
+        found[0].fix,
+        "Save it as UTF-8 text, or take it out of precedent.toml."
+    );
+}
+
+// A file that can't be opened says what to do about that, not about its encoding (§18).
+#[test]
+fn a_code_file_that_cannot_be_opened_says_to_fix_or_ignore_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = repo(&[("src/locked.py", "x = 1\n")]);
+    let locked = t.path().join("src/locked.py");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let found = findings(&t);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
+    one(&found, "unreadable-file", "src/locked.py");
+    assert_eq!(
+        found[0].fix,
+        "Fix its permissions or remove it, or add it to ignore in precedent.toml."
+    );
 }
 
 // Each file is read once (§8).
