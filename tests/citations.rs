@@ -163,6 +163,10 @@ fn a_tilde_closes_strikethrough_and_not_a_number_after_it() {
     assert_eq!(count("~~old \u{a7}1, 9~~"), 2);
     assert_eq!(count("\u{a7}3, 5 ~10 in all"), 1);
     assert_eq!(count("\u{a7}3, 5 ~~minutes~~"), 1);
+    // Between two numbers a mark is a rough amount or a range, so it ends nothing.
+    assert_eq!(count("\u{a7}3, 5~10 minutes"), 1);
+    assert_eq!(count("\u{a7}3, 5\u{2026}10 minutes"), 1);
+    assert_eq!(count("\u{a7}3, 5\u{2014}10 minutes"), 1);
 }
 
 #[test]

@@ -15,8 +15,8 @@ const CLOSERS: [char; 22] = [
 ];
 
 /// The closers that can also open the next word.
-const OPENERS: [char; 14] = [
-    '!', '*', '_', '~', '"', '\'', '`', '“', '”', '‘', '’', '«', '»', '…',
+const OPENERS: [char; 15] = [
+    '!', '*', '_', '~', '"', '\'', '`', '“', '”', '‘', '’', '«', '»', '…', '\u{2014}',
 ];
 
 /// A space, or the no-break space that some editors type.
@@ -256,11 +256,12 @@ fn closes(rest: &str) -> bool {
         return true;
     }
     let next = rest.strip_prefix(SPACES).unwrap_or(rest);
-    // After a space, a mark with a word behind it opens that word, as in `5 *minutes*`.
-    let opens = next.len() < rest.len()
-        && next.starts_with(OPENERS)
-        && next
-            .trim_start_matches(OPENERS)
-            .starts_with(char::is_alphanumeric);
+    // After a space, a mark with a word behind it opens that word, as in `5 *minutes*`. With a
+    // number right behind it, it belongs to that number, as in `5~10`.
+    let behind = next.trim_start_matches(OPENERS);
+    let spaced = next.len() < rest.len();
+    let opens = next.starts_with(OPENERS)
+        && (behind.starts_with(|c: char| c.is_ascii_digit())
+            || (spaced && behind.starts_with(char::is_alphanumeric)));
     next.starts_with("-->") || next.starts_with("</") || (next.starts_with(CLOSERS) && !opens)
 }
