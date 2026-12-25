@@ -38,7 +38,7 @@ A citation is `§7`, or two signs and a number. Every number in a list is read.
 - After `§§`, bare numbers go on the list too, as in `§§1, 2 and 9`.
 - After a single `§`, bare numbers count in a range such as `§4-6`, or in a list that ends the line or is closed by punctuation.
 - What closes such a list: `.` `;` `!` `?` `…` `)` `]` `}` `|` `*` `_` `~`, an em dash, a quote mark, a backtick, `-->` or a closing tag such as `</b>`, with at most one space before it. A `|` may have any number, so a padded table cell ends a list.
-- What doesn't: a comma, a colon, `<br>` or another opening tag, and a spaced `-` or `–`. Nor does a mark that opens the next word after a space, as in `§3, 5 *minutes*` or `§3, 5 .py files`, or one with a number right behind it, as in `§3, 5~10 minutes`. Each of these cites only `§3`.
+- What doesn't: a comma, a colon, `<br>` or another opening tag, and a spaced `-` or `–`. Nor does a mark that opens the next word after a space, as in `§3, 5 *minutes*`, or one with a number right behind it, as in `§3, 5~10 minutes`. Each of these cites only `§3`.
 - A range is `-` or `–` with no spaces. After `§§`, one space on each side is allowed. An em dash is never a range.
 - A range counts every number from the first to the last, when both have one to three digits, no leading zero and the last is higher. Otherwise only the two written numbers count. A range counts once for each number in it, so `§4-6` is three.
 - A bare number isn't part of a list when it has four or more digits, or is part of a date, a time, a fraction, a decimal written with a point, a percentage or a word such as `5th`.
@@ -49,6 +49,7 @@ A citation is `§7`, or two signs and a number. Every number in a list is read.
 What this costs:
 
 - `§1, 2 and 9 say` cites only `§1`. Write `§§1, 2 and 9` or `§1, §2 and §9`.
+- A full stop closes a list even when it starts the next word, so `§3, 5 .py files` cites 5.
 - A list ends at the end of its line, so a bare number on the next line isn't read.
 - A comma always separates, so a decimal comma reads as two numbers: `§§1, 2,5 litres` cites 2 and 5, and `§§1, 10,000 loans` cites 10 and 000. After a single `§` it happens when the list is closed, so `§3, 10,000.` cites 3, 10 and 000.
 - `§§1 to 9` cites only `§1`. Write `§§1-9`.

@@ -15,8 +15,8 @@ const CLOSERS: [char; 22] = [
 ];
 
 /// The closers that can also open the next word.
-const OPENERS: [char; 16] = [
-    '.', '!', '*', '_', '~', '"', '\'', '`', '“', '”', '‘', '’', '«', '»', '…', '\u{2014}',
+const OPENERS: [char; 15] = [
+    '!', '*', '_', '~', '"', '\'', '`', '“', '”', '‘', '’', '«', '»', '…', '\u{2014}',
 ];
 
 /// A space, or the no-break space that some editors type.
