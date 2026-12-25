@@ -297,6 +297,11 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
+        "The exception is something public, such as a release, that the project's own docs let agents do.",
+        "a release the project's docs allow needn't go to the user",
+    ),
+    (
+        "SKILL.md",
         "An entry that names nobody is the user's decision",
         "the guide doesn't take over the user's decisions",
     ),
