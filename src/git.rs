@@ -275,6 +275,8 @@ fn through_link(root: &Path, path: &str) -> bool {
 /// Each file and link at a commit, by its path from the top of the repository.
 #[derive(Default)]
 struct Tree<'a> {
+    // Links are kept apart from files. In one map, a text file holding a link's target would pass
+    // for that link, and a new file holding it would pass for a moved file.
     files: HashMap<&'a str, &'a str>,
     links: HashMap<&'a str, &'a str>,
     /// The files again, by content id.
