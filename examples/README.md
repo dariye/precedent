@@ -1,6 +1,6 @@
 # Examples
 
-Small made-up repos for testing `check`. `clean` and `clean-variations` follow every rule and must pass. Each other folder is a copy of `clean` with one small edit that breaks one rule, and `check` must report exactly the finding written next to it. An edit adds at most one file and changes at most two files by one line each. Nothing here comes from a real project (§3). A `§` number on this page points at an entry in [DECISIONS.md](../DECISIONS.md).
+Small made-up repos for testing `check`. `clean` and `clean-variations` follow every rule and must pass. Each other folder is a copy of `clean` with one small edit that breaks one rule, and `check` must report exactly the finding written next to it. An edit adds at most one file and changes at most two files by one line each. Nothing here comes from a real project (§3). A `§` number in brackets on this page points at an entry in [DECISIONS.md](../DECISIONS.md).
 
 ## Layout
 

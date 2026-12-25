@@ -35,7 +35,7 @@ About step 6: the token must be for the tap only. dist passes every secret of th
 
 It makes the files say that precedent is released:
 
-- Change the Status line at the top of the README.
+- Change the Status line in the README.
 - Take out both sentences above the install commands: "These work from the first release." and "Until then, build it from source."
 - Take out `publish = false` in `Cargo.toml`, with the comment above it.
 - Take out the test `crates_io_is_locked_until_the_first_release` in `tests/release.rs`, which guards that line.

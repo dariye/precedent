@@ -68,7 +68,7 @@ cd precedent
 cargo install --path . --locked
 ```
 
-Run `precedent --version` to check.
+That puts it in `~/.cargo/bin`. Run `precedent --version` to check.
 
 ## Start in your repo
 
@@ -91,8 +91,6 @@ CI needs precedent installed first. The Install part of precedent's README says 
 ```
 
 It never replaces a file. `precedent.toml` lists what gets checked, so fix what it got wrong. Then run `precedent check`.
-
-If you add a rules file or an RFC folder later, add its line to `precedent.toml`. An RFC is a written proposal to change the product.
 
 To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it.
 
@@ -142,7 +140,7 @@ The links and records hold up.
 
 Cite a decision only where someone might undo it by mistake. Most code cites nothing.
 
-When a decision changes, rewrite its entry, because git keeps the history. Here a branch changes the loan to 28 days:
+When a decision changes, rewrite its entry, because git keeps the history. Here, with the work committed on main, a branch changes the loan to 28 days:
 
 ```console
 $ precedent impact
@@ -186,14 +184,14 @@ With the skill, you can name a guide, a person or a model, to answer open questi
 
 - A pass means the citations point at real entries and nothing is broken. It doesn't mean the code does what the decision says.
 - Code that cites nothing isn't listed, even when it relies on a decision.
-- Numbers are the only link. If you reuse a number for a different decision, old citations now point at the new one.
+- Numbers are the only link.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `precedent init` | Sets up a repo |
-| `precedent check` | Fails when something cites a missing decision or RFC, or a file is broken |
+| `precedent check` | Fails when something cites a missing decision or RFC (a written proposal), or a file is broken |
 | `precedent status` | Shows what is in the repo |
 | `precedent impact` | Lists what to reread before you merge |
 | `precedent coverage` | Lists the decisions no test cites |

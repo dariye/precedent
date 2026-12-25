@@ -36,6 +36,8 @@ When it can't safely change your hook, for example one written in another langua
 
 `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git.
 
+If you add a rules file or an RFC folder later, add its line to `precedent.toml`. An RFC is a written proposal to change the product.
+
 ## check
 
 `precedent check` fails when something cites a decision or RFC that doesn't exist, or a record is broken. A record is the rules file, the decisions file or an RFC. A pass means the links and records hold up, not that the code follows a decision. Each count of citations is how many that path holds.
@@ -71,7 +73,7 @@ Accepted, not marked built: RFC 0001.
 Check: 0 errors, 0 warnings.
 ```
 
-`precedent status --json` prints [the same facts for a program](json.md).
+`precedent status --json` prints the same facts for a program. [Its page](json.md) has an example from another made-up repo.
 
 ## impact
 
