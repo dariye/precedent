@@ -1373,6 +1373,23 @@ fn a_link_pointed_at_another_file_is_listed() {
 }
 
 #[test]
+fn a_linked_rules_file_pointed_at_another_file_is_listed() {
+    use std::os::unix::fs::symlink;
+    let t = repo_with(|t| {
+        t.write("shared/old.md", format!("- Old ({}).\n", decision(2)));
+        t.write("shared/other.md", format!("- Other ({}).\n", decision(2)));
+        std::fs::remove_file(t.path().join("PRODUCT.md")).unwrap();
+        symlink("shared/old.md", t.path().join("PRODUCT.md")).unwrap();
+    });
+    std::fs::remove_file(t.path().join("PRODUCT.md")).unwrap();
+    symlink("shared/other.md", t.path().join("PRODUCT.md")).unwrap();
+    assert_eq!(
+        second(t.path()),
+        one_to_reread(2, "Late fees", "  records\n    PRODUCT.md:1\n")
+    );
+}
+
+#[test]
 fn a_change_git_was_told_to_overlook_is_listed() {
     for flag in ["--skip-worktree", "--assume-unchanged"] {
         let t = repo();
@@ -1394,8 +1411,7 @@ fn a_file_in_a_repository_inside_a_listed_folder_is_listed() {
     std::fs::create_dir_all(&inner).unwrap();
     init(&inner, "main");
     // The same text as a file that has gone, which must not pass for a move.
-    t.write("src/nested/n.py", citing(1, ""));
-    t.write("src/a.py", citing(1, ""));
+    t.write("src/nested/n.py", format!("# {}\n", decision(1)));
     commit(&inner, "inner");
     std::fs::remove_file(t.path().join("src/a.py")).unwrap();
     let out = second(t.path());

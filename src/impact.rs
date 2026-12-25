@@ -229,7 +229,7 @@ fn spaced(line: &str) -> String {
 }
 
 /// Which lines of a changed record to count: those that aren't lines of it as it was at the base.
-/// `None` counts them all, for a record read through a link or with no earlier copy to compare.
+/// `None` counts them all, for a record with no earlier copy to compare, such as one that was a link.
 fn new_lines(
     root: &Path,
     base: &git::Base,
@@ -239,9 +239,6 @@ fn new_lines(
     let Ok(Decoded::Text(now)) = fs::read(root.join(file)).map(repo::decode) else {
         return Ok(None);
     };
-    if git::through_link(root, file) {
-        return Ok(None);
-    }
     for path in was_at.into_iter().chain([file]) {
         let Then::File(bytes) = git::read(root, &base.commit, path)? else {
             continue;

@@ -19,7 +19,7 @@ Rules for the builder:
 - If something you need isn't covered, write a draft RFC and stop. Don't guess.
 - Add no decision without the user's yes.
 - Where a decision shaped the code, cite it by its number, with the reason beside it.
-- After a decision changes, run `precedent impact` and check every place it lists. The reviewer does the same.
+- Before you hand over, run `precedent impact`. Check every place in the first list, and compare your change with every decision in the second. The reviewer does the same.
 - The change that finishes an RFC's work adds its `Built:` line.
 - Run `precedent check` before you commit.
 - If the code and the rules disagree, say so and ask. Don't quietly change either.
