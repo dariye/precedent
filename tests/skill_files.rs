@@ -191,19 +191,15 @@ fn the_hand_over_page_shows_no_made_up_citation() {
 const RULES: &[(&str, &str, &str)] = &[
     (
         "SKILL.md",
-        "Write a decision only when the user said yes to it restated in one line, or asked someone to decide in their place.",
-        "only the user, or someone they asked, settles a decision",
+        "Write a decision only when the user said yes to it restated in one line, or asked someone to decide in their place, once or as the guide.",
+        "only the user, someone they asked or their guide settles a decision",
     ),
     (
         "SKILL.md",
         "Restate it in one line, in the user's words. Write only on a yes.",
         "`decide` writes nothing without a yes",
     ),
-    (
-        "SKILL.md",
-        "Never push or skip a git hook.",
-        "nothing is pushed and no hook is skipped",
-    ),
+    ("SKILL.md", "Never skip a git hook.", "no hook is skipped"),
     (
         "SKILL.md",
         "Stop. A draft isn't built, and you don't accept it in this session.",
@@ -231,8 +227,8 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "On main, ask before your first commit and offer a branch.",
-        "main is shared",
+        "For commits, branches, pushing, merging and releases, follow the project's own docs",
+        "version control and releases are the project's to steer",
     ),
     (
         "SKILL.md",
@@ -261,7 +257,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/handoff.md",
-        "Add no decision without the user's yes.",
+        "Add no decision without a yes from the user or that guide.",
         "a builder settles nothing",
     ),
     (
@@ -271,8 +267,8 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "commit only the ones you wrote, by name, following the repo's rules on commits. On main, ask first.",
-        "only your own files are committed, and main is asked about first",
+        "commit only the ones you wrote, by name.",
+        "only your own files are committed",
     ),
     (
         "SKILL.md",
@@ -283,6 +279,81 @@ const RULES: &[(&str, &str, &str)] = &[
         "SKILL.md",
         "ask once whether to carry them over",
         "old records are changed only after a yes",
+    ),
+    (
+        "SKILL.md",
+        "Never name yourself, and never pass the role on.",
+        "only the user names a guide",
+    ),
+    (
+        "SKILL.md",
+        "Any other yes this skill asks for is still the user's.",
+        "a guide's yes counts for two things only",
+    ),
+    (
+        "SKILL.md",
+        "Four things always go to the user: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo, such as publishing, spending money or deleting people's data.",
+        "four things always go to the user",
+    ),
+    (
+        "SKILL.md",
+        "The exception is something public, such as a release, that the project's own docs let agents do.",
+        "a release the project's docs allow needn't go to the user",
+    ),
+    (
+        "SKILL.md",
+        "An entry that names nobody is the user's decision",
+        "the guide doesn't take over the user's decisions",
+    ),
+    (
+        "SKILL.md",
+        "Until then, say the goal isn't reached.",
+        "the user looks before a goal is reached",
+    ),
+    (
+        "references/handoff.md",
+        "Ask only about a choice the user would want a say in that nothing covers",
+        "a builder stops only for a choice the user would want a say in",
+    ),
+    (
+        "SKILL.md",
+        "Changing those docs to allow more is the user's too.",
+        "a guide can't widen what it may make public",
+    ),
+    (
+        "SKILL.md",
+        "Before the goal counts as reached, show the user every entry and accepted RFC that says `by the guide` and not `kept by the user`",
+        "the user is shown every decision the guide made",
+    ),
+    (
+        "SKILL.md",
+        "Only after their answer, add `, kept by the user`",
+        "a decision is marked kept only once the user answered",
+    ),
+    (
+        "SKILL.md",
+        "You are the guide only if that line is there and you were started as the one it names.",
+        "an agent knows whether it is the guide",
+    ),
+    (
+        "SKILL.md",
+        "A guide's yes isn't enough for an RFC that touches one of the four things that go to the user.",
+        "a guide can't accept an RFC that goes to the user",
+    ),
+    (
+        "SKILL.md",
+        "A rule the guide writes says no more than the entry it cites.",
+        "a guide's choice can't hide in a rule line",
+    ),
+    (
+        "references/handoff.md",
+        "With a guide, a question marked `for the user` doesn't stop you either, but the rest still does.",
+        "a guide hands over past the user's questions and nothing else",
+    ),
+    (
+        "references/handoff.md",
+        "When anything is missing or a question is open, the page says the product isn't fully ready and what is missing, and lists any open questions.",
+        "a page written early is never called ready",
     ),
 ];
 

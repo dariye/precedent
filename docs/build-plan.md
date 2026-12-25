@@ -37,7 +37,7 @@ It checks that rules, decisions, RFCs, code and tests still agree. The CLI is in
 5. **The skill,** plus `skill install`, reading the CLI's JSON. (needs 2, 12)
 6. **Releases:** Homebrew, mise, an install script and crates.io. (needs 11, 12)
 
-Each task: the lead plans, the user approves, one model family builds, another reviews, the user merges.
+Each task: the lead plans, the user approves, one model family builds, another reviews, and it merges once the review is clean and CI passes.
 
 ## Step 4: use it on real repos
 - Run it read-only on three of the user's own repos. Check every finding by hand and fix false alarms first.
@@ -45,9 +45,7 @@ Each task: the lead plans, the user approves, one model family builds, another r
 - Replace the storyboard skill with `precedent`, and update the workflow templates to match. Work repos stay out.
 
 ## Done when
-- Every rule has an example that fails without its check.
-- Its own repo passes in CI, and three of the user's own repos pass with no known false alarms.
-- A fresh machine can install it and run `init` and `check` using only the README.
+The goal and what shows it is reached are in `PRODUCT.md`, under Premise (§20).
 
 ## Main risk
 A checker can pass itself while being wrong. The failing examples and the three real repos are the proof, not its own green build.

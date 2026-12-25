@@ -4,7 +4,7 @@ Whoever wrote the text reads what they meant, so someone else reads what it says
 
 ## Before
 
-1. Commit the rules file, the decisions file and the RFC folder (on main, ask first). Note the commit: `git rev-parse --short HEAD`.
+1. Commit the rules file, the decisions file and the RFC folder. Note the commit: `git rev-parse --short HEAD`.
 2. Run `precedent coverage`. On a branch, run `precedent impact`. On main, or when it finds no main, run `precedent impact N` for each decision changed since the last review (`git diff 1a2b3c4 -- DECISIONS.md` shows them, with the commit from the log). With no log yet, skip `precedent impact N`: the reader reads every decision.
 3. Start an agent with no context. Give it two paths and nothing else: the repo, and this file. If you can't start one, ask the user to open a new session and give it the same two.
 

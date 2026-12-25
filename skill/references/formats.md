@@ -21,6 +21,12 @@ Code and tests take a list, such as `code = ["src"]` and `tests = ["tests"]`. A 
 
 _The rules for the town library's loans. A line marked **Proposed** isn't a rule yet, and nobody builds from it._
 
+## Premise
+
+- **Goal:** v0, lending and returning books at one desk.
+- **Done when:** a member can borrow and return a book without staff writing anything down.
+- **Guide:** the lead agent, until v0 is reached. Named by the user on 2026-03-04.
+
 ## Loans
 
 - A loan lasts 21 days (§1).
@@ -36,10 +42,11 @@ _The rules for the town library's loans. A line marked **Proposed** isn't a rule
 
 - A new rules file starts with the sentence that explains `**Proposed**`.
 - To cite several decisions, write `§1, §2 and §4`, or `§§1, 2 and 4`. `§4-6` means 4, 5 and 6. A list right after an RFC number is the RFC's own sections.
-- Write what is true: "A member may renew a loan once", not "members can renew". Text that isn't a rule goes under a Context heading.
+- Write what is true: "A member may renew a loan once", not "members can renew". Text that isn't a rule goes under Premise, for the goal, or a Context heading.
 - Write a mechanism once, here. A decision points at it.
 - An open question is a rule with `**Proposed**` in it. Say what is undecided, and never use a decision number that doesn't exist yet. With beads, add the bead's id. The explaining sentence isn't an open question.
 - Once it is settled, the mark goes and the new decision is cited.
+- The premise names the current goal and what shows it is reached. For the next goal, rewrite both in place, and don't list later ones. Only the user changes them.
 
 ## The decisions file
 
