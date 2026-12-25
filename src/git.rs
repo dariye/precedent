@@ -1,11 +1,11 @@
 //! What `impact` asks the `git` command for: the commit where the branch left main, files as they
-//! were there, and which files differ from it. Nothing here writes, and nothing goes to the
-//! network (§7).
+//! were there, and which files differ from it. Nothing here writes or runs a filter, and nothing
+//! goes to the network (§7).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 /// Main is the first of these that exists (§11). Full names, so a tag called `main` is never one.
@@ -264,7 +264,7 @@ pub(crate) fn read(root: &Path, commit: &str, path: &str) -> Result<Then, String
 }
 
 /// Whether `path`, relative to `root`, is read through a link.
-pub(crate) fn through_link(root: &Path, path: &str) -> bool {
+fn through_link(root: &Path, path: &str) -> bool {
     let mut at = root.to_path_buf();
     Path::new(path).components().any(|part| {
         at.push(part);
@@ -272,12 +272,83 @@ pub(crate) fn through_link(root: &Path, path: &str) -> bool {
     })
 }
 
-/// The content id git would record for each of `files`, as paths from `top`. It writes nothing.
-fn ids(top: &Path, how: &[&str], files: &[&str]) -> Result<Vec<String>, String> {
+/// Each file and link at a commit, by its path from the top of the repository.
+#[derive(Default)]
+struct Tree<'a> {
+    files: HashMap<&'a str, &'a str>,
+    links: HashMap<&'a str, &'a str>,
+    /// The files again, by content id.
+    by_id: HashMap<&'a str, Vec<&'a str>>,
+}
+
+/// Reads what `git ls-tree -r -z` printed. A path that isn't UTF-8 is left out, so it matches
+/// nothing.
+fn tree(listing: &[u8]) -> Tree<'_> {
+    let mut tree = Tree::default();
+    for entry in listing.split(|&b| b == 0) {
+        let Some((meta, path)) = std::str::from_utf8(entry)
+            .ok()
+            .and_then(|e| e.split_once('\t'))
+        else {
+            continue;
+        };
+        match meta.split(' ').collect::<Vec<_>>()[..] {
+            ["120000", _, id] => {
+                tree.links.insert(path, id);
+            }
+            [mode, _, id] if mode.starts_with("100") => {
+                tree.files.insert(path, id);
+                tree.by_id.entry(id).or_default().push(path);
+            }
+            _ => {}
+        }
+    }
+    tree
+}
+
+/// What a blob holds, or `None` when git can't hand it over.
+fn blob(top: &Path, id: &str) -> Option<Vec<u8>> {
+    let out = git(top, &["cat-file", "blob", id]).ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// The file that `file`, which is read through a link, reaches. Only for the plain case: the file
+/// itself is a link, straight to a file, and was the same link at the base. Anything harder is
+/// `None`.
+fn reached(top: &Path, root: &Path, file: &str, base: &Tree) -> Option<PathBuf> {
+    let file = Path::new(file);
+    let (folder, name) = (file.parent()?, file.file_name()?);
+    if through_link(root, folder.to_str()?) {
+        return None;
+    }
+    let folder = fs::canonicalize(root.join(folder)).ok()?;
+    let link = folder.join(name);
+    let target = fs::read_link(&link).ok()?;
+    let id = base.links.get(link.strip_prefix(top).ok()?.to_str()?)?;
+    if blob(top, id)? != target.as_os_str().as_encoded_bytes() {
+        return None;
+    }
+    // Where the text points, if no other link is met on the way.
+    let mut points = folder;
+    for part in target.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                points.pop();
+            }
+            _ => points.push(part),
+        }
+    }
+    fs::canonicalize(&link).ok().filter(|real| *real == points)
+}
+
+/// The content id of each of `files`, as paths from `top`, taken from the bytes as they are. No
+/// filter is run and nothing is written.
+fn ids(top: &Path, files: &[&str]) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     // In batches, so the command line never gets too long.
     for batch in files.chunks(500) {
-        let args = [&["hash-object"], how, &["--"], batch].concat();
+        let args = [&["hash-object", "--no-filters", "--"], batch].concat();
         let hashed = git(top, &args)?;
         let before = out.len();
         out.extend(printed(&hashed).lines().map(str::to_string));
@@ -291,17 +362,27 @@ fn ids(top: &Path, how: &[&str], files: &[&str]) -> Result<Vec<String>, String> 
     Ok(out)
 }
 
+/// A file being compared: its name, the path from the top where its content is, and whether that
+/// is by way of a link.
+struct Compared<'a> {
+    file: &'a str,
+    real: String,
+    linked: bool,
+}
+
 /// Which of `files`, relative to `root`, differ from `commit`. One that only moved doesn't. One
-/// that can't be compared does, such as one read through a link or in another repository, so a
-/// change is never left out.
+/// that can't be compared does, such as one in another repository, so a change is never left out.
+/// With a file read through a link comes the path, from `root`, of the file it reaches, which is
+/// where its old text is.
 pub(crate) fn changed<'a>(
     root: &Path,
     commit: &str,
     files: &BTreeSet<&'a str>,
-) -> Result<BTreeSet<&'a str>, String> {
+) -> Result<BTreeMap<&'a str, Option<String>>, String> {
     let top = git(root, &["rev-parse", "--show-toplevel"])?;
-    let top = fs::canonicalize(printed(&top))
-        .map_err(|e| format!("can't find the top of this repository: {e}."))?;
+    let found = |e: io::Error| format!("can't find the top of this repository: {e}.");
+    let top = fs::canonicalize(printed(&top)).map_err(found)?;
+    let real_root = fs::canonicalize(root).map_err(found)?;
     let listing = git(&top, &["ls-tree", "-r", "-z", "--full-tree", commit])?;
     if !listing.status.success() {
         return Err(format!(
@@ -310,44 +391,31 @@ pub(crate) fn changed<'a>(
             said(&listing)
         ));
     }
-    // Each regular file at the base, by path and by content id.
-    let mut at_base: HashMap<&str, &str> = HashMap::new();
-    let mut by_id: HashMap<&str, Vec<&str>> = HashMap::new();
-    for entry in listing.stdout.split(|&b| b == 0) {
-        let Some((meta, path)) = std::str::from_utf8(entry)
-            .ok()
-            .and_then(|e| e.split_once('\t'))
-        else {
-            continue;
-        };
-        if let [mode, _, id] = meta.split(' ').collect::<Vec<_>>()[..]
-            && mode.starts_with("100")
-        {
-            at_base.insert(path, id);
-            by_id.entry(id).or_default().push(path);
-        }
-    }
+    let base = tree(&listing.stdout);
 
-    let mut out = BTreeSet::new();
-    let mut compared: Vec<(&'a str, String)> = Vec::new();
+    let mut out = BTreeMap::new();
+    let mut compared: Vec<Compared> = Vec::new();
     for &file in files {
-        let real = fs::canonicalize(root.join(file)).ok();
-        let real = real
-            .as_deref()
-            .and_then(|r| r.strip_prefix(&top).ok())
-            .and_then(Path::to_str);
-        match real {
-            Some(real) if !through_link(root, file) => compared.push((file, real.to_string())),
-            _ => {
-                out.insert(file);
+        let linked = through_link(root, file);
+        let real = if linked {
+            reached(&top, root, file, &base)
+        } else {
+            fs::canonicalize(root.join(file)).ok()
+        };
+        let real = real.as_deref().and_then(|r| r.strip_prefix(&top).ok());
+        match real.and_then(Path::to_str) {
+            Some(real) => compared.push(Compared {
+                file,
+                real: real.to_string(),
+                linked,
+            }),
+            None => {
+                out.insert(file, None);
             }
         }
     }
-    let paths: Vec<&str> = compared.iter().map(|(_, real)| real.as_str()).collect();
-    // With the repo's line ending settings applied, and as the bytes are: a file committed before
-    // a setting was turned on matches only the second.
-    let filtered = ids(&top, &[], &paths)?;
-    let raw = ids(&top, &["--no-filters"], &paths)?;
+    let paths: Vec<&str> = compared.iter().map(|c| c.real.as_str()).collect();
+    let now = ids(&top, &paths)?;
     // Still a file under this very name, not under another case or behind a link.
     let holds = |path: &&str| {
         let full = top.join(path);
@@ -358,22 +426,37 @@ pub(crate) fn changed<'a>(
         let mut above = full.ancestors().skip(1).take_while(|a| *a != top);
         above.any(|a| a.join(".git").exists())
     };
-    for (((file, real), filtered), raw) in compared.iter().zip(&filtered).zip(&raw) {
-        let now = [filtered.as_str(), raw.as_str()];
-        let unchanged = match at_base.get(real.as_str()) {
-            Some(id) => now.contains(id),
+    // Git may have stored plain line ends for a file that has the other kind on disk.
+    let same_but_for_line_ends = |path: &str, id: &str| {
+        let Ok(text) = fs::read_to_string(top.join(path)) else {
+            return false;
+        };
+        text.contains("\r\n")
+            && blob(&top, id).is_some_and(|old| old == text.replace("\r\n", "\n").into_bytes())
+    };
+    for (compared, now) in compared.iter().zip(&now) {
+        let real = compared.real.as_str();
+        let unchanged = match base.files.get(real) {
+            Some(&id) => id == now || same_but_for_line_ends(real, id),
             // Moved: the same content was at a path that no longer holds it.
             None => {
-                !nested(real)
-                    && now
-                        .iter()
-                        .filter_map(|id| by_id.get(id))
-                        .any(|paths| !paths.iter().all(holds))
+                !compared.linked
+                    && !nested(real)
+                    && base
+                        .by_id
+                        .get(now.as_str())
+                        .is_some_and(|paths| !paths.iter().all(holds))
             }
         };
-        if !unchanged {
-            out.insert(file);
+        if unchanged {
+            continue;
         }
+        let reaches = compared.linked.then(|| top.join(real));
+        let reaches = reaches
+            .as_deref()
+            .and_then(|r| r.strip_prefix(&real_root).ok())
+            .and_then(Path::to_str);
+        out.insert(compared.file, reaches.map(str::to_string));
     }
     Ok(out)
 }

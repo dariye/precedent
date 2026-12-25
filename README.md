@@ -103,7 +103,7 @@ Accepted, not marked built: RFC 0012.
 Check: 0 errors, 0 warnings.
 ```
 
-`precedent impact` lists what to reread before you merge. First, every place citing a decision your branch changed, so you can check that each still holds. Then the decisions cited by what else your branch changed, so you can check that each change still does what they say: a code or test file counts whole, and the rules file and accepted RFCs by their changed lines. A code or test file read through a link is listed whether or not it changed, and so is a rules file that was a link. It compares your files with the commit where the branch left main. `precedent impact 1` lists the places citing decision 1, changed or not, and needs no git.
+`precedent impact` lists what to reread before you merge. First, every place citing a decision your branch changed, so you can check that each still holds. Then the decisions cited by what else your branch changed, so you can check that each change still does what they say: a code or test file counts whole, and the rules file and accepted RFCs by their changed lines. A file that a filter stores in another form, such as with Git LFS, is always listed. So is a file in a submodule or a nested repository, and one behind anything but a single link to a file in the repository, such as a linked folder. It compares your files with the commit where the branch left main. `precedent impact 1` lists the places citing decision 1, changed or not, and needs no git.
 
 ```console
 $ precedent impact

@@ -866,6 +866,38 @@ fn the_printed_commands_find_a_main_branch_with_another_name() {
     );
 }
 
+// With no answer for a file, stopping is the only way not to leave it out.
+#[test]
+fn impact_stops_when_git_cannot_hash_a_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = repo();
+    let path = std::env::var("PATH").unwrap();
+    let real = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    let shim = Temp::new("impact-nohash");
+    shim.write(
+        "git",
+        format!(
+            "#!/bin/sh\n[ \"$1\" = hash-object ] && exit 1\nexec '{}' \"$@\"\n",
+            real.display()
+        ),
+    );
+    std::fs::set_permissions(
+        shim.path().join("git"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let out = clean(env!("CARGO_BIN_EXE_precedent"), t.path(), &["impact"])
+        .env("PATH", format!("{}:{path}", shim.path().display()))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("can't tell which files changed"), "{err}");
+}
+
 // Git before 2.45 doesn't know GIT_NO_LAZY_FETCH, so this puts a git in front that forgets it (§7).
 #[test]
 fn an_older_git_never_fetches_a_missing_file_either() {
@@ -1335,9 +1367,15 @@ fn a_file_renamed_only_in_case_and_changed_is_listed() {
 }
 
 #[test]
-fn a_change_read_through_a_link_is_listed() {
+fn a_linked_file_is_listed_only_when_what_it_reaches_changed() {
     use std::os::unix::fs::symlink;
-    let rules = |loans: &str| format!("# Rules\n\n- {loans} ({}).\n", decision(1));
+    let rules = |loans: &str| {
+        format!(
+            "# Rules\n\n- {loans} ({}).\n- Fees ({}).\n",
+            decision(1),
+            decision(2)
+        )
+    };
     let t = repo_with(|t| {
         t.write("shared/RULES.md", rules("Two weeks"));
         t.write("shared/link.py", citing(2, "old"));
@@ -1345,16 +1383,39 @@ fn a_change_read_through_a_link_is_listed() {
         symlink("shared/RULES.md", t.path().join("PRODUCT.md")).unwrap();
         symlink("../shared/link.py", t.path().join("src/link.py")).unwrap();
     });
-    // Read through a link, a file is listed whether or not it changed, because a link can be
-    // pointed somewhere else.
-    let out = second(t.path());
-    assert!(out.contains("\n    src/link.py\n"), "{out}");
-    assert!(out.contains("\n    PRODUCT.md:3\n"), "{out}");
-    t.write("shared/RULES.md", rules("Three weeks"));
+    assert_eq!(second(t.path()), NONE);
     t.write("shared/link.py", citing(2, "new"));
+    assert_eq!(
+        second(t.path()),
+        one_to_reread(2, "Late fees", &code("src/link.py"))
+    );
+    // A linked record still goes by line, against what its target held.
+    t.write("shared/link.py", citing(2, "old"));
+    t.write("shared/RULES.md", rules("Three weeks"));
+    assert_eq!(second(t.path()), loans("  records\n    PRODUCT.md:3\n"));
+}
+
+// Harder than one link to a file in the repository: it counts as changed, changed or not.
+#[test]
+fn a_link_that_cannot_be_followed_simply_counts_as_changed() {
+    use std::os::unix::fs::symlink;
+    let outside = Temp::new("impact-outside");
+    outside.write("far.py", citing(2, "far"));
+    let t = repo_with(|t| {
+        t.write("shared/real.py", citing(2, "old"));
+        symlink("real.py", t.path().join("shared/middle.py")).unwrap();
+        symlink("../shared/middle.py", t.path().join("src/twice.py")).unwrap();
+        symlink(outside.path().join("far.py"), t.path().join("src/out.py")).unwrap();
+        symlink("../shared", t.path().join("src/folder")).unwrap();
+    });
     let out = second(t.path());
-    assert!(out.contains("\n    src/link.py\n"), "{out}");
-    assert!(out.contains("\n    PRODUCT.md:3\n"), "{out}");
+    for name in ["src/twice.py", "src/out.py"] {
+        assert!(out.contains(&format!("\n    {name}\n")), "{name}: {out}");
+    }
+    // A link made on this branch is new, even to a file that didn't change.
+    symlink("../shared/real.py", t.path().join("src/fresh.py")).unwrap();
+    let out = second(t.path());
+    assert!(out.contains("\n    src/fresh.py\n"), "{out}");
 }
 
 // The link is what changed: the file it points at now did not.
@@ -1432,6 +1493,10 @@ fn line_endings_alone_are_not_a_change() {
     let t = repo_with(|t| t.write("src/a.py", format!("# {}\r\n", decision(1))));
     git(t.path(), &["config", "core.autocrlf", "true"]);
     assert_eq!(second(t.path()), NONE);
+    // And with no setting at all.
+    let t = repo();
+    t.write("src/a.py", format!("# {}\r\n", decision(1)));
+    assert_eq!(second(t.path()), NONE);
 }
 
 #[test]
@@ -1467,7 +1532,7 @@ fn settings_for_git_diff_change_nothing() {
 }
 
 #[test]
-fn impact_writes_nothing_to_the_index() {
+fn a_touched_file_leaves_the_index_alone() {
     let t = repo();
     // Touched and not changed, which is what makes `git diff` rewrite the index.
     let file = std::fs::File::options()
@@ -1476,10 +1541,9 @@ fn impact_writes_nothing_to_the_index() {
         .unwrap();
     file.set_modified(std::time::SystemTime::UNIX_EPOCH)
         .unwrap();
-    let index = || std::fs::read(t.path().join(".git/index")).unwrap();
-    let before = index();
+    let before = everything(&t.path().join(".git"));
     assert_eq!(second(t.path()), NONE);
-    assert_eq!(index(), before);
+    assert_eq!(everything(&t.path().join(".git")), before);
 }
 
 #[test]
@@ -1551,11 +1615,7 @@ fn a_changed_rules_file_left_out_by_a_partial_clone_says_how_to_get_it() {
 }
 
 #[test]
-fn a_record_that_cannot_be_read_at_the_base_stops_impact() {
-    let t = repo_with(|t| t.write("PRODUCT.md", b"- caf\xe9\n"));
-    t.write("PRODUCT.md", format!("- Two weeks ({}).\n", decision(1)));
-    stops(t.path(), &["PRODUCT.md", "UTF-8"]);
-
+fn files_git_cannot_hand_over_stop_impact() {
     // Git can't hand over a changed code file's folder.
     let t = repo();
     t.write("src/a.py", citing(1, "days = 30"));
@@ -1563,14 +1623,92 @@ fn a_record_that_cannot_be_read_at_the_base_stops_impact() {
     stops(t.path(), &["git says"]);
 }
 
+// A folder that is a link could be pointed anywhere, so what is behind it isn't followed.
 #[test]
-fn a_file_git_cannot_compare_stops_impact() {
+fn a_link_under_a_linked_folder_counts_as_changed() {
+    use std::os::unix::fs::symlink;
+    let t = repo_with(|t| {
+        t.write("real.md", format!("- Kept ({}).\n", decision(2)));
+        std::fs::create_dir(t.path().join("shared")).unwrap();
+        symlink("../real.md", t.path().join("shared/rules.md")).unwrap();
+        symlink("shared", t.path().join("docs")).unwrap();
+        std::fs::remove_file(t.path().join("PRODUCT.md")).unwrap();
+        t.write(
+            "precedent.toml",
+            CONFIG.replace("PRODUCT.md", "docs/rules.md"),
+        );
+    });
+    assert_eq!(
+        second(t.path()),
+        one_to_reread(2, "Late fees", "  records\n    docs/rules.md:1\n")
+    );
+}
+
+/// Every file under `folder`, with what it holds.
+fn everything(folder: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut out = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.extend(everything(&path));
+        } else {
+            out.insert(path.clone(), std::fs::read(&path).unwrap());
+        }
+    }
+    out
+}
+
+// A filter is a program of the repo's or the user's, which can write anywhere, `.git` included.
+#[test]
+fn impact_runs_no_filter_and_writes_nothing() {
+    let marks = Temp::new("impact-marks");
+    let marker = marks.path().join("ran");
     let t = repo();
-    git(t.path(), &["config", "filter.broken.clean", "false"]);
-    git(t.path(), &["config", "filter.broken.required", "true"]);
-    t.write(".gitattributes", "*.py filter=broken\n");
+    let clean = format!("sh -c 'echo ran >> \"{}\"; cat'", marker.display());
+    for (key, value) in [
+        ("filter.mine.clean", clean.as_str()),
+        ("filter.mine.required", "true"),
+        ("filter.gone.clean", "no-such-program"),
+        ("filter.gone.required", "true"),
+    ] {
+        git(t.path(), &["config", key, value]);
+    }
+    t.write(
+        ".gitattributes",
+        "*.py filter=mine\nPRODUCT.md filter=gone\n",
+    );
     t.write("src/a.py", citing(1, "days = 30"));
-    stops(t.path(), &["can't tell which files changed"]);
+    let before = everything(&t.path().join(".git"));
+    assert_eq!(second(t.path()), loans(&code("src/a.py")));
+    assert!(!marker.exists(), "the filter ran");
+    assert_eq!(everything(&t.path().join(".git")), before);
+}
+
+// What a filter stores isn't what is on disk, and the filter isn't run to find out.
+#[test]
+fn a_file_stored_in_another_form_is_always_listed() {
+    let t = Temp::new("impact-stored");
+    init(t.path(), "main");
+    files(&t, "");
+    git(t.path(), &["config", "filter.upper.clean", "tr a-z A-Z"]);
+    t.write(".gitattributes", "*.py filter=upper\n");
+    commit(t.path(), "start");
+    git(t.path(), &["switch", "-q", "-c", "work"]);
+    t.write("src/a.py", citing(1, "days = 30"));
+    commit(t.path(), "stored in capitals");
+    git(t.path(), &["branch", "-f", "main", "HEAD"]);
+    assert_eq!(second(t.path()), loans(&code("src/a.py")));
+}
+
+// More files than one command line takes.
+#[test]
+fn every_one_of_many_changed_files_is_listed() {
+    let t = repo();
+    for n in 0..501 {
+        t.write(&format!("src/many/{n}.py"), citing(1, ""));
+    }
+    let out = second(t.path());
+    assert_eq!(out.matches("    src/many/").count(), 501, "{out}");
 }
 
 // The first list covers the decisions file, so what its lines cite isn't read for the second.
@@ -1590,4 +1728,17 @@ fn what_the_decisions_file_cites_is_not_in_the_second_list() {
         "{}",
         text(t.path())
     );
+}
+
+// The branch may be what fixes it, so it counts whole instead of stopping both lists.
+#[test]
+fn an_old_record_that_is_not_text_counts_whole() {
+    for old in [&b"- caf\xe9\n"[..], b"- a\0b\n"] {
+        let t = repo_with(|t| t.write("PRODUCT.md", old));
+        t.write(
+            "PRODUCT.md",
+            format!("- Kept.\n- Two weeks ({}).\n", decision(1)),
+        );
+        assert_eq!(second(t.path()), loans("  records\n    PRODUCT.md:2\n"));
+    }
 }

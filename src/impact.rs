@@ -229,7 +229,8 @@ fn spaced(line: &str) -> String {
 }
 
 /// Which lines of a changed record to count: those that aren't lines of it as it was at the base.
-/// `None` counts them all, for a record with no earlier copy to compare, such as one that was a link.
+/// `None` counts them all, for a record with no earlier copy that can be read as text. `was_at` is
+/// tried before the record's own path.
 fn new_lines(
     root: &Path,
     base: &git::Base,
@@ -244,11 +245,7 @@ fn new_lines(
             continue;
         };
         let Decoded::Text(old) = repo::decode(bytes) else {
-            return Err(format!(
-                "can't read {path} as it was at {}: it isn't UTF-8 text. Fix the file on {main}, merge {main} into this branch, then run this again.",
-                base.short(),
-                main = base.main
-            ));
+            return Ok(None);
         };
         let old: BTreeSet<String> = old.lines().map(spaced).collect();
         let lines = now.lines().enumerate();
@@ -287,15 +284,17 @@ fn reread(
     let mut found: BTreeMap<&str, BTreeSet<Place>> = BTreeMap::new();
     for (number, c) in cites {
         let file = c.file.as_str();
-        if !changed.contains(file) {
+        let Some(reaches) = changed.get(file) else {
             continue;
-        }
+        };
         let line = match c.kind {
             // Code and tests count whole.
             Kind::Code | Kind::Test => 0,
             Kind::Rules | Kind::Decisions | Kind::Rfc => {
                 if !lines.contains_key(file) {
-                    let was_at = rules_was_at.filter(|_| c.kind == Kind::Rules);
+                    // For a link, the old text is its target's.
+                    let rules_were = rules_was_at.filter(|_| c.kind == Kind::Rules);
+                    let was_at = reaches.as_deref().or(rules_were);
                     lines.insert(file, new_lines(root, base, file, was_at)?);
                 }
                 if lines[file].as_ref().is_some_and(|l| !l.contains(&c.line)) {
