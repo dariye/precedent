@@ -34,6 +34,7 @@ Beads is optional, used where there is a `.beads` folder. `precedent init --bead
 - Write a decision only when the user said yes to it restated in one line, or asked someone to decide in their place. Then the entry says who, as in `Decided 2026-03-04 by an agent the user asked to decide.`
 - Ask for the reason and the refused options, and write both in the entry. When asked to decide in their place, write your own reason and refused options.
 - A new decision takes the number one above the highest heading. Don't count the entries, reuse a number or renumber.
+- A decision says what was chosen and why. Leave out how it's built: the code is the record of that.
 - A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision.
 - When a decision changes, rewrite its entry in place, dated that day, and every rule that relied on it, in the same change. No superseded marks or amendment notes: git keeps the history. Then run `precedent impact N` and check every place it lists.
 - When you create the rules file, the RFC folder, or the first code or test folder, add its line to `precedent.toml` in the same change (`precedent init` leaves it commented out). Otherwise `precedent check` passes without reading it.

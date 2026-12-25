@@ -13,6 +13,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 - The developer experience is plain, simple and human. That covers the commands, flags, output, errors, `precedent.toml`, the README and the skill: few flags, defaults that work, output a person understands on first read, and errors that say what to do next (§21).
 - How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The skill asks for it, and `check` never reports it missing (§6, §20).
+- The code is the record of how things work now. A decision says what was chosen and why, not how it's built. Code cites a decision only where someone might otherwise undo it by mistake, and code that cites nothing is normal (§25).
 - A decision is rewritten in place. A replaced decision is never reported just because it isn't marked superseded (§1).
 - A decision is a numbered entry, `## 7. Title: **choice**`, with a date. An em dash works in place of the colon, because existing files use one. The choice is the bold text in the heading after the colon or em dash, and the date is any `YYYY-MM-DD` in the entry, with or without the word "Decided". Code, tests and rules cite it as `§7`. Its reason, refused options and bead link are optional, so leaving them out is never a finding (§6).
 - An RFC is a file named `NNNN-title.md` directly in the `rfcs` folder. It starts with a bullet-list header. Its index is the table in `README.md` there, and the number in a row's first cell may be a link (§6).

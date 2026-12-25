@@ -256,6 +256,11 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/handoff.md",
+        "Cite a decision in the code only where someone might otherwise undo it by mistake",
+        "code cites a decision only where it protects it",
+    ),
+    (
+        "references/handoff.md",
         "Add no decision without the user's yes.",
         "a builder settles nothing",
     ),
