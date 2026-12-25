@@ -43,12 +43,14 @@ With no `precedent.toml`, broken TOML, an unknown key, no `decisions` key, or a 
 
 ## 9. Citations: **any `§N` or list of them in code, tests, the rules file, decisions or accepted RFCs counts, no reason required**
 
-Decided 2026-12-24 by the user. Reasoning: precedent-6vi.4, precedent-l94, precedent-50f, precedent-3en, precedent-b73. Existing code already cites this way, nearly always with a reason beside it. In code and tests a `§N` in backticks is a citation, because scripts hold real ones in template strings. In the rules file, the decisions file and RFCs, code spans and code blocks are examples and never count. Of the records, the decisions file and accepted RFCs with their index rows are checked, because a draft or refused RFC may name decisions never written. The cost: removing a decision means fixing every accepted RFC that cites it.
+Decided 2026-12-24. Reasoning: precedent-6vi.4, precedent-l94, precedent-50f, precedent-3en, precedent-b73. Existing code already cites this way, nearly always with a reason beside it. In code and tests a `§N` in backticks is a citation, because scripts hold real ones in template strings. In the rules file, the decisions file and RFCs, code spans and code blocks are examples and never count. Of the records, the decisions file and accepted RFCs with their index rows are checked, because a draft or refused RFC may name decisions never written. The cost: removing a decision means fixing every accepted RFC that cites it.
 
-Every number in a list counts, ranges included, as in `§§1, 2 and 9` and `§4-6`. Reading only a number with `§` right before it let a citation of a missing decision pass. After a single `§` a bare number can just as well be a count or a date, so there it counts only in a tight range, or in a list that ends the line or is closed by punctuation. [Reading files](docs/reading-files.md) has the detail.
+The user settled that every number in a list counts, ranges included, and that a list right after an RFC number belongs to that RFC. The agents who planned the work chose how to tell a list from a count or a date.
+
+Reading only a number with `§` right before it let a citation of a missing decision pass, so `§§1, 2 and 9` and `§4-6` are read whole. After a single `§` a bare number can just as well be a count or a date, so there it counts only in a tight range, or in a list that ends the line or is closed by punctuation. [Reading files](docs/reading-files.md) has the detail.
 
 An RFC number with a leading zero, like `RFC 0012`, is the repo's own, and any other RFC number is ignored. A list right after any RFC number belongs to that RFC, so its later sections aren't read as this repo's decisions.
-**Refused:** a strict marker such as `@ref`, reporting a citation that has no reason, counting backticks everywhere or nowhere, checking draft and refused RFCs, checking no records, reading only the number right after `§`, reading every bare number after a single `§`, and reading a spaced dash or an em dash as a range.
+**Refused:** a strict marker such as `@ref`, reporting a citation that has no reason, counting backticks everywhere or nowhere, checking draft and refused RFCs, checking no records, reading only the number right after `§`, and warning that only the first number was read. Those agents also refused reading every bare number after a single `§`, and reading a spaced dash or an em dash as a range.
 
 ## 10. Findings: **errors block, warnings don't**
 
