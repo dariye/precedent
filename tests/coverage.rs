@@ -172,3 +172,10 @@ fn a_decisions_file_that_cannot_be_read_stops_coverage_with_exit_code_2() {
     assert_eq!((out.code, out.out.as_str()), (2, ""), "{}", out.err);
     assert!(out.err.contains("there is no such file"), "{}", out.err);
 }
+
+#[test]
+fn coverage_counts_a_decision_a_test_cites_later_in_a_list() {
+    let t = repo(&[entry(1, "A", ""), entry(2, "B", "")], &[]);
+    t.write("tests/test_a.py", format!("# \u{a7}{}, 2\n", decision(1)));
+    assert_eq!(text(&t), "All 2 decisions are cited by a test.\n");
+}

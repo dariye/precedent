@@ -1,0 +1,11 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unknown-decision"
+level = "error"
+file = "src/loans.py"
+line = 3
+cites = "§9"
+problem = "§9 is cited but DECISIONS.md has no entry 9."
+fix = "Cite an existing decision, or add entry 9."
