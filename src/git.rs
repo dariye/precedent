@@ -1,6 +1,9 @@
-//! What `impact` asks the `git` command for: the commit where the branch left main, and files as
-//! they were there. Nothing here writes, and nothing goes to the network (§7).
+//! What `impact` asks the `git` command for: the commit where the branch left main, files as they
+//! were there, and which files differ from it. Nothing here writes, and nothing goes to the
+//! network (§7).
 
+use std::collections::{BTreeSet, HashMap};
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -258,4 +261,119 @@ pub(crate) fn read(root: &Path, commit: &str, path: &str) -> Result<Then, String
         return Err(lost(root, commit, path, &out)?);
     }
     Ok(Then::File(out.stdout))
+}
+
+/// Whether `path`, relative to `root`, is read through a link.
+pub(crate) fn through_link(root: &Path, path: &str) -> bool {
+    let mut at = root.to_path_buf();
+    Path::new(path).components().any(|part| {
+        at.push(part);
+        fs::symlink_metadata(&at).is_ok_and(|m| m.is_symlink())
+    })
+}
+
+/// The content id git would record for each of `files`, as paths from `top`. It writes nothing.
+fn ids(top: &Path, how: &[&str], files: &[&str]) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    // In batches, so the command line never gets too long.
+    for batch in files.chunks(500) {
+        let args = [&["hash-object"], how, &["--"], batch].concat();
+        let hashed = git(top, &args)?;
+        let before = out.len();
+        out.extend(printed(&hashed).lines().map(str::to_string));
+        if !hashed.status.success() || out.len() - before != batch.len() {
+            return Err(format!(
+                "can't tell which files changed. Run this again. {}",
+                said(&hashed)
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// Which of `files`, relative to `root`, differ from `commit`. One that only moved doesn't. One
+/// that can't be compared does, such as one read through a link or in another repository, so a
+/// change is never left out.
+pub(crate) fn changed<'a>(
+    root: &Path,
+    commit: &str,
+    files: &BTreeSet<&'a str>,
+) -> Result<BTreeSet<&'a str>, String> {
+    let top = git(root, &["rev-parse", "--show-toplevel"])?;
+    let top = fs::canonicalize(printed(&top))
+        .map_err(|e| format!("can't find the top of this repository: {e}."))?;
+    let listing = git(&top, &["ls-tree", "-r", "-z", "--full-tree", commit])?;
+    if !listing.status.success() {
+        return Err(format!(
+            "can't list the files as they were at {}, so this repository may be damaged. Clone it again, then run this again. {}",
+            commit.get(..7).unwrap_or(commit),
+            said(&listing)
+        ));
+    }
+    // Each regular file at the base, by path and by content id.
+    let mut at_base: HashMap<&str, &str> = HashMap::new();
+    let mut by_id: HashMap<&str, Vec<&str>> = HashMap::new();
+    for entry in listing.stdout.split(|&b| b == 0) {
+        let Some((meta, path)) = std::str::from_utf8(entry)
+            .ok()
+            .and_then(|e| e.split_once('\t'))
+        else {
+            continue;
+        };
+        if let [mode, _, id] = meta.split(' ').collect::<Vec<_>>()[..]
+            && mode.starts_with("100")
+        {
+            at_base.insert(path, id);
+            by_id.entry(id).or_default().push(path);
+        }
+    }
+
+    let mut out = BTreeSet::new();
+    let mut compared: Vec<(&'a str, String)> = Vec::new();
+    for &file in files {
+        let real = fs::canonicalize(root.join(file)).ok();
+        let real = real
+            .as_deref()
+            .and_then(|r| r.strip_prefix(&top).ok())
+            .and_then(Path::to_str);
+        match real {
+            Some(real) if !through_link(root, file) => compared.push((file, real.to_string())),
+            _ => {
+                out.insert(file);
+            }
+        }
+    }
+    let paths: Vec<&str> = compared.iter().map(|(_, real)| real.as_str()).collect();
+    // With the repo's line ending settings applied, and as the bytes are: a file committed before
+    // a setting was turned on matches only the second.
+    let filtered = ids(&top, &[], &paths)?;
+    let raw = ids(&top, &["--no-filters"], &paths)?;
+    // Still a file under this very name, not under another case or behind a link.
+    let holds = |path: &&str| {
+        let full = top.join(path);
+        fs::canonicalize(&full).is_ok_and(|real| real == full && real.is_file())
+    };
+    let nested = |path: &str| {
+        let full = top.join(path);
+        let mut above = full.ancestors().skip(1).take_while(|a| *a != top);
+        above.any(|a| a.join(".git").exists())
+    };
+    for (((file, real), filtered), raw) in compared.iter().zip(&filtered).zip(&raw) {
+        let now = [filtered.as_str(), raw.as_str()];
+        let unchanged = match at_base.get(real.as_str()) {
+            Some(id) => now.contains(id),
+            // Moved: the same content was at a path that no longer holds it.
+            None => {
+                !nested(real)
+                    && now
+                        .iter()
+                        .filter_map(|id| by_id.get(id))
+                        .any(|paths| !paths.iter().all(holds))
+            }
+        };
+        if !unchanged {
+            out.insert(file);
+        }
+    }
+    Ok(out)
 }

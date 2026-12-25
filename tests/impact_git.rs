@@ -156,6 +156,8 @@ fn impact_lists_the_places_citing_a_changed_decision() {
     PRODUCT.md:3
 
 1 decision changed, cited in 3 places. Check that each place still holds.
+
+What this branch changed cites no other decision.
 ",
         base = short(t.path(), "main"),
         one = decision(1)
@@ -180,7 +182,7 @@ fn an_entry_only_wrapped_differently_is_not_listed() {
     assert_eq!(
         text(t.path()),
         format!(
-            "Compared with {}, where this branch left main.\n\nNo decision changed.\n",
+            "Compared with {}, where this branch left main.\n\nNo decision changed.\n\nNothing this branch changed cites a decision.\n",
             short(t.path(), "main")
         )
     );
@@ -207,6 +209,8 @@ fn an_added_entry_is_listed_and_the_one_before_it_is_not() {
   Nothing cites it yet.
 
 1 decision added, cited nowhere yet.
+
+What this branch changed cites no other decision.
 ",
             short(t.path(), "main"),
             decision(10)
@@ -244,6 +248,8 @@ fn a_decision_that_is_gone_is_listed_with_its_places() {
   Point these at another decision.
 
 3 decisions changed, cited in 3 places. Check that each place still holds.
+
+What this branch changed cites no other decision.
 check finds 3 errors, so this list may be incomplete. Run precedent check.
 ",
         one = decision(1),
@@ -282,7 +288,7 @@ fn one_place_is_counted_as_one() {
     longer_loans(&t);
     assert!(
         text(t.path())
-            .ends_with("1 decision changed, cited in 1 place. Check that it still holds.\n"),
+            .ends_with("1 decision changed, cited in 1 place. Check that it still holds.\n\nWhat this branch changed cites no other decision.\n"),
         "{}",
         text(t.path())
     );
@@ -311,7 +317,9 @@ fn a_line_citing_two_changed_decisions_is_one_place() {
     );
     let out = text(t.path());
     assert!(
-        out.ends_with("\n2 decisions changed, cited in 1 place. Check that it still holds.\n"),
+        out.ends_with(
+            "\n2 decisions changed, cited in 1 place. Check that it still holds.\n\nWhat this branch changed cites no other decision.\n"
+        ),
         "{out}"
     );
 }
@@ -327,7 +335,9 @@ fn main_moving_on_does_not_change_what_is_compared() {
     git(t.path(), &["switch", "-q", "work"]);
     assert_eq!(
         text(t.path()),
-        format!("Compared with {left}, where this branch left main.\n\nNo decision changed.\n")
+        format!(
+            "Compared with {left}, where this branch left main.\n\nNo decision changed.\n\nNothing this branch changed cites a decision.\n"
+        )
     );
 }
 
@@ -772,7 +782,7 @@ fn impact_in_a_hook_reads_the_folder_it_runs_in() {
         entry(2, "Late fees", "None."),
     ]);
     let unchanged = format!(
-        "Compared with {}, where this branch left main.\n\nNo decision changed.\n",
+        "Compared with {}, where this branch left main.\n\nNo decision changed.\n\nNothing this branch changed cites a decision.\n",
         short(&main, "main")
     );
     std::fs::write(linked.join("DECISIONS.md"), changed).unwrap();
@@ -1018,4 +1028,550 @@ fn a_decisions_path_that_was_a_folder_stops_impact() {
     git(t.path(), &["switch", "-q", "work"]);
     git(t.path(), &["merge", "-q", "--no-edit", "main"]);
     assert!(text(t.path()).contains("No decision changed."));
+}
+
+// The second list: decisions cited by what the branch changed (§11, RFC 0004).
+
+/// What `impact` prints after "No decision changed.", on a branch that changed none.
+fn second(cwd: &Path) -> String {
+    let out = text(cwd);
+    let (_, after) = out
+        .split_once("\nNo decision changed.\n\n")
+        .unwrap_or_else(|| panic!("a decision changed: {out}"));
+    after.to_string()
+}
+
+const NONE: &str = "Nothing this branch changed cites a decision.\n";
+
+/// The second list when it names one decision, with `under` below its title.
+fn one_to_reread(number: u32, title: &str, under: &str) -> String {
+    format!(
+        "This branch changed places that cite this decision, and the decision stayed as it was:
+
+{}: {title}: yes
+{under}
+1 decision to reread. Check that each change still does what it says.
+",
+        decision(number)
+    )
+}
+
+fn loans(under: &str) -> String {
+    one_to_reread(1, "Loan length", under)
+}
+
+fn code(file: &str) -> String {
+    format!("  code\n    {file}\n")
+}
+
+/// `repo()` with `change` made on main, then branched again.
+fn repo_with(change: impl FnOnce(&Temp)) -> Temp {
+    let t = repo();
+    base_with(&t, || change(&t));
+    t
+}
+
+/// A file that cites decision `n` in its first line.
+fn citing(n: u32, rest: &str) -> String {
+    format!("# {}\n{rest}\n", decision(n))
+}
+
+#[test]
+fn code_changed_away_from_the_line_that_cites_lists_the_decision() {
+    let t = repo();
+    t.write("src/a.py", citing(1, "days = 30"));
+    assert_eq!(second(t.path()), loans(&code("src/a.py")));
+    // Committing it changes nothing.
+    commit(t.path(), "thirty days");
+    assert_eq!(second(t.path()), loans(&code("src/a.py")));
+    assert_eq!(precedent(t.path(), &["impact"]).code, 0);
+}
+
+#[test]
+fn a_changed_test_and_a_new_file_are_listed_by_group() {
+    let t = repo();
+    t.write("tests/test_a.py", citing(1, "assert True"));
+    t.write("src/new.py", citing(2, "fee = 0"));
+    let want = format!(
+        "This branch changed places that cite these decisions, and the decisions stayed as they were:
+
+{one}: Loan length: yes
+  tests
+    tests/test_a.py
+{two}: Late fees: yes
+  code
+    src/new.py
+
+2 decisions to reread. Check that each change still does what they say.
+",
+        one = decision(1),
+        two = decision(2)
+    );
+    assert_eq!(second(t.path()), want);
+}
+
+#[test]
+fn a_changed_rules_line_lists_what_that_line_cites() {
+    let rules = |loans: &str, fees: &str| {
+        format!(
+            "# Rules\n\n- {loans} ({}).\n- {fees} ({}).\n",
+            decision(1),
+            decision(2)
+        )
+    };
+    let t = repo_with(|t| t.write("PRODUCT.md", rules("Two weeks", "No fees")));
+    t.write("PRODUCT.md", rules("Two weeks", "No fees at all"));
+    assert_eq!(
+        second(t.path()),
+        one_to_reread(2, "Late fees", "  records\n    PRODUCT.md:4\n")
+    );
+    // A line taken away from beside one that cites, and a line that only moved.
+    t.write(
+        "PRODUCT.md",
+        format!("# Rules\n\n- No fees ({}).\n", decision(2)),
+    );
+    assert_eq!(second(t.path()), NONE);
+    t.write(
+        "PRODUCT.md",
+        format!(
+            "# Rules\n\n- No fees ({}).\n-   Two   weeks ({}).\n",
+            decision(2),
+            decision(1)
+        ),
+    );
+    assert_eq!(second(t.path()), NONE);
+}
+
+#[test]
+fn a_changed_line_in_an_accepted_rfc_or_its_row_is_listed_and_a_draft_is_not() {
+    let rfc = |status: &str, body: &str| {
+        format!(
+            "# RFC 0001: Holds\n\n- **Status**: {status}\n\n{body} ({}).\n\nAlso ({}).\n",
+            decision(1),
+            decision(2)
+        )
+    };
+    let index = |title: &str| {
+        format!(
+            "| RFC | Title |\n| --- | --- |\n| 0001 | {title} {} |\n",
+            decision(2)
+        )
+    };
+    let t = repo_with(|t| {
+        t.write("precedent.toml", format!("{CONFIG}rfcs = \"rfcs\"\n"));
+        t.write("rfcs/0001-holds.md", rfc("Accepted", "Before"));
+        t.write("rfcs/README.md", index("Holds"));
+    });
+    t.write("rfcs/0001-holds.md", rfc("Accepted", "After"));
+    assert_eq!(
+        second(t.path()),
+        loans("  records\n    rfcs/0001-holds.md:5\n")
+    );
+    t.write("rfcs/0001-holds.md", rfc("Accepted", "Before"));
+    t.write("rfcs/README.md", index("Longer holds"));
+    assert_eq!(
+        second(t.path()),
+        one_to_reread(2, "Late fees", "  records\n    rfcs/README.md:3\n")
+    );
+    t.write("rfcs/README.md", index("Holds"));
+    t.write("rfcs/0001-holds.md", rfc("Draft", "After"));
+    assert_eq!(second(t.path()), NONE);
+    // An RFC that was moved and edited counts whole. Only moved, it doesn't count.
+    std::fs::remove_file(t.path().join("rfcs/0001-holds.md")).unwrap();
+    t.write("rfcs/0001-held.md", rfc("Accepted", "Before"));
+    assert_eq!(second(t.path()), NONE);
+    t.write("rfcs/0001-held.md", rfc("Accepted", "Held"));
+    let out = second(t.path());
+    assert!(
+        out.contains("rfcs/0001-held.md:5") && out.contains("rfcs/0001-held.md:7"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_decision_in_the_first_list_is_not_listed_again() {
+    let t = repo();
+    longer_loans(&t);
+    t.write("src/a.py", citing(1, "days = 21"));
+    let out = text(t.path());
+    assert_eq!(out.matches(": Loan length").count(), 1, "{out}");
+    assert!(
+        out.ends_with("\n\nWhat this branch changed cites no other decision.\n"),
+        "{out}"
+    );
+    // Another decision the changed file cites is listed after the first part.
+    t.write("src/a.py", citing(2, "days = 21"));
+    let out = text(t.path());
+    assert!(
+        out.ends_with(&format!(
+            "\n\n{}",
+            one_to_reread(2, "Late fees", &code("src/a.py"))
+        )),
+        "{out}"
+    );
+}
+
+#[test]
+fn unchanged_and_ignored_files_and_files_that_cite_nothing_are_not_listed() {
+    let t = repo_with(|t| {
+        t.write(
+            "precedent.toml",
+            format!("{CONFIG}ignore = [\"src/vendor\"]\n"),
+        );
+        t.write("src/vendor/v.py", citing(1, "a = 1"));
+    });
+    t.write("src/vendor/v.py", citing(1, "a = 2"));
+    t.write("src/plain.py", "nothing = 0\n");
+    let out = precedent(t.path(), &["impact"]);
+    assert_eq!(out.code, 0, "{}", out.err);
+    assert!(
+        out.out
+            .ends_with(&format!("\nNo decision changed.\n\n{NONE}")),
+        "{}",
+        out.out
+    );
+}
+
+#[test]
+fn a_missing_decision_is_left_to_check() {
+    let t = repo();
+    t.write("src/a.py", citing(9, "days = 30"));
+    assert_eq!(
+        second(t.path()),
+        format!(
+            "{NONE}check finds 1 error, so this list may be incomplete. Run precedent check.\n"
+        )
+    );
+}
+
+#[test]
+fn a_heading_with_no_choice_prints_the_title_alone() {
+    let t = repo_with(|t| {
+        t.write(
+            "DECISIONS.md",
+            "# Decisions\n\n## 1. Loan length\n\nDecided 2025-01-15.\n",
+        )
+    });
+    t.write("src/a.py", citing(1, "days = 30"));
+    let out = second(t.path());
+    assert!(
+        out.contains(&format!("\n{}: Loan length\n  code\n", decision(1))),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_file_only_moved_is_not_listed_and_one_changed_on_the_way_is() {
+    let t = repo();
+    std::fs::rename(t.path().join("src/a.py"), t.path().join("src/b.py")).unwrap();
+    // Before git is told about it and after, the answer is the same.
+    assert_eq!(second(t.path()), NONE);
+    git(t.path(), &["add", "-A"]);
+    assert_eq!(second(t.path()), NONE);
+    t.write("src/b.py", citing(1, "days = 30"));
+    assert_eq!(second(t.path()), loans(&code("src/b.py")));
+    // A copy is a new file: the one it came from is still there.
+    let same = format!("# {}\n", decision(1));
+    t.write("src/a.py", &same);
+    t.write("src/b.py", &same);
+    let out = second(t.path());
+    assert!(
+        !out.contains("src/a.py") && out.contains("src/b.py"),
+        "{out}"
+    );
+}
+
+#[test]
+fn becoming_executable_is_not_a_change() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = repo();
+    std::fs::set_permissions(
+        t.path().join("src/a.py"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    assert_eq!(second(t.path()), NONE);
+}
+
+#[test]
+fn odd_file_names_are_listed() {
+    let t = repo();
+    // The last is an accent kept as a separate mark, which a Mac stores as typed while git
+    // records the one-character form. That part only means something on a Mac.
+    let names = [
+        "src/a b.py",
+        "src/é.py",
+        "src/a*.py",
+        "src/:a.py",
+        "src/o\u{308}.py",
+    ];
+    for name in names {
+        t.write(name, citing(1, "new"));
+    }
+    let out = second(t.path());
+    for name in names {
+        assert!(out.contains(&format!("\n    {name}\n")), "{name}: {out}");
+    }
+    commit(t.path(), "names");
+    // Moving main this way leaves the files on disk as they were typed.
+    git(t.path(), &["branch", "-f", "main", "HEAD"]);
+    assert_eq!(second(t.path()), NONE);
+    t.write("src/o\u{308}.py", citing(1, "newer"));
+    assert_eq!(second(t.path()), loans(&code("src/o\u{308}.py")));
+}
+
+// Only means something on a Mac, where the old name still opens the renamed file.
+#[test]
+fn a_file_renamed_only_in_case_and_changed_is_listed() {
+    let t = repo_with(|t| t.write("src/casefile.py", citing(1, "old")));
+    std::fs::rename(
+        t.path().join("src/casefile.py"),
+        t.path().join("src/CaseFile.py"),
+    )
+    .unwrap();
+    assert_eq!(second(t.path()), NONE);
+    t.write("src/CaseFile.py", citing(1, "new"));
+    assert_eq!(second(t.path()), loans(&code("src/CaseFile.py")));
+}
+
+#[test]
+fn a_change_read_through_a_link_is_listed() {
+    use std::os::unix::fs::symlink;
+    let rules = |loans: &str| format!("# Rules\n\n- {loans} ({}).\n", decision(1));
+    let t = repo_with(|t| {
+        t.write("shared/RULES.md", rules("Two weeks"));
+        t.write("shared/link.py", citing(2, "old"));
+        std::fs::remove_file(t.path().join("PRODUCT.md")).unwrap();
+        symlink("shared/RULES.md", t.path().join("PRODUCT.md")).unwrap();
+        symlink("../shared/link.py", t.path().join("src/link.py")).unwrap();
+    });
+    // Read through a link, a file is listed whether or not it changed, because a link can be
+    // pointed somewhere else.
+    let out = second(t.path());
+    assert!(out.contains("\n    src/link.py\n"), "{out}");
+    assert!(out.contains("\n    PRODUCT.md:3\n"), "{out}");
+    t.write("shared/RULES.md", rules("Three weeks"));
+    t.write("shared/link.py", citing(2, "new"));
+    let out = second(t.path());
+    assert!(out.contains("\n    src/link.py\n"), "{out}");
+    assert!(out.contains("\n    PRODUCT.md:3\n"), "{out}");
+}
+
+// The link is what changed: the file it points at now did not.
+#[test]
+fn a_link_pointed_at_another_file_is_listed() {
+    use std::os::unix::fs::symlink;
+    let t = repo_with(|t| {
+        t.write("shared/old.py", citing(2, "old"));
+        t.write("shared/other.py", citing(2, "other"));
+        symlink("../shared/old.py", t.path().join("src/link.py")).unwrap();
+    });
+    std::fs::remove_file(t.path().join("src/link.py")).unwrap();
+    symlink("../shared/other.py", t.path().join("src/link.py")).unwrap();
+    let out = second(t.path());
+    assert!(out.contains("\n    src/link.py\n"), "{out}");
+}
+
+#[test]
+fn a_change_git_was_told_to_overlook_is_listed() {
+    for flag in ["--skip-worktree", "--assume-unchanged"] {
+        let t = repo();
+        git(t.path(), &["update-index", flag, "src/a.py", "PRODUCT.md"]);
+        t.write("src/a.py", citing(1, "days = 30"));
+        t.write("PRODUCT.md", format!("- Thirty days ({}).\n", decision(1)));
+        assert_eq!(
+            second(t.path()),
+            loans("  code\n    src/a.py\n  records\n    PRODUCT.md:1\n"),
+            "{flag}"
+        );
+    }
+}
+
+#[test]
+fn a_file_in_a_repository_inside_a_listed_folder_is_listed() {
+    let t = repo();
+    let inner = t.path().join("src/nested");
+    std::fs::create_dir_all(&inner).unwrap();
+    init(&inner, "main");
+    // The same text as a file that has gone, which must not pass for a move.
+    t.write("src/nested/n.py", citing(1, ""));
+    t.write("src/a.py", citing(1, ""));
+    commit(&inner, "inner");
+    std::fs::remove_file(t.path().join("src/a.py")).unwrap();
+    let out = second(t.path());
+    assert!(out.contains("\n    src/nested/n.py\n"), "{out}");
+}
+
+// Line endings are the repo's to set, so only what git would record counts.
+#[test]
+fn line_endings_alone_are_not_a_change() {
+    let rules = format!("# Rules\r\n\r\n- Two weeks ({}).\r\n", decision(1));
+    // Recorded with plain line ends and checked out with the other kind.
+    let t = repo();
+    git(t.path(), &["config", "core.autocrlf", "true"]);
+    t.write("src/a.py", format!("# {}\r\n", decision(1)));
+    t.write("PRODUCT.md", &rules);
+    assert_eq!(second(t.path()), NONE);
+    // Recorded with them, before the setting was turned on.
+    let t = repo_with(|t| t.write("src/a.py", format!("# {}\r\n", decision(1))));
+    git(t.path(), &["config", "core.autocrlf", "true"]);
+    assert_eq!(second(t.path()), NONE);
+}
+
+#[test]
+fn settings_for_git_diff_change_nothing() {
+    let rules = |fees: &str| {
+        format!(
+            "# Rules\n\n- Two weeks ({}).\n- {fees} ({}).\n",
+            decision(1),
+            decision(2)
+        )
+    };
+    let t = repo_with(|t| t.write("PRODUCT.md", rules("No fees")));
+    for (key, value) in [
+        ("diff.noprefix", "true"),
+        ("diff.external", "false"),
+        ("diff.interHunkContext", "50"),
+        ("color.ui", "always"),
+    ] {
+        git(t.path(), &["config", key, value]);
+    }
+    t.write(".gitattributes", "PRODUCT.md -diff\n");
+    t.write("PRODUCT.md", rules("No fees at all"));
+    let want = one_to_reread(2, "Late fees", "  records\n    PRODUCT.md:4\n");
+    assert_eq!(second(t.path()), want);
+    let plain = text(t.path());
+    for (name, value) in [("GIT_DIFF_OPTS", "-u3"), ("GIT_LITERAL_PATHSPECS", "1")] {
+        let out = clean(env!("CARGO_BIN_EXE_precedent"), t.path(), &["impact"])
+            .env(name, value)
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), plain, "{name}");
+    }
+}
+
+#[test]
+fn impact_writes_nothing_to_the_index() {
+    let t = repo();
+    // Touched and not changed, which is what makes `git diff` rewrite the index.
+    let file = std::fs::File::options()
+        .write(true)
+        .open(t.path().join("src/a.py"))
+        .unwrap();
+    file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    let index = || std::fs::read(t.path().join(".git/index")).unwrap();
+    let before = index();
+    assert_eq!(second(t.path()), NONE);
+    assert_eq!(index(), before);
+}
+
+#[test]
+fn a_folder_of_a_bigger_repo_and_a_worktree_list_their_own_files() {
+    let t = Temp::new("impact-second-sub");
+    let main = t.path().join("repo");
+    std::fs::create_dir(&main).unwrap();
+    init(&main, "main");
+    files(&t, "repo/library/");
+    commit(&main, "start");
+    let linked = t.path().join("linked");
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "work",
+            linked.to_str().unwrap(),
+        ],
+    );
+    let library = linked.join("library");
+    assert_eq!(second(&library), NONE);
+    std::fs::write(library.join("src/a.py"), citing(1, "days = 30")).unwrap();
+    assert_eq!(second(&library), loans(&code("src/a.py")));
+}
+
+#[test]
+fn a_moved_rules_file_lists_only_its_edited_lines() {
+    let rules = |second_line: &str| {
+        format!(
+            "# Rules\n\n- Two weeks ({}).\n- {second_line} ({}).\n",
+            decision(1),
+            decision(2)
+        )
+    };
+    let t = repo_with(|t| t.write("PRODUCT.md", rules("No fees")));
+    std::fs::remove_file(t.path().join("PRODUCT.md")).unwrap();
+    t.write("docs/rules.md", rules("No fees at all"));
+    t.write(
+        "precedent.toml",
+        CONFIG.replace("PRODUCT.md", "docs/rules.md"),
+    );
+    assert_eq!(
+        second(t.path()),
+        one_to_reread(2, "Late fees", "  records\n    docs/rules.md:4\n")
+    );
+}
+
+#[test]
+fn a_changed_rules_file_left_out_by_a_partial_clone_says_how_to_get_it() {
+    let source = repo();
+    git(source.path(), &["config", "uploadpack.allowFilter", "true"]);
+    source.write("PRODUCT.md", format!("- Three weeks ({}).\n", decision(1)));
+    commit(source.path(), "rules");
+    git(source.path(), &["switch", "-q", "main"]);
+    let t = Temp::new("impact-partial-rules");
+    let url = format!("file://{}", source.path().display());
+    git(
+        t.path(),
+        &["clone", "-q", "--filter=blob:none", "-b", "work", &url, "."],
+    );
+    let blob = git(source.path(), &["rev-parse", "main:PRODUCT.md"]);
+    let err = stops(t.path(), &["can't read PRODUCT.md as it was at "]);
+    assert!(!has(t.path(), &blob), "impact fetched it");
+    follow(t.path(), &err, "show", "");
+    assert_eq!(second(t.path()), loans("  records\n    PRODUCT.md:1\n"));
+}
+
+#[test]
+fn a_record_that_cannot_be_read_at_the_base_stops_impact() {
+    let t = repo_with(|t| t.write("PRODUCT.md", b"- caf\xe9\n"));
+    t.write("PRODUCT.md", format!("- Two weeks ({}).\n", decision(1)));
+    stops(t.path(), &["PRODUCT.md", "UTF-8"]);
+
+    // Git can't hand over a changed code file's folder.
+    let t = repo();
+    t.write("src/a.py", citing(1, "days = 30"));
+    lose(t.path(), "main:src");
+    stops(t.path(), &["git says"]);
+}
+
+#[test]
+fn a_file_git_cannot_compare_stops_impact() {
+    let t = repo();
+    git(t.path(), &["config", "filter.broken.clean", "false"]);
+    git(t.path(), &["config", "filter.broken.required", "true"]);
+    t.write(".gitattributes", "*.py filter=broken\n");
+    t.write("src/a.py", citing(1, "days = 30"));
+    stops(t.path(), &["can't tell which files changed"]);
+}
+
+// The first list covers the decisions file, so what its lines cite isn't read for the second.
+#[test]
+fn what_the_decisions_file_cites_is_not_in_the_second_list() {
+    let t = repo();
+    let see = format!("Three weeks, unlike {}.", decision(2));
+    t.write(
+        "DECISIONS.md",
+        log(&[
+            entry(1, "Loan length", &see),
+            entry(2, "Late fees", "None."),
+        ]),
+    );
+    assert!(
+        text(t.path()).ends_with("\n\nWhat this branch changed cites no other decision.\n"),
+        "{}",
+        text(t.path())
+    );
 }
