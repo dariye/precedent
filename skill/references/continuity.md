@@ -14,7 +14,7 @@ Change nothing in the rules, the decisions or the code. Every finding ends in a 
 Serious:
 
 - code that does what a rule or decision rules out
-- a choice the user would want a say in, such as what is stored or a public interface, that no rule or decision covers. How the code does something isn't one: the code is the record of that.
+- a choice the user would want a say in that no rule or decision covers, such as what people see or can do, what is stored, or a public interface. How the code does it isn't one: the code is the record of that.
 - an accepted RFC whose changes aren't in the rules and decisions
 
 Not serious:

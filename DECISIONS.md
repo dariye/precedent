@@ -129,6 +129,6 @@ Decided 2026-12-24 by an agent the user asked to decide overnight. Reasoning: RF
 
 ## 25. Code and decisions: **the code says how things work now, a decision says what was chosen and why**
 
-Decided 2026-12-25 by the user. A decision doesn't say how something is built, because that text goes stale while the code stays true. Code cites a decision only where someone might otherwise undo it by mistake, and code that cites nothing is normal. The cost: `impact` can't list a decision that the changed code doesn't cite.
-**Refused:** a citation wherever a decision shaped the code, and writing down every behaviour.
+Decided 2026-12-25 by the user: "it is important that we let the code carry current implementation. and code doesn't document every decision with the annotations and neither should the decisions". A decision doesn't say how something is built. Code cites a decision only where someone might otherwise undo it by mistake, and code that cites nothing is normal. The agent who wrote this entry added the reason and the cost. The reason: a description of the code goes out of date when the code changes. The cost: `impact` can't list code that relies on a changed decision without citing it.
+**Refused:** citing a decision everywhere it shaped the code, and describing in a decision how the code works.
 **No test:** it is about what people write, and the CLI never judges that.

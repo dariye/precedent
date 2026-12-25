@@ -19,6 +19,7 @@ Rules for the builder:
 - If something you need isn't covered, write a draft RFC and stop. Don't guess.
 - Add no decision without the user's yes.
 - Cite a decision in the code only where someone might otherwise undo it by mistake, with the reason beside it. Code that cites nothing is normal.
+- A test that shows a decision cites it, so `precedent coverage` can count it.
 - After a decision changes, run `precedent impact` and check every place it lists. The reviewer does the same.
 - The change that finishes an RFC's work adds its `Built:` line.
 - Run `precedent check` before you commit.
