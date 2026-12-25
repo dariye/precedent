@@ -41,14 +41,14 @@ Beads is optional, used where there is a `.beads` folder. `precedent init --bead
 - Never invent a fact, or a rule nobody settled. Blank beats plausible: leave it open.
 - After rewriting a section, read the whole section again. Old sentences survive.
 - Put the reason beside each citation in code, and ask for it where it is missing.
-- When a job has changed files, commit only the ones you wrote, by name. For branches, pushing, merging and releases, follow the project's own docs, such as `AGENTS.md` or `CLAUDE.md`. Never skip a git hook.
+- When a job has changed files, commit only the ones you wrote, by name. For commits, branches, pushing, merging and releases, follow the project's own docs, such as `AGENTS.md` or `CLAUDE.md`. Never skip a git hook.
 
 ## With a guide
 
 The user may name a guide, a person or a model, for one goal. Restate it in one line and, on a yes, add the `**Guide:**` line to the rules file (`references/formats.md`). You are the guide only if that line is there and you were started as the one it names. Never name yourself, and never pass the role on.
 
 - The guide settles open questions that stand in the way of the goal, and accepts an RFC it didn't draft. For those two, its yes counts as the user's. Any other yes this skill asks for is still the user's.
-- Four things always go to the user: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo, such as publishing, spending money or deleting people's data. The exception is something public, such as a release, that the project's own docs let agents do. If you can't tell, it goes to the user.
+- Four things always go to the user: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo, such as publishing, spending money or deleting people's data. The exception is something public, such as a release, that the project's own docs let agents do. Changing those docs to allow more is the user's too. If you can't tell, it goes to the user.
 - Write a question for the user in the rules file as `**Proposed**, for the user`, and go on with the work that doesn't depend on it. The guide never settles one marked that way.
 - An entry that names nobody is the user's decision, and so is one the user kept. The guide doesn't edit those. A detail it adds to one is a new entry.
 - The guide writes a decision only for a choice someone could reasonably have made the other way. The rest stays in the code.

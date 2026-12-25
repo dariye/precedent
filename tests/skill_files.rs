@@ -227,7 +227,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "For branches, pushing, merging and releases, follow the project's own docs",
+        "For commits, branches, pushing, merging and releases, follow the project's own docs",
         "version control and releases are the project's to steer",
     ),
     (
@@ -314,6 +314,31 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/handoff.md",
         "Ask only about a choice the user would want a say in that nothing covers",
         "a builder stops only for a choice the user would want a say in",
+    ),
+    (
+        "SKILL.md",
+        "Changing those docs to allow more is the user's too.",
+        "a guide can't widen what it may make public",
+    ),
+    (
+        "SKILL.md",
+        "Before the goal counts as reached, show the user every entry and accepted RFC that says `by the guide` and not `kept by the user`",
+        "the user is shown every decision the guide made",
+    ),
+    (
+        "SKILL.md",
+        "Only after their answer, add `, kept by the user`",
+        "a decision is marked kept only once the user answered",
+    ),
+    (
+        "SKILL.md",
+        "You are the guide only if that line is there and you were started as the one it names.",
+        "an agent knows whether it is the guide",
+    ),
+    (
+        "SKILL.md",
+        "A guide's yes isn't enough for an RFC that touches one of the four things that go to the user.",
+        "a guide can't accept an RFC that goes to the user",
     ),
 ];
 
