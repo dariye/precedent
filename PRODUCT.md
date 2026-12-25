@@ -29,7 +29,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - A path listed in `precedent.toml` that doesn't exist, an `ignore` path included, is an error. `check` prints what it scanned and what it left out (§8).
 - With no `precedent.toml`, broken TOML, an unknown key, no `decisions` key, or a listed path that is absolute or has a `..` part, `check` stops with exit code 2 and says why. The other keys may be left out, and the summary says which (§8).
 - The CLI is one Rust binary (§2).
-- It names no user, employer or private project in its code, examples or output. Examples are made up (§3).
+- It names no user, employer or private project in its code, examples or output, except in the address it installs from. Examples are made up (§3).
 - `check` fails on errors: a reference to a decision or RFC that doesn't exist, two decisions or two RFCs with the same number, a listed path that doesn't exist, or a file it can't read. A broken link in a listed folder is a file it can't read, reported at the link (§10).
 - A missing rules, decisions or `rfcs` path is one error, and the citations that depend on it aren't reported as well. With no `rfcs` key, citing an RFC with a leading zero is an error saying no RFC folder is listed. Citations in an RFC with an unknown status aren't checked (§10).
 - `check` passes with warnings: a decision with no choice or no date, an RFC missing from the index, an RFC whose status is none of Draft, Accepted or Refused, or an accepted RFC that names no decision. With `--strict`, warnings fail too (§10).
@@ -62,7 +62,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `init --beads` runs `bd` only in the main checkout of a git repo, with usage reporting off, and never changes the user's own `bd` settings (§14, §23).
 - Inside git's own folder or a bare repo, `init` writes nothing. In a worktree of a bare repo, `init --beads` says there is no main checkout and leaves beads alone (§23).
 - `init` exits with code 0 when it finished, 1 when `bd` failed and 2 when it couldn't run or couldn't write (§23).
-- Until the first release, `init` prints the commands to run in CI. After it, `init` writes `.github/workflows/precedent.yml` for a repo with a `.github` folder or a GitHub remote, and never edits another workflow (§23).
+- `init` prints the commands to run in CI. From a release after 0.1, it writes `.github/workflows/precedent.yml` for a repo with a `.github` folder or a GitHub remote, and never edits another workflow (§23).
 - `skill install` takes no flags. It writes the skill to `.claude/skills/precedent` in the home folder of whoever runs it. It never removes `storyboard`, and says when the old skill is still there and how to remove it (§24).
 - The skill's files are bundled in the binary and carry its version. Installing again replaces the files nobody edited. At an edited file, a file of the user's own where a new one belongs, or a link where one of the skill's files or folders goes, it stops, changes nothing, names what is in the way and says what to do. It exits with 0 when the skill is installed and current, and 2 otherwise (§24).
 - The skill covers interviewing for a new product, settling one decision, writing an RFC and classifying it, accepting one, a fresh reader's review of the rules against each other, comparing code with the rules, handing over to a builder, and the loop that repeats until the product is ready to build (§24).
