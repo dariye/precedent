@@ -103,7 +103,7 @@ Accepted, not marked built: RFC 0012.
 Check: 0 errors, 0 warnings.
 ```
 
-`precedent impact` lists every place citing a decision your branch changed, so you can check that each still holds. It compares your files with the commit where the branch left main. `precedent impact 1` lists the places citing decision 1, changed or not, and needs no git.
+`precedent impact` lists what to reread before you merge. First, every place citing a decision your branch changed, so you can check that each still holds. Then the decisions cited by what else your branch changed, so you can check that each change still does what they say: a code or test file counts whole, and the rules file and accepted RFCs by their changed lines. A file that a filter stores in another form, such as with Git LFS, is always listed. So is a file in a submodule or a nested repository, a rules file or RFC under a linked folder, and a link that goes through a linked folder, to another link, to a file git doesn't track, or out of the repository. It compares your files with the commit where the branch left main. `precedent impact 1` lists the places citing decision 1, changed or not, and needs no git.
 
 ```console
 $ precedent impact
@@ -118,6 +118,16 @@ Compared with 11c3f42, where this branch left main.
     PRODUCT.md:7
 
 1 decision changed, cited in 3 places. Check that each place still holds.
+
+This branch changed places that cite this decision, and the decision stayed as it was:
+
+§4: Reminders: two days before the due date
+  code
+    src/reminders.py
+  records
+    PRODUCT.md:9
+
+1 decision to reread. Check that each change still does what it says.
 ```
 
 `precedent coverage` lists the decisions no test cites. A decision that needs no test says why in its entry, on a line starting `**No test:**`.

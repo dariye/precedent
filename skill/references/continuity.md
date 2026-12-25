@@ -5,7 +5,7 @@ Change nothing in the rules, the decisions or the code. Every finding ends in a 
 ## Steps
 
 1. Run `precedent status --json` and `precedent coverage`.
-2. On a branch, run `precedent impact`. On main, or when it finds no main, run `precedent impact N` for each decision changed since the last comparison. Read each place listed: does it still hold?
+2. On a branch, run `precedent impact`. On main, or when it finds no main, run `precedent impact N` for each decision changed since the last comparison. Read each place listed: does it still hold? Then compare each decision in the second list with what changed.
 3. Read the code for what each rule names, then look for choices in the code that no rule or decision covers. Start with what changed since the last comparison (`git log --stat 1a2b3c4..HEAD`, with the commit from `precedent/continuity.log`). With no log yet, read it all, and there is no decision to run `precedent impact N` for.
 4. With a design file (`DESIGN.md` in any case, at the root or in `docs`), compare it too. Report a difference a reader would notice, with the design's words and the file and line.
 
