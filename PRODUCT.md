@@ -75,6 +75,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - The user may name a guide, a person or a model, for one goal. The guide settles open questions that stand in the way of that goal and accepts RFCs it didn't draft. Its role ends when the goal is reached or the user says so (§26).
 - Four things always go to the user: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo. The exception is something public, such as a release, that the project's own docs let agents do (§24, §26).
 - A guide's decision holds as soon as it's written. Before a goal counts as reached, the user looks through every decision the guide made since the user last looked, the hardest to undo first (§26).
+- A guide may hand over to a builder while the only open questions wait for the user. The page lists them and says the product isn't fully ready (§26).
 - A guide's entry says `by the guide`. It writes a decision only for a choice someone could reasonably have made the other way, and the rest stays in the code (§26).
 - A builder stops only for a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. It asks the guide, or the user when there is none. Everything else it settles in the code (§25, §26).
 - Anything a reader needs to follow a decision or build an RFC is in the repo, not only in beads (§14).
