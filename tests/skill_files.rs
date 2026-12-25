@@ -340,6 +340,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "A guide's yes isn't enough for an RFC that touches one of the four things that go to the user.",
         "a guide can't accept an RFC that goes to the user",
     ),
+    (
+        "SKILL.md",
+        "A rule the guide writes says no more than the entry it cites.",
+        "a guide's choice can't hide in a rule line",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
