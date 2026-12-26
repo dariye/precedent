@@ -145,6 +145,6 @@ When every open question is one the user put off, say so and offer pause or buil
 - "Is this allowed?": say whether it fits, adds a rule or contradicts one. Write nothing.
 - "What did we decide about X?": read the decisions file and answer.
 - "Does the code still match?": `continuity`.
-- Building, from a tracker issue or not: check each choice as it lands. Is it decided already, by a decision or a rule? Then does it still hold? If it does, build. If it no longer does, or the change contradicts a rule: `rfc`. If it isn't decided, does it matter: would the user want a say in it? Then `decide`. If not, it's how the code does it: build.
+- Building, from a tracker issue or not: check each choice as it lands. Is it decided already, by a decision or a rule? Then does it still hold? If it does, build what it says, and if the change contradicts it: `rfc`. If it no longer holds: `decide`, which rewrites the entry and the rules that rely on it. If it isn't decided, does it matter: would the user want a say in it? Then `decide`. If not, it's how the code does it: build.
 - Building or reviewing a change: run `precedent impact`. Read every place in the first list, and every decision in the second. Compare each decision with the change: does the code still do what it says? A builder does this before handing over. The change that finishes an RFC's work adds its `Built:` line.
 - Bug fixes: stay out.

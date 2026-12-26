@@ -385,7 +385,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "Is it decided already, by a decision or a rule? Then does it still hold? If it does, build. If it no longer does, or the change contradicts a rule: `rfc`.",
+        "Is it decided already, by a decision or a rule? Then does it still hold? If it does, build what it says, and if the change contradicts it: `rfc`. If it no longer holds: `decide`, which rewrites the entry and the rules that rely on it.",
         "a builder asks first what is decided and whether it holds",
     ),
     (

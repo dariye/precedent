@@ -22,4 +22,4 @@ Every example is made up. Never copy text from a real project. A new check start
 
 ## Drawings
 
-The sources of the drawings are in [docs/diagrams/](docs/diagrams/), and the exports in `assets/`. Round a new export's coordinates to two decimals and keep its `seed` and `versionNonce` numbers small, or `scripts/leak-check` stops the commit.
+The sources of the drawings are in [docs/diagrams/](docs/diagrams/), and the exports in `assets/`. Round a new export's coordinates to two decimals and keep its `seed` and `versionNonce` numbers small, or `scripts/leak-check` stops the commit. For the dark one, replace `#1f2328` with `#f0f6fc`, `#59636e` with `#9198a1` and `#c4161c` with `#FF5A4F`. In both, take out the white background, and trim 32 units from each edge of the `viewBox`, `width` and `height`. `assets/cli-*.svg` hold real `precedent impact` output, drawn as text.

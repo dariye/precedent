@@ -21,7 +21,7 @@ A town library lends books for 21 days and moves to 28. The code and its test st
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/cli-dark.svg">
-  <img src="assets/cli-light.svg" alt="The command $ precedent impact and its output, with three dots where lines are left out. ... §1 changed: Loan length. Under code: src/loans.py:1. Under tests: tests/test_loans.py:5. Under records: PRODUCT.md:3. 1 decision changed, cited in 3 places. Check that each place still holds. ...">
+  <img src="assets/cli-light.svg" alt="The command $ precedent impact and its output, with three dots where lines are left out. ... §1 changed: Loan length. Under code: src/loans.py:1. Under tests: tests/test_loans.py:5. Under records: PRODUCT.md:3. ...">
 </picture>
 
 Delete a cited decision, and the commit stops:
@@ -41,7 +41,7 @@ precedent: the commit was stopped. Fix what is listed above and commit again.
   <img src="assets/how-light.svg" alt="How precedent fits. Agents propose to you, or a guide you name. You decide, and that goes into the rules and decisions: what holds, and why. Agents read the rules first, then build code and tests, which cite a decision, as §1. The rules and decisions, and the code and tests, both go to precedent, which checks every §, without AI. It tells the agents what broke, and what to reread.">
 </picture>
 
-- A decision in `DECISIONS.md` is `## 1. Loan length: **21 days**`, then a date.
+- Rules go in `PRODUCT.md`. A decision goes in `DECISIONS.md` as `## 1. Loan length: **21 days**`, then a date.
 - `§1` means decision 1. Cite it with the reason: `LOAN_DAYS = 21  # §1: two weeks is too short`. On a Mac, Option+6 types `§` (US or ABC layout).
 - Most code cites nothing. Cite only what someone might undo by mistake.
 - The command never goes online and collects nothing. The same files give the same answer.
@@ -110,7 +110,7 @@ Then ask:
 | "This project already exists. Find the decisions in it." | reads the docs, tests and commits, and you pick what to keep |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
 | "Does the code still match?" | compares code with the rules |
-| "You decide until v0 is done" | asks for a guide, a person or a model, even a larger one. The guide writes down why, for you to check before v0 is done |
+| "You decide until v0 is done" | asks who your guide is, such as a larger model or a person. The guide writes down why, and you check before v0 is done |
 
 These always come to you:
 
