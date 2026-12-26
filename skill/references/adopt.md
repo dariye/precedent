@@ -41,7 +41,7 @@ Take them one at a time. Restate each in one line, saying what was chosen and, i
 - Each one needs its own yes. A yes to the whole list isn't enough. The user's own wording isn't a yes either: restate it and wait.
 - Write only a kept one.
 - The user decides each one, even with a guide.
-- For each one the user drops, add a line to `precedent/dropped.md`: the date, what it was in a few words and where you found it, as in `2026-03-04 Late fees, docs/loans.md:12`. A new one starts with a line saying what the list is, as `references/formats.md` shows. A drop means don't record this, not that it may be removed. Commit it with the rest.
+- For each one the user drops, add a line to `precedent/dropped.md`: the date, what it was in a few words and where you found it, as in `2026-03-04 Late fees, docs/loans.md:12`. A new `precedent/dropped.md` starts with a line saying what the list is, as `references/formats.md` shows. A drop means don't record this, not that it may be removed. Commit it with the rest.
 - When the docs don't say why, or what was refused, ask, once for all of them together. If nobody remembers why, the entry says "The reason wasn't recorded." Never make up a reason. If nobody remembers what was refused, leave that line out. An option nobody chose isn't refused until the user says so.
 - Before you write one, compare it with the goal, `Done when:` and those already kept. Where they disagree, show both and ask.
 

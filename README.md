@@ -52,7 +52,7 @@ precedent: the commit was stopped. Fix what is listed above and commit again.
 
 Cargo, Homebrew, mise, the script and `npx skills add` work from the first release.
 
-precedent runs on Mac and Linux only, not yet on Windows. WSL is untested. With Rust 1.88 or newer and a C compiler:
+precedent runs on Mac and Linux only, not Windows. WSL is untested. With Rust 1.88 or newer and a C compiler:
 
 ```sh
 cargo install precedent --locked
@@ -95,7 +95,7 @@ npx skills add dariye/precedent
 
 This adds it to the current project. Use `-g` for all your projects. It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and [other agents](https://skills.sh/docs).
 
-`npx skills` is a separate tool. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
+`npx skills` is separate. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
 
 Then ask:
 
@@ -110,7 +110,7 @@ Then ask:
 | "This project already exists. Find the decisions in it." | reads the docs, tests and commits, and you pick what to keep |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
 | "Does the code still match?" | compares code with the rules |
-| "You decide until v0 is done" | asks who decides until then: a person or a larger model, which writes down why. You check those choices before v0 is done |
+| "You decide until v0 is done" | asks for a guide, a person or a model, even a larger one. The guide writes down why, for you to check before v0 is done |
 
 These always come to you:
 

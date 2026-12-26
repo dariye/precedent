@@ -745,7 +745,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "A new one starts with a line saying what the list is, as `references/formats.md` shows.",
+        "A new `precedent/dropped.md` starts with a line saying what the list is, as `references/formats.md` shows.",
         "a new list says what it is",
     ),
     (
