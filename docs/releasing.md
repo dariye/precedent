@@ -6,7 +6,7 @@ Nothing here has been run yet. Steps marked **maintainer** are done by hand, by 
 
 ## Settle these first
 
-- **What history goes public.** Some commits on `main` carry a personal email address, and some files name other repos of the maintainer's. Both stay in the history when the files are edited. Going public also shows the pull requests, the pushed branches and the Actions logs. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
+- **What history goes public.** Some commits on `main` carry a personal email address, and older versions of some files name other repos of the maintainer's. Both stay in the history. Going public also shows the pull requests, the pushed branches and the Actions logs. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
 - **The name on crates.io.** It isn't reserved. `curl -sS -A precedent-release -o /dev/null -w '%{http_code}\n' https://index.crates.io/pr/ec/precedent` prints 404 while it is free. If someone has taken it, stop and choose another name. The only way to hold a name is to publish the first version by hand sooner than step 11 does. That can't be undone and makes the code in the crate public, so whether to do it is the maintainer's choice.
 
 The history question can change the repo's address. If it changes, update `repository` in `Cargo.toml`, `tap` in `dist-workspace.toml`, the links in the README, and run `dist generate`.

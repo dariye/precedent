@@ -36,7 +36,7 @@ When it can't safely change your hook, for example one written in another langua
 
 `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git.
 
-If you add a rules file or an RFC folder later, add its line to `precedent.toml`. An RFC is a written proposal to change the product.
+If you add a rules file, an RFC folder, or a code or test folder later, add its line to `precedent.toml`. `check` doesn't read what isn't listed. An RFC is a written proposal to change the product.
 
 ## check
 
@@ -77,7 +77,7 @@ Check: 0 errors, 0 warnings.
 
 ## impact
 
-`precedent impact` lists what to reread before you merge. It compares your files with the commit where the branch left main, so work you haven't committed counts too. If it can't find main, it says what to fetch.
+`precedent impact` lists what to reread before you merge. It compares your files with the commit where the branch left main, so work you haven't committed counts too. On main it sees only work that main doesn't have yet, so run it before you commit or push there. After that, use `precedent impact 1` with the decision's number. If it can't find main, it says what to do.
 
 - First, it lists every place citing a decision your branch changed, so you can check that each still holds.
 - Then it lists the decisions cited by what else your branch changed, so you can check that each change still does what they say.
@@ -110,7 +110,7 @@ This branch changed places that cite this decision, and the decision stayed as i
 1 decision to reread. Check that each change still does what it says.
 ```
 
-These are always listed:
+These count as changed even when they may not be, so they are listed whenever they cite a decision:
 
 - a file that a filter stores in another form, such as with Git LFS
 - a file in a submodule or a nested repository

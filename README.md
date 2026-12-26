@@ -14,7 +14,7 @@ Decided 2026-03-04. Most members need more than two weeks to finish a book.
 Decided 2026-03-04. A waiting member comes first.
 ```
 
-This line in `src/reminders.py` leans on decision 4, which someone has since deleted:
+This line in `src/reminders.py` cites `§4`, meaning entry 4 in `DECISIONS.md`, which someone has since deleted:
 
 ```python
 REMINDER_DAYS = 2  # §4: in time to renew, or to bring the book back
@@ -57,7 +57,7 @@ Or use one of these:
 
 ## Build from source
 
-This works today. You need two things:
+You need two things:
 
 - Rust, from [rustup.rs](https://rustup.rs). It picks up the version this repo pins by itself.
 - A C compiler. On a Mac, run `xcode-select --install`. Install `build-essential` on Debian and Ubuntu, `gcc` on Fedora, or `build-base` on Alpine.
@@ -92,6 +92,10 @@ CI needs precedent installed first. The Install part of precedent's README says 
 
 It never replaces a file. `precedent.toml` lists what gets checked, so fix what it got wrong. Then run `precedent check`.
 
+If you add `PRODUCT.md`, or a code or test folder, later, add its line to `precedent.toml` too. `check` doesn't read what isn't listed.
+
+From now on a commit stops when `check` fails. The hook needs `precedent` on your PATH, or it says so and lets the commit through. It is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
+
 To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it.
 
 ## Write a decision and cite it
@@ -105,7 +109,7 @@ Decided 2026-03-04. Most members need more than two weeks to finish a book.
 **Refused:** 14 days, and no limit.
 ```
 
-It needs a number, a title, a choice in bold and a date. The rest is for the next reader.
+It needs a number, a title, a choice in bold and a date.
 
 A rule in `PRODUCT.md` cites it:
 
@@ -138,9 +142,9 @@ Not listed in precedent.toml: rfcs, ignore.
 The links and records hold up.
 ```
 
-Cite a decision only where someone might undo it by mistake. Most code cites nothing.
+Cite a decision only where someone might undo it by mistake. Most code cites nothing. To type `§` on a Mac with the US or ABC layout, press Option+6. Otherwise copy it from here.
 
-When a decision changes, rewrite its entry, because git keeps the history. Here, with the work committed on main, a branch changes the loan to 28 days:
+When a decision changes, rewrite its entry. Here, with the work committed on main, a branch changes the loan to 28 days:
 
 ```console
 $ precedent impact
@@ -159,13 +163,15 @@ Compared with 751bbaa, where this branch left main.
 What this branch changed cites no other decision.
 ```
 
-`check` still passes, because every number points at an entry. The places `impact` lists still say 21.
+`check` still passes. The places `impact` lists still say 21. A changed code file counts as a whole, and §1's places stay listed after you fix them.
 
 ## With coding agents
 
 A skill helps with judgement calls, such as writing rules. Run `precedent skill install`, then type `/precedent` in Claude Code. For another agent, copy `~/.claude/skills/precedent` to where it looks for skills.
 
-The tool works without the skill. Paste this into your project's `AGENTS.md` or `CLAUDE.md`, with your own file names:
+With the skill, you can name a guide, a person or a model, to answer open questions until a goal is reached. Changing the goal or who decides, reversing your decisions, and anything public, costly or hard to undo still come to you, unless your project's docs let agents take that public step. You review the guide's decisions before the goal counts as reached.
+
+Paste this into your project's `AGENTS.md` or `CLAUDE.md`, with your own file names:
 
 ```markdown
 ## Decisions
@@ -174,24 +180,26 @@ This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in
 
 - Before you change code that cites a decision, such as `§7`, read that entry in `DECISIONS.md`.
 - Cite a decision in code only where someone might undo it by mistake, with the reason beside it.
-- Before you hand over, run `precedent check`. Then run `precedent impact` and reread what it lists.
-- Never add or change a decision without a yes from the user, or from the guide the rules file names.
+- Before you hand over, run `precedent check`. Then run `precedent impact` and reread what it lists. If you work on main, run both before you commit.
+- Never add a decision without a yes from the user, or from the guide the rules file names, if it names one. Only the user can change a decision the user made.
+- When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
 ```
-
-With the skill, you can name a guide, a person or a model, to answer open questions until a goal is reached. Changing the goal or who decides, reversing your decisions, and anything public, costly or hard to undo still come to you, unless your project's docs let agents take that public step. You review the guide's decisions before the goal counts as reached.
 
 ## What it can't tell you
 
 - A pass means the citations point at real entries and nothing is broken. It doesn't mean the code does what the decision says.
-- Code that cites nothing isn't listed, even when it relies on a decision.
-- Numbers are the only link.
+- It follows decision numbers only. It can't tell that a sentence or a line of code is about a decision unless the number is there.
+- A wrong number that exists passes, and `§ 3` with a space isn't a citation.
+- The hook checks the files on disk, not what is staged.
+
+In a project of a few files, searching for `§1` may be all you need.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `precedent init` | Sets up a repo |
-| `precedent check` | Fails when something cites a missing decision or RFC (a written proposal), or a file is broken |
+| `precedent check` | Fails when something cites a missing decision or RFC (a written proposal), or a listed file is missing or can't be read |
 | `precedent status` | Shows what is in the repo |
 | `precedent impact` | Lists what to reread before you merge |
 | `precedent coverage` | Lists the decisions no test cites |
