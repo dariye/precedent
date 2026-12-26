@@ -31,8 +31,10 @@ Decided 2026-12-23. Reasoning: precedent-6vi.1, precedent-8a1, precedent-wkm. It
 
 ## 7. CLI and skill: **facts in the CLI, judgement in the skill**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.2. The same files always give the same result, so CI can block a merge on it. A pass means the links and records hold up, not that the code follows the decision.
-**Refused:** model calls, network access, telemetry, and editing rules or decisions from the CLI.
+Decided 2026-12-23, and changed by the user 2026-12-26. Reasoning: precedent-6vi.2, precedent-p8c. The same files always give the same result, so CI can block a merge on it. A pass means the links and records hold up, not that the code follows the decision.
+
+From 0.2, the CLI may add a new decision, but never changes or removes one, and never edits a rule. Agents building a product need one reliable way to record a decision as they go. It can't tell who was allowed to decide, so that stays with the skill and the people using it.
+**Refused:** model calls, network access, telemetry, editing or removing entries or rules from the CLI, and leaving all writing to the skill.
 
 ## 8. Repo layout: **declared in `precedent.toml`, written by `init`**
 

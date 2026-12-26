@@ -48,7 +48,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `check` prints how many citations it found under each path it scanned (§22).
 - Every finding points at a file, and a line where there is one, and says how to fix it (§18).
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
-- The CLI never edits a decision or a rule (§7).
+- The CLI never changes or removes a decision, and never edits a rule. From 0.2 it may add a decision (§7).
 - Beads is optional. A bead id is plain text to the CLI, never looked up and never reported. `init --beads` sets beads up with its files kept out of git and no agent files written, does nothing when `.beads` exists, and prints the install command when `bd` is missing. The skill offers to run that command (§14).
 - `init` never replaces or deletes a file. The one file it adds to is a git hook that is already there. It prints what it wrote, what it left alone and why, and what to do next. A second run changes nothing (§23).
 - `init` looks for `PRODUCT.md`, `DECISIONS.md` and an `rfcs` folder, in any case, at the root and then in `docs`. Every other top-level folder with a file git doesn't ignore is listed as code, or as tests when it is named `test`, `tests`, `spec` or `specs`. When a file `check` would read in a code folder, and git doesn't ignore, is named like `*_test.go`, `*.test.*`, `*.spec.*`, `test_*.py` or `*_test.py`, `init` lists that pattern under `tests`. Hidden folders, `docs`, `examples`, `precedent` and `storyboard` aren't listed, and `init` names what it left out. The last two hold the skill's logs and hand-over page. Links to folders and git repos at the top aren't listed either, and are named (§23).
