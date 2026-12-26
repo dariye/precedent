@@ -120,6 +120,7 @@ Then ask:
 | --- | --- |
 | "Let's build a booking app" | interviews you, then writes the rules and decisions |
 | "Members can renew twice now" | restates it. When you say yes, it rewrites the decision and the rules that rely on it |
+| "This project already exists. Find the decisions in it." | reads the docs, tests and commits, and you pick what to keep |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
 | "Does the code still match?" | compares code with the rules |
 | "You decide until v0 is done" | asks who your guide is until then, a person or a model. You look through their choices before v0 counts as done |

@@ -163,7 +163,7 @@ No test, on purpose:
 
 ## skill install
 
-The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, settling decisions and reviewing RFCs.
+The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, getting decisions out of an existing project, settling decisions and reviewing RFCs.
 
 With precedent [installed](../README.md#install), run `precedent skill install` to put it in `~/.claude/skills/precedent`. Claude Code looks there, so type `/precedent` to start. Run it again after you update precedent. It never writes over a file you edited.
 

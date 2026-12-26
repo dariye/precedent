@@ -2,6 +2,8 @@
 
 Write it when the product is ready to build: `precedent check` passes, no question is open, and a review that still counts found nothing serious. If it isn't, say what is missing and stop, unless the user says to build anyway or `refine` reached its number of reviews. With a guide, a question marked `for the user` doesn't stop you either, but the rest still does. When anything is missing or a question is open, the page says the product isn't fully ready and what is missing, and lists any open questions.
 
+The page lists what is under Examples in the rules file, and the design file if there is one. `- None, the user said.` is no example. With neither, leave out the part about examples and the rule about comparing.
+
 Write `precedent/README.md` like this, with the repo's own paths:
 
 ```markdown
@@ -13,6 +15,12 @@ Read these in order, then build.
 2. `DECISIONS.md`: why. Where anything disagrees, this file wins.
 3. `rfcs/`: only those marked Accepted. Stop at any other.
 
+Look at these before you build, to see how it should look and sound:
+
+- `design/desk.png`: how the desk screen looks.
+
+Rules and decisions say what is true, and examples show how it looks and sounds. Where an example disagrees with them, follow them. An example from someone else's product shows what the user likes. Don't copy it.
+
 Rules for the builder:
 
 - Build only what the rules and accepted RFCs say.
@@ -23,6 +31,7 @@ Rules for the builder:
 - A test that shows a decision cites it, so `precedent coverage` can count it.
 - Before you hand over, run `precedent impact`. Check every place in the first list, and compare your change with every decision in the second. The reviewer does the same.
 - The change that finishes an RFC's work adds its `Built:` line.
+- When the work is done, ask the user to compare the result with the examples. Don't say yourself that it feels right.
 - Run `precedent check` before you commit.
 - If the code and the rules disagree, say so and ask. Don't quietly change either.
 
