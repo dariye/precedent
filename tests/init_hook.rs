@@ -9,13 +9,14 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 
 const BLOCK: &str = r#"# >>> precedent
-# Added by precedent init. Checks the staged decisions and what cites them before each commit.
+# Added by precedent init. Checks the decisions and what cites them before each commit.
 if ! git ls-files --error-unmatch -- ./precedent.toml >/dev/null 2>&1; then
   echo "precedent: no precedent.toml is staged or committed, so nothing was checked." >&2
 elif ! command -v precedent >/dev/null 2>&1; then
   echo "precedent: not installed, so nothing was checked." >&2
 elif ! precedent_out=$(
   exec 2>&1
+  if git diff-files --quiet --ignore-submodules; then precedent check; exit; fi
   precedent_dir=$(mktemp -d "${TMPDIR:-/tmp}/precedent.XXXXXX") &&
     trap 'rm -rf "$precedent_dir"' EXIT && trap 'exit 1' HUP INT TERM &&
     git checkout-index -a --prefix="$precedent_dir/" ||
@@ -24,7 +25,7 @@ elif ! precedent_out=$(
 ); then
   printf '%s\n' "$precedent_out" >&2
   echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
-  echo "precedent checks what is staged, so git add your fix before you commit again." >&2
+  git diff-files --quiet --ignore-submodules || echo "precedent checks what is staged, so git add your fix before you commit again." >&2
   exit 1
 fi
 # <<< precedent
@@ -409,11 +410,13 @@ fn the_block_works_in_every_shell_it_is_added_to() {
                 args.push(".git/hooks/pre-commit");
                 w.run_in(&w.repo(), shell, &args)
             };
+            settle(&w);
             let clean = run();
             assert_eq!(clean.code, 0, "{shell} {flags:?}: {}", clean.both());
             assert_eq!(clean.both(), "", "{shell} {flags:?}");
             w.write("src/bad.py", broken());
             w.git(&["add", "src/bad.py"]);
+            settle(&w);
             let stopped = run();
             assert_eq!(stopped.code, 1, "{shell} {flags:?}: {}", stopped.both());
             assert!(
@@ -421,6 +424,20 @@ fn the_block_works_in_every_shell_it_is_added_to() {
                 "{shell}: {}",
                 stopped.both()
             );
+            assert!(!hinted(&stopped), "{shell}: {}", stopped.both());
+            // Fixed on disk and not added, so the staged copy is what fails.
+            w.write("src/bad.py", "x = 1\n");
+            let copied = run();
+            assert_eq!(copied.code, 1, "{shell} {flags:?}: {}", copied.both());
+            assert!(hinted(&copied), "{shell}: {}", copied.both());
+            w.write("src/bad.py", broken());
+            w.git(&["add", "src/bad.py"]);
+            w.write("src/bad.py", "x = 1\n");
+            w.git(&["add", "src/bad.py"]);
+            w.write("src/bad.py", broken());
+            let passed = run();
+            assert_eq!(passed.code, 0, "{shell} {flags:?}: {}", passed.both());
+            assert_eq!(passed.both(), "", "{shell} {flags:?}");
             assert!(temp_left(&w).is_empty(), "{shell} {flags:?}");
             w.git(&["rm", "-q", "-f", "src/bad.py"]);
             w.git(&["rm", "-q", "--cached", "precedent.toml"]);
@@ -498,6 +515,38 @@ fn temp_left(w: &World) -> Vec<PathBuf> {
         .collect()
 }
 
+const HINT: &str = "precedent checks what is staged, so git add your fix before you commit again.";
+
+fn hinted(ran: &Ran) -> bool {
+    ran.err.contains(HINT)
+}
+
+/// Changes a tracked file on disk and leaves it at that, so the hook has to take a copy.
+fn unstaged(cwd: &Path) {
+    let path = cwd.join("DECISIONS.md");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(path, format!("{text}\n")).unwrap();
+}
+
+/// Takes note of files that were only rewritten, as `git commit` does before it runs the hook.
+fn settle(w: &World) {
+    w.run_in(&w.repo(), "git", &["update-index", "-q", "--refresh"]);
+}
+
+/// Puts a `mktemp` in front that notes each copy the hook makes.
+fn count_copies(w: &World) {
+    let root = w.root.display();
+    write_hook(
+        &w.root.join("stub/mktemp"),
+        format!("#!/bin/sh\necho copy >>'{root}/copies'\nexec '{root}/tools/mktemp' \"$@\"\n"),
+        0o755,
+    );
+}
+
+fn copies(w: &World) -> usize {
+    fs::read_to_string(w.root.join("copies")).map_or(0, |t| t.lines().count())
+}
+
 /// A repo with the hook and a first commit.
 fn started(tag: &str) -> World {
     let w = repo(tag);
@@ -521,13 +570,6 @@ fn stopped_at(ran: &Ran, file: &str) {
         "{}",
         ran.both()
     );
-    assert!(
-        ran.err.contains(
-            "precedent checks what is staged, so git add your fix before you commit again."
-        ),
-        "{}",
-        ran.both()
-    );
 }
 
 fn went_through(ran: &Ran) {
@@ -535,38 +577,79 @@ fn went_through(ran: &Ran) {
     assert_eq!(ran.both(), "");
 }
 
+// A copy takes time in a big repo, and without unstaged changes the disk says the same.
+#[test]
+fn with_nothing_unstaged_no_copy_is_made() {
+    let w = started("nocopyneeded");
+    write_hook(&w.root.join("stub/mktemp"), "#!/bin/sh\nexit 1\n", 0o755);
+    w.write("src/a.py", "x = 2\n");
+    w.git(&["add", "src/a.py"]);
+    went_through(&commit_staged(&w, &[]));
+
+    // Rewritten with the same content, which is not a change.
+    let file = fs::File::options()
+        .write(true)
+        .open(w.repo().join("DECISIONS.md"))
+        .unwrap();
+    file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    went_through(&commit_staged(&w, &[]));
+
+    w.write("src/a.py", broken());
+    w.git(&["add", "src/a.py"]);
+    let ran = commit_staged(&w, &[]);
+    stopped_at(&ran, "src/a.py");
+    assert!(!hinted(&ran), "{}", ran.both());
+}
+
 // What the commit will hold is what matters. Without CI, nothing else would catch it.
 #[test]
 fn what_is_staged_is_checked_and_not_what_is_on_disk() {
     let w = started("staged");
+    count_copies(&w);
     w.write("src/a.py", broken());
     w.git(&["add", "src/a.py"]);
     w.write("src/a.py", "x = 1\n");
-    stopped_at(&commit_staged(&w, &[]), "src/a.py");
+    let ran = commit_staged(&w, &[]);
+    stopped_at(&ran, "src/a.py");
+    assert!(hinted(&ran), "{}", ran.both());
+    assert_eq!(copies(&w), 1);
 
     w.git(&["add", "src/a.py"]);
     w.write("src/a.py", broken());
     went_through(&commit_staged(&w, &[]));
+    assert_eq!(copies(&w), 2);
 }
 
 #[test]
 fn commit_all_and_commit_of_one_file_check_what_that_commit_holds() {
     let w = started("commita");
+    count_copies(&w);
     w.write("src/a.py", broken());
-    stopped_at(&commit_staged(&w, &["-a"]), "src/a.py");
+    let ran = commit_staged(&w, &["-a"]);
+    stopped_at(&ran, "src/a.py");
+    assert!(!hinted(&ran), "{}", ran.both());
+    assert_eq!(copies(&w), 0);
     w.write("src/a.py", "x = 1\n");
+    w.git(&["add", "src/a.py"]);
 
     // A broken file that is staged but not part of this commit does not stop it.
     w.write("src/b.py", "y = 1\n");
     w.git(&["add", "src/b.py"]);
     went_through(&commit_staged(&w, &[]));
-    w.write("src/a.py", broken());
-    w.git(&["add", "src/a.py"]);
+    // Naming the only file that changed needs no copy.
     w.write("src/b.py", "y = 2\n");
     went_through(&commit_staged(&w, &["--", "src/b.py"]));
+    assert_eq!(copies(&w), 0);
+
+    w.write("src/a.py", broken());
+    w.git(&["add", "src/a.py"]);
+    w.write("src/b.py", "y = 3\n");
+    went_through(&commit_staged(&w, &["--", "src/b.py"]));
+    assert_eq!(copies(&w), 1);
 
     w.write("src/b.py", broken());
     stopped_at(&commit_staged(&w, &["--", "src/b.py"]), "src/b.py");
+    assert_eq!(copies(&w), 2);
     assert!(temp_left(&w).is_empty());
 }
 
@@ -589,6 +672,8 @@ fn a_project_whose_config_is_not_added_yet_is_let_through_and_told() {
 #[test]
 fn names_with_spaces_links_and_worktrees_are_checked() {
     let w = started("names");
+    count_copies(&w);
+    unstaged(&w.repo());
     w.write("src/two words.py", broken());
     w.git(&["add", "src"]);
     stopped_at(&commit_staged(&w, &[]), "src/two words.py");
@@ -601,6 +686,13 @@ fn names_with_spaces_links_and_worktrees_are_checked() {
     w.write("local.txt", "x\n");
     std::os::unix::fs::symlink("../local.txt", w.repo().join("src/out.py")).unwrap();
     w.git(&["add", "src/out.py"]);
+    // On disk the target is there, and nothing unstaged means the disk is checked.
+    w.git(&["checkout", "-q", "--", "DECISIONS.md"]);
+    went_through(&commit_staged(&w, &[]));
+    unstaged(&w.repo());
+    w.write("src/other.py", "z = 1\n");
+    w.git(&["add", "src/other.py"]);
+    let before = copies(&w);
     let ran = commit_staged(&w, &[]);
     assert_ne!(ran.code, 0, "{}", ran.both());
     assert!(ran.err.contains("src/out.py"), "{}", ran.both());
@@ -613,6 +705,8 @@ fn names_with_spaces_links_and_worktrees_are_checked() {
     fs::write(tree.join("src/a.py"), "x = 1\n").unwrap();
     let ran = w.run_in(&tree, "git", &["commit", "-q", "-m", "change"]);
     stopped_at(&ran, "src/a.py");
+    assert!(hinted(&ran), "{}", ran.both());
+    assert!(copies(&w) > before + 1);
     assert!(temp_left(&w).is_empty());
 }
 
@@ -627,8 +721,10 @@ fn a_repo_and_a_temporary_folder_with_spaces_in_their_names_work() {
     fs::write(cwd.join("DECISIONS.md"), DECISIONS).unwrap();
     fs::write(cwd.join("src/a.py"), "x = 1\n").unwrap();
     assert_eq!(w.precedent_in(&cwd, &["init"]).code, 0);
+    count_copies(&w);
     let commit = || {
         w.git_in(&cwd, &["add", "-A"]);
+        unstaged(&cwd);
         let mut command = w.command("git", &cwd);
         command
             .env("TMPDIR", &temp)
@@ -638,16 +734,23 @@ fn a_repo_and_a_temporary_folder_with_spaces_in_their_names_work() {
     went_through(&commit());
     fs::write(cwd.join("src/bad.py"), broken()).unwrap();
     stopped_at(&commit(), "src/bad.py");
+    assert_eq!(copies(&w), 2);
     assert_eq!(fs::read_dir(&temp).unwrap().count(), 0);
 }
 
 #[test]
 fn the_hook_changes_nothing_and_leaves_no_folder_behind() {
     let w = started("nothing");
-    for content in ["x = 2\n".to_string(), broken()] {
+    let other = "x = 3\n".to_string();
+    for (content, disk) in [
+        ("x = 2\n".to_string(), other.clone()),
+        (broken(), other),
+        ("x = 4\n".to_string(), "x = 4\n".to_string()),
+        (broken(), broken()),
+    ] {
         w.write("src/a.py", &content);
         w.git(&["add", "src/a.py"]);
-        w.write("src/a.py", "x = 3\n");
+        w.write("src/a.py", &disk);
         let status = w.git(&["status", "--porcelain"]).out;
         let index = fs::read(w.repo().join(".git/index")).unwrap();
         let before = w.snapshot();
@@ -662,6 +765,7 @@ fn the_hook_changes_nothing_and_leaves_no_folder_behind() {
 #[test]
 fn a_copy_that_cannot_be_made_stops_the_commit_and_says_so() {
     let w = started("nocopy");
+    unstaged(&w.repo());
     let failed = |ran: Ran| {
         assert_ne!(ran.code, 0, "{}", ran.both());
         assert!(
@@ -687,17 +791,21 @@ fn a_copy_that_cannot_be_made_stops_the_commit_and_says_so() {
     w.git(&["config", "filter.broken.required", "true"]);
     w.write(".gitattributes", "*.py filter=broken\n");
     w.git(&["add", "-A"]);
+    unstaged(&w.repo());
     failed(commit_staged(&w, &[]));
 }
 
 #[test]
 fn a_hook_that_is_interrupted_removes_its_folder() {
     let w = started("killed");
+    count_copies(&w);
+    unstaged(&w.repo());
     write_hook(
         &w.root.join("stub/precedent"),
         "#!/bin/sh\nkill -INT 0\n",
         0o755,
     );
+    let mut ran_in = 0;
     for shell in ["sh", "bash", "dash", "ksh", "zsh"] {
         if !w.root.join("tools").join(shell).exists() {
             println!("skipped {shell}, which isn't on this machine");
@@ -708,6 +816,8 @@ fn a_hook_that_is_interrupted_removes_its_folder() {
         command.arg(".git/hooks/pre-commit").process_group(0);
         let ran = World::finish(command);
         assert_ne!(ran.code, 0, "{shell}: {}", ran.both());
+        ran_in += 1;
+        assert_eq!(copies(&w), ran_in, "{shell} made no copy");
         // The shell can die of the signal before the copy is gone, so give it a moment.
         for _ in 0..50 {
             if temp_left(&w).is_empty() {
@@ -719,20 +829,20 @@ fn a_hook_that_is_interrupted_removes_its_folder() {
     }
 }
 
-// The copy holds an empty folder where a submodule is, as a clone without submodules does.
+// The copy holds an empty folder where a submodule is, as a clone without submodules does. So a
+// path inside one is read only while the disk is what gets checked.
 #[test]
-fn a_listed_submodule_does_not_stop_every_commit() {
+fn a_submodule_is_read_from_disk_and_does_not_stop_every_commit() {
     let w = repo("submodule");
     let sub = w.repo().join("lib");
-    fs::create_dir(&sub).unwrap();
+    fs::create_dir_all(sub.join("code")).unwrap();
     w.git_in(&sub, &["init", "-q", "-b", "trunk"]);
-    fs::write(sub.join("m.py"), "y = 1\n").unwrap();
+    fs::write(sub.join("code/m.py"), "y = 1\n").unwrap();
     w.git_in(&sub, &["add", "-A"]);
     w.git_in(&sub, &["commit", "-q", "-m", "start"]);
-    w.write(
-        "precedent.toml",
-        "decisions = \"DECISIONS.md\"\ncode = [\"src\", \"lib\"]\n",
-    );
+    let config =
+        |code: &str| format!("decisions = \"DECISIONS.md\"\ncode = [\"src\", \"{code}\"]\n");
+    w.write("precedent.toml", config("lib/code"));
     init(&w);
     let ran = commit(&w);
     assert_eq!(ran.code, 0, "{}", ran.both());
@@ -742,8 +852,18 @@ fn a_listed_submodule_does_not_stop_every_commit() {
             .starts_with("160000 "),
         "lib is not a submodule entry"
     );
+    count_copies(&w);
 
-    // What is inside the submodule is not read.
-    fs::write(sub.join("m.py"), broken()).unwrap();
+    // Changes inside the submodule are not changes that could be staged here.
+    fs::write(sub.join("code/m.py"), "y = 2\n").unwrap();
     went_through(&commit_staged(&w, &[]));
+    fs::write(sub.join("code/m.py"), broken()).unwrap();
+    stopped_at(&commit_staged(&w, &[]), "lib/code/m.py");
+    assert_eq!(copies(&w), 0);
+
+    w.write("precedent.toml", config("lib"));
+    w.git(&["add", "precedent.toml"]);
+    unstaged(&w.repo());
+    went_through(&commit_staged(&w, &[]));
+    assert_eq!(copies(&w), 1);
 }
