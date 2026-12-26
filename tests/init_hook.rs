@@ -763,6 +763,22 @@ fn the_hook_changes_nothing_and_leaves_no_folder_behind() {
     }
 }
 
+// No git command comes between the touch and the hook, since `git status` would take note of it.
+// `git diff` would too, and write the index.
+#[test]
+fn the_hook_does_not_write_the_index_for_a_file_that_was_only_touched() {
+    let w = started("touched");
+    let file = fs::File::options()
+        .write(true)
+        .open(w.repo().join("DECISIONS.md"))
+        .unwrap();
+    file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    let index = fs::read(w.repo().join(".git/index")).unwrap();
+    let ran = w.run_in(&w.repo(), "sh", &[".git/hooks/pre-commit"]);
+    went_through(&ran);
+    assert_eq!(index, fs::read(w.repo().join(".git/index")).unwrap());
+}
+
 #[test]
 fn a_copy_that_cannot_be_made_stops_the_commit_and_says_so() {
     let w = started("nocopy");
