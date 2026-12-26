@@ -32,13 +32,13 @@ In CI, run precedent check. On pull requests, also run precedent impact, with fu
 CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
-When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks what is staged, and CI should run `precedent check` too.
+When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks your files as they are on disk, new ones you haven't added included. When a tracked file has changes that aren't staged, it checks what is staged instead. CI should run `precedent check` too.
 
 `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git.
 
-If you add a rules file, an RFC folder, or a code or test folder later, add its line to `precedent.toml`. `check` doesn't read what isn't listed.
+If you add a rules file, an RFC folder, or a code or test folder later, add its line to `precedent.toml`. `check` doesn't read what isn't listed. An RFC is a written proposal to change the product.
 
-When tests sit beside the code, add a pattern for their names to `tests`, as in `tests = ["*_test.go"]`, also for the first one you write. `*` stands for any characters. `init` does this for the usual names in Go, JavaScript, TypeScript and Python. An RFC is a written proposal to change the product.
+When tests sit beside the code, add a pattern for their names to `tests`, as in `tests = ["*_test.go"]`, even when you have only just written the first one. `*` stands for any characters. `init` does this for the usual names in Go, JavaScript, TypeScript and Python.
 
 ## check
 
