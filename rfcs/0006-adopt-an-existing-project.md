@@ -1,6 +1,7 @@
 # RFC 0006: precedent in a project that already exists
 
-- **Status**: Draft
+- **Status**: Accepted 2026-12-26, by the user
+- **Decision**: §24
 
 **How it fits:** it adds a rule. §24 says the skill does the eight jobs the old skill did, and this is a ninth, so accepting it rewrites §24 and the rules that rely on it. The earlier choice still holds for the eight: this one is new, for projects the old skill never served. Nothing changes in the command-line tool. It keeps to §25: the code says how things work now, and a decision says what was chosen and why.
 
