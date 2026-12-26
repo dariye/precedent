@@ -3,6 +3,7 @@
 Run these at the top of your repo. The examples are from a made-up town library.
 
 - [What init does](#what-init-does)
+- [Existing projects and migrations](#existing-projects-and-migrations)
 - [Add folders later](#add-folders-later)
 - [Tests beside the code](#tests-beside-the-code)
 - [The hook](#the-hook)
@@ -35,6 +36,16 @@ CI needs precedent installed first. The Install part of precedent's README says 
 ```
 
 `precedent.toml` lists what gets checked. Fix what `init` guessed wrong. Then run `precedent check`. [Commands](commands.md#init) has more.
+
+## Existing projects and migrations
+
+For a project that already has code, run `precedent init`, give your agent the skill, and say: "This project already exists. Find the decisions in it."
+
+The skill reads the docs, tests and commit messages, and shows you up to ten things that look like decisions. You keep, change or drop each one, and only what you keep becomes a decision. What you drop is listed in `precedent/dropped.md`. A later round leaves it out, unless its source changed or a new goal touches it.
+
+For a migration, it also asks what is changing and what ends it, and puts first what the change threatens. You sort each one you don't drop: it must stay the same, it changes on purpose, or it isn't decided yet.
+
+If your code already uses `§` for something else, such as a contract, `check` reads it as a citation. Put a space after the sign, as in `§ 4`, and write "sections" for `§§`. Or list those files under `ignore` in `precedent.toml`, and `check` won't read them at all.
 
 ## Add folders later
 
