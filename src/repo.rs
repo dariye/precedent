@@ -288,10 +288,23 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
     }
 }
 
-/// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip.
+/// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip,
+/// and so is one with an unfinished merge, because half of what it says would be wrong.
 fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String> {
     let why = match load_file(&root.join(rel)) {
-        Decoded::Text(text) => return Some(text),
+        Decoded::Text(text) => {
+            let Some(line) = records::unfinished_merge(&text) else {
+                return Some(text);
+            };
+            problems.push(problem(
+                "unfinished-merge",
+                rel,
+                Some(line),
+                "The file has an unfinished merge.".to_string(),
+                "Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines.",
+            ));
+            return None;
+        }
         Decoded::NotText => {
             problems.push(problem(
                 "unreadable-file",

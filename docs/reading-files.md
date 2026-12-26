@@ -38,6 +38,7 @@ A link to a folder isn't followed. A broken link in a listed folder is a file th
 - A file with a zero byte, or one that isn't valid UTF-8, isn't text. It is skipped and counted. PDFs, images and keys are the usual ones.
 - In the rules file, the decisions file, the RFC files and the RFC index, both are errors.
 - One leading byte order mark is ignored.
+- In those files, an unfinished merge is one error too: a line starting `<<<<<<< `, then a line `=======`, then a line starting `>>>>>>> `. A line in fenced code is an example and doesn't count.
 
 What this costs: a source file saved in an older encoding, such as Latin-1, isn't read either. A wrong citation in it isn't reported, `impact` doesn't list it, and `coverage` doesn't count it. If `check` leaves out more files that aren't text than you expect, look for one and save it as UTF-8. A file that stops being text on a branch isn't listed by `impact`, like a file that was deleted.
 

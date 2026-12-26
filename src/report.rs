@@ -17,7 +17,11 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
     // `check`'s own advice includes taking the file out of precedent.toml, which decisions can't be.
     if let Some(problem) = repo.problems.iter().find(|p| p.file == *path) {
         let why = &problem.problem;
-        return Err(if why.contains("zero byte") {
+        return Err(if problem.kind == "unfinished-merge" {
+            format!(
+                "{path} has an unfinished merge. Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines, then run this again."
+            )
+        } else if why.contains("zero byte") {
             format!(
                 "{path} has a zero byte, so it isn't text. Save it as plain text, then run this again."
             )

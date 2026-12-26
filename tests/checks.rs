@@ -1076,3 +1076,85 @@ fn a_decisions_file_with_no_entry_leaves_other_errors_alone() {
         "{found:#?}"
     );
 }
+
+/// What a merge that stopped leaves behind, around two versions of a line.
+fn unfinished(ours: &str, theirs: &str) -> String {
+    format!("<<<<<<< HEAD\n{ours}\n=======\n{theirs}\n>>>>>>> longer-loans\n")
+}
+
+// One error for the file, and nothing else about it or about what depends on it (§18).
+#[test]
+fn an_unfinished_merge_in_a_record_is_one_error_on_its_first_marker() {
+    let t = repo(&[
+        ("PRODUCT.md", "# Rules\n"),
+        ("rfcs/README.md", "| RFC |\n| --- |\n| 0001 |\n"),
+        ("rfcs/0001-a.md", "- **Status**: Draft\n"),
+        ("src/b.py", &format!("# {}\n", decision(1))),
+    ]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    // Each side cites a decision that isn't there, and the entries have no date.
+    let both = unfinished(
+        &format!("## 1. Loan length: **{}**", decision(8)),
+        &format!("## 1. Loan length: **{}**", decision(9)),
+    );
+    for file in [
+        "PRODUCT.md",
+        "DECISIONS.md",
+        "rfcs/0001-a.md",
+        "rfcs/README.md",
+    ] {
+        let t2 = Temp::new("merge");
+        copy_dir(t.path(), t2.path());
+        t2.write(file, format!("# Title\n\n{both}"));
+        let found = findings(&t2);
+        one(&found, "unfinished-merge", file);
+        assert_eq!(found[0].level, Level::Error, "{file}");
+        assert_eq!(found[0].line, Some(3), "{file}");
+        assert_eq!(found[0].problem, "The file has an unfinished merge.");
+        assert_eq!(
+            found[0].fix,
+            "Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines."
+        );
+    }
+}
+
+// Git's third marker needs nothing of its own, and Windows line ends hide none of them.
+#[test]
+fn an_unfinished_merge_is_found_in_every_form_git_leaves() {
+    let with_base = "<<<<<<< HEAD\nTwo.\n||||||| 1a2b3c4\nOne.\n=======\nThree.\n>>>>>>> work\n";
+    for text in [with_base.to_string(), with_base.replace('\n', "\r\n")] {
+        let t = repo(&[("DECISIONS.md", &text)]);
+        one(&findings(&t), "unfinished-merge", "DECISIONS.md");
+    }
+}
+
+// Markers shown as an example, a heading underlined with =, and less than all three pass.
+#[test]
+fn what_only_looks_like_an_unfinished_merge_passes() {
+    let example = unfinished("Two weeks.", "Three weeks.");
+    let cases = [
+        format!("```\n{example}```\n"),
+        format!("~~~text\n{example}~~~\n"),
+        "Loans\n=======\n\nTwo weeks.\n".to_string(),
+        "<<<<<<< HEAD\n\nLoans\n=======\n".to_string(),
+        "=======\n>>>>>>> work\n<<<<<<< HEAD\n".to_string(),
+        "<<<<<<< HEAD\n>>>>>>> work\n".to_string(),
+        "<<<<<<<\n=======\n>>>>>>>\n".to_string(),
+        "<<<<<<< HEAD\nLoans\n>>>>>>> work\n".to_string(),
+        "<<<<<<< HEAD\nLoans\n========\n>>>>>>> work\n".to_string(),
+        "<<<<<<<<<<<<\n=======\n>>>>>>> work\n".to_string(),
+        "<<<<<<< HEAD\n=======\n>>>>>>>>>>>>\n".to_string(),
+    ];
+    for text in cases {
+        let t = repo(&[("PRODUCT.md", &text)]);
+        t.write(
+            "precedent.toml",
+            "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\n",
+        );
+        let found = findings(&t);
+        assert!(found.is_empty(), "{text:?}: {found:#?}");
+    }
+}

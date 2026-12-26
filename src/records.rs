@@ -1,7 +1,7 @@
 //! Decisions, RFC headers and the RFC index, read from markdown by a real parser.
 
 use crate::citations::{self, BLANKED, Cited};
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 use regex::Regex;
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -49,6 +49,40 @@ pub fn blank_code(text: &str) -> String {
         }
     }
     String::from_utf8(bytes).expect("blanking whole spans keeps the text valid")
+}
+
+/// The line of the first marker of an unfinished merge: a line starting `<<<<<<< `, then `=======`,
+/// then one starting `>>>>>>> `. A line in fenced code is an example, so it is none of them.
+pub fn unfinished_merge(text: &str) -> Option<usize> {
+    let lines = Lines::new(text);
+    let fenced: Vec<(usize, usize)> = parser(text)
+        .filter(|(event, _)| {
+            matches!(
+                event,
+                Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_)))
+            )
+        })
+        .map(|(_, range)| (lines.of(range.start), lines.of(range.end - 1)))
+        .collect();
+    let mut first = None;
+    let mut middle = false;
+    for (i, line) in text.lines().enumerate() {
+        let number = i + 1;
+        if fenced
+            .iter()
+            .any(|&(from, to)| (from..=to).contains(&number))
+        {
+            continue;
+        }
+        if first.is_none() {
+            first = line.starts_with("<<<<<<< ").then_some(number);
+        } else if !middle {
+            middle = line == "=======";
+        } else if line.starts_with(">>>>>>> ") {
+            return first;
+        }
+    }
+    None
 }
 
 #[derive(Clone, Debug)]
