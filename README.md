@@ -140,10 +140,10 @@ These always come to you:
 This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in `DECISIONS.md`.
 
 - Before you change code that cites a decision, such as `§7`, read that entry in `DECISIONS.md`.
+- When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
+- Never add a decision without a yes from the user, or from the guide the rules file names, if it names one. Only the user can change a decision the user made.
 - Cite a decision in code only where someone might undo it by mistake, with the reason beside it.
 - Before you hand over, run `precedent check`. Then run `precedent impact` and reread what it lists. If you work on main, run both before you commit.
-- Never add a decision without a yes from the user, or from the guide the rules file names, if it names one. Only the user can change a decision the user made.
-- When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
 ```
 
 </details>

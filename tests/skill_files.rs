@@ -380,8 +380,18 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "Code, and no decisions: `adopt`.",
+        "Code, no decisions and no `precedent/dropped.md`: `adopt`.",
         "a project that already has code is adopted, not interviewed as new",
+    ),
+    (
+        "SKILL.md",
+        "Is it decided already, by a decision or a rule? Then does it still hold? If it does, build. If it no longer does, or the change contradicts a rule: `rfc`.",
+        "a builder asks first what is decided and whether it holds",
+    ),
+    (
+        "SKILL.md",
+        "If it isn't decided, does it matter: would the user want a say in it? Then `decide`. If not, it's how the code does it: build.",
+        "a builder stops only for a choice that matters",
     ),
     (
         "SKILL.md",
@@ -732,6 +742,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/adopt.md",
         "For each one the user drops, add a line to `precedent/dropped.md`: the date, what it was in a few words and where you found it",
         "each dropped one is recorded",
+    ),
+    (
+        "references/adopt.md",
+        "A new one starts with a line saying what the list is, as `references/formats.md` shows.",
+        "a new list says what it is",
     ),
     (
         "references/adopt.md",
