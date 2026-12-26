@@ -59,12 +59,14 @@ impl Said {
     }
 
     pub fn render(&self) -> String {
-        // One width for what was written and what is missing, so their notes line up.
+        // One width for what was written and what is missing, so their notes line up. A long
+        // name, such as a worktree's hook, runs over rather than padding every other row.
         let width = self
             .wrote
             .iter()
             .map(|w| w.name.chars().count())
             .chain(self.missing.iter().map(|(name, _)| name.chars().count()))
+            .filter(|n| *n <= 30)
             .max()
             .unwrap_or(0);
         let mut sections = Vec::new();

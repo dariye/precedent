@@ -111,6 +111,22 @@ Note
     check_passes(&w);
 }
 
+// With one folder left out, what to do about it belongs to that item (§27).
+#[test]
+fn one_folder_left_out_keeps_its_instruction_on_the_same_item() {
+    let w = World::new("onefolder");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w.write(".github/ci.yml", "on: push\n");
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        "  - Left out .github, because hidden folders usually hold settings.\n    Add it to precedent.toml if you want it checked.\n",
+    );
+}
+
 // The skill keeps its logs and hand-over page in these, so they aren't code.
 #[test]
 fn the_skills_own_folders_are_left_out_and_named() {
@@ -151,7 +167,7 @@ Wrote
 
 Not found
   - PRODUCT.md      add a rules line to precedent.toml when you have one
-  - an rfcs folder  add one later if you want proposals
+  - an rfcs folder  if you add one, list it in precedent.toml
   - a code folder   add it to precedent.toml when you have it
 
 Note

@@ -346,7 +346,8 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         }
     }
     if rfcs.is_none() {
-        missing.push(("an rfcs folder", "add one later if you want proposals"));
+        let hint = "if you add one, list it in precedent.toml";
+        missing.push(("an rfcs folder", hint));
     }
     if write_decisions {
         notes.extend(record_folders(root, &listing).into_iter().map(|folder| {
@@ -445,7 +446,11 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     }
     match texts.len() + skill.len() + hidden.len() {
         0 => {}
-        1 => notes.push("Add it to precedent.toml if you want it checked.".to_string()),
+        1 => {
+            if let Some(note) = notes.last_mut() {
+                note.push_str("\nAdd it to precedent.toml if you want it checked.");
+            }
+        }
         _ => notes.push("Add any of these to precedent.toml if you want them checked.".to_string()),
     }
     // Said last: `check` wouldn't read these if they were listed.

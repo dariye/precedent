@@ -439,8 +439,10 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
                     let what = if matches!(change, Change::New(_)) || runs(&plan.path) {
                         "runs precedent check before each commit"
                     } else {
-                        plan.next
-                            .push(format!("git skips {name} because it {}", switch_on(&name)));
+                        plan.next.push(format!(
+                            "Run chmod +x {}, because git skips a hook that isn't executable.",
+                            word(&name)
+                        ));
                         "has precedent check now, but git skips it"
                     };
                     if is_shared(repo, &plan.path) {

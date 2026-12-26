@@ -320,7 +320,8 @@ fn a_hook_that_is_not_executable_keeps_its_mode_and_is_told_so() {
         "{}",
         ran.both()
     );
-    let told = "git skips .git/hooks/pre-commit because it isn't executable. To turn it on, run chmod +x .git/hooks/pre-commit.\n";
+    let told =
+        "Run chmod +x .git/hooks/pre-commit, because git skips a hook that isn't executable.\n";
     assert!(ran.out.contains(told), "{}", ran.both());
     assert_eq!(mode(&hook(&w)), 0o644);
     let ran = again_changes_nothing(&w);
@@ -432,6 +433,24 @@ fn a_worktree_gets_the_hook_its_commits_run() {
     let shown = hook(&w).display().to_string();
     assert!(added(&ran, &shown), "{}", ran.both());
     hook_checks_commits(&w, &tree);
+}
+
+// A worktree's hook is named by its whole path, which mustn't pad every other row (§27).
+#[test]
+fn a_long_hook_path_does_not_widen_the_other_rows() {
+    let w = repo("worktreewidth");
+    w.git(&["add", "src"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let ran = w.precedent_in(&w.root.join("tree"), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(hook(&w).display().to_string().len() > 30);
+    let row = ran.out.lines().find(|l| l.contains("✓ DECISIONS.md"));
+    assert!(
+        row.is_some_and(|r| r.starts_with("  ✓ DECISIONS.md    ") && r.chars().count() <= 80),
+        "{}",
+        ran.both()
+    );
 }
 
 #[test]

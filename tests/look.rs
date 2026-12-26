@@ -239,7 +239,7 @@ fn check_lists_findings_then_what_it_scanned_then_the_result() {
     assert_eq!(failing.code, 1);
     assert_eq!(
         failing.out,
-        "src/reminders.py:1: error: §4 is cited but DECISIONS.md has no entry 4.
+        "src/reminders.py:1: error: \u{a7}4 is cited but DECISIONS.md has no entry 4.
   fix  Cite an existing decision, or add entry 4 to DECISIONS.md.
 
 Scanned
@@ -306,7 +306,7 @@ fn init_says_what_it_wrote_what_it_missed_and_what_is_next() {
   ✓ .git/hooks/pre-commit  runs precedent check before each commit
 
 Not found
-  - an rfcs folder         add one later if you want proposals
+  - an rfcs folder         if you add one, list it in precedent.toml
 
 Next
   1. Read precedent.toml and correct anything it got wrong.

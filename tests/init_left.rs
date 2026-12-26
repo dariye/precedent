@@ -301,7 +301,8 @@ fn a_husky_repo_that_is_not_set_up_yet_is_told_that_the_hook_will_stop_running()
     w.write(".husky/pre-commit", "npm test\n");
     let ran = w.init();
     assert!(
-        ran.out.contains("✓ .git/hooks/pre-commit"),
+        ran.out
+            .contains("✓ .git/hooks/pre-commit  runs precedent check before each commit\n"),
         "{}",
         ran.both()
     );

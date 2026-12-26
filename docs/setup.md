@@ -31,7 +31,7 @@ Wrote
   ✓ .git/hooks/pre-commit  runs precedent check before each commit
 
 Not found
-  - an rfcs folder         add one later if you want proposals
+  - an rfcs folder         if you add one, list it in precedent.toml
 
 Next
   1. Read precedent.toml and correct anything it got wrong.
