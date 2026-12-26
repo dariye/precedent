@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-Released 2026-12-27.
+Released 2026-12-26.
 
 - `check` fails when something cites a decision or RFC that doesn't exist, or a record is broken. `check --strict` fails on warnings too.
 - `impact` lists what to reread when a branch changes a decision, or changes code that cites one.
