@@ -109,7 +109,7 @@ Decided 2026-12-23. Reasoning: precedent-mup. The problem is the one big organis
 
 ## 20. Goal: **0.1, a first public release a stranger can trust, and a trail of how we got here**
 
-Decided 2026-12-23, and the goal 2026-12-25, when the user said yes to it. Reasoning: precedent-mup. A stranger can install it, run it on a normal repo without false alarms, and trust what it reports. How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The `Done when:` line in `PRODUCT.md` says what shows the goal is reached. The skill asks for the trail, and `check` stays quiet when it's missing (§6).
+Decided 2026-12-23, and the goal 2026-12-25, when the user said yes to it. Reasoning: precedent-mup. A stranger can install it, run it on a normal repo without false alarms, and trust what it reports. How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The `Done when:` line in `PRODUCT.md` says what shows the goal is reached. On 2026-12-26 the user agreed that it asks for a failing example only for the rules `check` enforces, because some rules are about what people do and no command can check those. The skill asks for the trail, and `check` stays quiet when it's missing (§6).
 **Refused:** a `check` warning for a decision with no reason.
 
 ## 21. Developer experience: **plain, simple and human**
