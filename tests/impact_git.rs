@@ -1547,7 +1547,6 @@ fn settings_for_git_diff_change_nothing() {
 #[test]
 fn a_touched_file_leaves_the_index_alone() {
     let t = repo();
-    ahead(t.path());
     // Touched and not changed, which is what makes `git diff` rewrite the index.
     let file = std::fs::File::options()
         .write(true)
@@ -1555,6 +1554,10 @@ fn a_touched_file_leaves_the_index_alone() {
         .unwrap();
     file.set_modified(std::time::SystemTime::UNIX_EPOCH)
         .unwrap();
+    let before = everything(&t.path().join(".git"));
+    assert_eq!(text(t.path()), nothing_to_compare(t.path(), "main"));
+    assert_eq!(everything(&t.path().join(".git")), before);
+    ahead(t.path());
     let before = everything(&t.path().join(".git"));
     assert_eq!(second(t.path()), NONE);
     assert_eq!(everything(&t.path().join(".git")), before);
@@ -1653,7 +1656,6 @@ fn a_link_under_a_linked_folder_counts_as_changed() {
             CONFIG.replace("PRODUCT.md", "docs/rules.md"),
         );
     });
-    ahead(t.path());
     assert_eq!(
         second(t.path()),
         one_to_reread(2, "Late fees", "  records\n    docs/rules.md:1\n")
@@ -1934,4 +1936,48 @@ fn impact_compares_when_a_listed_file_differs_or_main_lacks_a_commit() {
     let t = repo();
     commit(t.path(), "nothing in it");
     same(&t);
+}
+
+// A record is compared by the path `check` reads it at, even where listing folders misses it.
+#[test]
+fn impact_compares_a_record_git_ignores() {
+    let t = repo();
+    git(t.path(), &["switch", "-q", "main"]);
+    git(t.path(), &["rm", "-q", "--cached", "PRODUCT.md"]);
+    t.write(".gitignore", "PRODUCT.md\n");
+    commit(t.path(), "rules kept out of git");
+    let out = second(t.path());
+    assert!(out.contains("\n    PRODUCT.md:3\n"), "{out}");
+}
+
+#[test]
+fn impact_compares_rfcs_under_a_linked_folder_and_an_index_git_ignores() {
+    let with_rfcs = format!("{CONFIG}rfcs = \"docs/rfcs\"\n");
+    let t = repo_with(|t| {
+        t.write("shared/rfcs/0001-a.md", "- **Status**: Draft\n");
+        std::os::unix::fs::symlink("shared", t.path().join("docs")).unwrap();
+        t.write("precedent.toml", &with_rfcs);
+    });
+    assert_eq!(second(t.path()), NONE);
+
+    let t = repo_with(|t| {
+        t.write(".gitignore", "README.md\n");
+        t.write("docs/rfcs/README.md", "| RFC |\n| --- |\n");
+        t.write("precedent.toml", &with_rfcs);
+    });
+    assert_eq!(second(t.path()), NONE);
+}
+
+// A deleted file in a folder of a bigger repo, where the base's names start at that folder.
+#[test]
+fn impact_sees_a_deleted_file_in_a_folder_of_a_bigger_repo() {
+    let t = Temp::new("impact-sub-deleted");
+    init(t.path(), "main");
+    files(&t, "library/");
+    t.write("library/src/plain.py", "x = 1\n");
+    commit(t.path(), "start");
+    let library = t.path().join("library");
+    assert_eq!(text(&library), nothing_to_compare(&library, "main"));
+    std::fs::remove_file(library.join("src/plain.py")).unwrap();
+    assert_eq!(second(&library), NONE);
 }

@@ -6,7 +6,7 @@ use crate::config;
 use crate::files;
 use crate::git::{self, Then};
 use crate::records::{self, Decision};
-use crate::repo::{self, Decoded, Kind, Repo};
+use crate::repo::{self, Decoded, Kind, Repo, RfcFolder};
 use crate::report::{self, Numbered};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -371,11 +371,20 @@ fn nothing_to_compare(root: &Path, repo: &Repo, base: &git::Base) -> Result<bool
         .flatten()
         .map(|l| files::normal(&l.path))
         .collect();
-    let now = files::scan(root, &listed, &ignored)
+    let mut now: BTreeSet<String> = files::scan(root, &listed, &ignored)
         .files
         .iter()
         .map(|f| f.to_string_lossy().into_owned())
         .collect();
+    // Records are also read by their own paths, through a linked folder or where git ignores them.
+    now.extend(repo.rules.iter().map(|r| r.path.clone()));
+    if let RfcFolder::Read { rfcs, .. } = &repo.rfcs {
+        now.extend(rfcs.iter().map(|r| r.path.clone()));
+        let index = format!("{}/README.md", repo.rfcs_path);
+        if root.join(&index).exists() {
+            now.insert(index);
+        }
+    }
     git::untouched(root, base, now, |path| {
         listed.iter().any(|l| path.starts_with(l)) && !ignored.iter().any(|i| path.starts_with(i))
     })
