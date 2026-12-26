@@ -16,6 +16,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub const FILES: &[(&str, &str)] = &[
     ("SKILL.md", include_str!("../skill/SKILL.md")),
     (
+        "references/adopt.md",
+        include_str!("../skill/references/adopt.md"),
+    ),
+    (
         "references/continuity.md",
         include_str!("../skill/references/continuity.md"),
     ),

@@ -13,6 +13,7 @@ With a rules file, read it whole and start from its open questions. Without one,
 - "I don't know yet", or a guess: write the rule with `**Proposed**` and don't ask again this session. With beads, open a decision bead for it and add its id.
 - An answer against an earlier rule: name the rule and its decision, and ask whether to keep it or change it. Once. Then do what the user says.
 - Group by topic. Suggest headings only for a new rules file, and say any will do: the problem, how it works, what it keeps, what people do with it, how it is built.
+- Ask once: "What should a builder look at to see what good looks like?" It could be screens, copy, a design file or another product. List what the user names under Examples (`references/formats.md`). Don't ask if the rules file already has that heading.
 - If the user only wanted the problem sharpened, stop there. That is useful on its own.
 
 ## Questions

@@ -10,4 +10,4 @@ Not released yet.
 - `coverage` lists the decisions no test cites.
 - Tests beside the code count: `tests` takes file name patterns such as `*_test.go`, and `init` writes them.
 - `init` sets up a repo and adds `check` to its pre-commit hook.
-- `skill install` installs a skill for writing rules, settling decisions and reviewing RFCs.
+- `skill install` installs a skill for writing rules, getting decisions out of an existing project, settling decisions and reviewing RFCs.
