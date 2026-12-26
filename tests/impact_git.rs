@@ -113,6 +113,11 @@ fn repo() -> Temp {
     t
 }
 
+/// A commit that main doesn't have and that changes nothing, so there is something to compare.
+fn ahead(cwd: &Path) {
+    git(cwd, &["commit", "-q", "--allow-empty", "-m", "on work"]);
+}
+
 fn text(cwd: &Path) -> String {
     let out = precedent(cwd, &["impact"]);
     assert_eq!(out.code, 0, "{}{}", out.out, out.err);
@@ -333,6 +338,7 @@ fn main_moving_on_does_not_change_what_is_compared() {
     longer_loans(&t);
     commit(t.path(), "main moves on");
     git(t.path(), &["switch", "-q", "work"]);
+    ahead(t.path());
     assert_eq!(
         text(t.path()),
         format!(
@@ -700,7 +706,7 @@ fn impact_in_a_folder_of_a_bigger_repo_reads_that_folders_files() {
     git(t.path(), &["switch", "-q", "-c", "work"]);
     let library = t.path().join("library");
     assert!(
-        text(&library).contains("No decision changed."),
+        text(&library).contains("Nothing to compare: main has all"),
         "{}",
         text(&library)
     );
@@ -782,7 +788,7 @@ fn impact_in_a_hook_reads_the_folder_it_runs_in() {
         entry(2, "Late fees", "None."),
     ]);
     let unchanged = format!(
-        "Compared with {}, where this branch left main.\n\nNo decision changed.\n\nNothing this branch changed cites a decision.\n",
+        "Compared with {}, where this branch left main.\n\nNothing to compare: main has all the work in this folder. To see what cites a decision, run precedent impact 1.\n",
         short(&main, "main")
     );
     std::fs::write(linked.join("DECISIONS.md"), changed).unwrap();
@@ -1317,6 +1323,7 @@ fn a_file_only_moved_is_not_listed_and_one_changed_on_the_way_is() {
 fn becoming_executable_is_not_a_change() {
     use std::os::unix::fs::PermissionsExt;
     let t = repo();
+    ahead(t.path());
     std::fs::set_permissions(
         t.path().join("src/a.py"),
         std::fs::Permissions::from_mode(0o755),
@@ -1347,6 +1354,7 @@ fn odd_file_names_are_listed() {
     commit(t.path(), "names");
     // Moving main this way leaves the files on disk as they were typed.
     git(t.path(), &["branch", "-f", "main", "HEAD"]);
+    ahead(t.path());
     assert_eq!(second(t.path()), NONE);
     t.write("src/o\u{308}.py", citing(1, "newer"));
     assert_eq!(second(t.path()), loans(&code("src/o\u{308}.py")));
@@ -1356,6 +1364,7 @@ fn odd_file_names_are_listed() {
 #[test]
 fn a_file_renamed_only_in_case_and_changed_is_listed() {
     let t = repo_with(|t| t.write("src/casefile.py", citing(1, "old")));
+    ahead(t.path());
     std::fs::rename(
         t.path().join("src/casefile.py"),
         t.path().join("src/CaseFile.py"),
@@ -1383,6 +1392,7 @@ fn a_linked_file_is_listed_only_when_what_it_reaches_changed() {
         symlink("shared/RULES.md", t.path().join("PRODUCT.md")).unwrap();
         symlink("../shared/link.py", t.path().join("src/link.py")).unwrap();
     });
+    ahead(t.path());
     assert_eq!(second(t.path()), NONE);
     t.write("shared/link.py", citing(2, "new"));
     assert_eq!(
@@ -1485,6 +1495,7 @@ fn line_endings_alone_are_not_a_change() {
     let rules = format!("# Rules\r\n\r\n- Two weeks ({}).\r\n", decision(1));
     // Recorded with plain line ends and checked out with the other kind.
     let t = repo();
+    ahead(t.path());
     git(t.path(), &["config", "core.autocrlf", "true"]);
     t.write("src/a.py", format!("# {}\r\n", decision(1)));
     t.write("PRODUCT.md", &rules);
@@ -1492,9 +1503,11 @@ fn line_endings_alone_are_not_a_change() {
     // Recorded with them, before the setting was turned on.
     let t = repo_with(|t| t.write("src/a.py", format!("# {}\r\n", decision(1))));
     git(t.path(), &["config", "core.autocrlf", "true"]);
+    ahead(t.path());
     assert_eq!(second(t.path()), NONE);
     // And with no setting at all.
     let t = repo();
+    ahead(t.path());
     t.write("src/a.py", format!("# {}\r\n", decision(1)));
     assert_eq!(second(t.path()), NONE);
 }
@@ -1534,6 +1547,7 @@ fn settings_for_git_diff_change_nothing() {
 #[test]
 fn a_touched_file_leaves_the_index_alone() {
     let t = repo();
+    ahead(t.path());
     // Touched and not changed, which is what makes `git diff` rewrite the index.
     let file = std::fs::File::options()
         .write(true)
@@ -1566,6 +1580,7 @@ fn a_folder_of_a_bigger_repo_and_a_worktree_list_their_own_files() {
             linked.to_str().unwrap(),
         ],
     );
+    ahead(&linked);
     let library = linked.join("library");
     assert_eq!(second(&library), NONE);
     std::fs::write(library.join("src/a.py"), citing(1, "days = 30")).unwrap();
@@ -1638,6 +1653,7 @@ fn a_link_under_a_linked_folder_counts_as_changed() {
             CONFIG.replace("PRODUCT.md", "docs/rules.md"),
         );
     });
+    ahead(t.path());
     assert_eq!(
         second(t.path()),
         one_to_reread(2, "Late fees", "  records\n    docs/rules.md:1\n")
@@ -1840,4 +1856,82 @@ fn adding_a_pattern_lists_nothing_as_changed_and_moves_places_to_tests() {
     let out = text(t.path());
     assert!(out.contains("  tests\n    src/a_test.py:1\n"), "{out}");
     assert!(!out.contains("  code\n"), "{out}");
+}
+
+fn nothing_to_compare(cwd: &Path, main: &str) -> String {
+    format!(
+        "Compared with {}, where this branch left {main}.\n\nNothing to compare: {main} has all the work in this folder. To see what cites a decision, run precedent impact 1.\n",
+        short(cwd, "HEAD")
+    )
+}
+
+// On main right after a commit, "No decision changed." would read as an all-clear (§11).
+#[test]
+fn impact_says_when_there_is_nothing_to_compare() {
+    let t = repo();
+    git(t.path(), &["switch", "-q", "main"]);
+    assert_eq!(text(t.path()), nothing_to_compare(t.path(), "main"));
+
+    // A branch that main has moved past has nothing of its own either.
+    commit(t.path(), "main moves on");
+    git(t.path(), &["switch", "-q", "work"]);
+    assert_eq!(text(t.path()), nothing_to_compare(t.path(), "main"));
+
+    // A file precedent doesn't list isn't work it could compare.
+    t.write("notes.txt", "Ask about the van.\n");
+    assert_eq!(text(t.path()), nothing_to_compare(t.path(), "main"));
+}
+
+// The real name of the base, which is what a clone calls it.
+#[test]
+fn impact_names_the_base_when_there_is_nothing_to_compare() {
+    let (_source, t) = single_branch("main", &[]);
+    git(
+        t.path(),
+        &["fetch", "-q", "origin", "work:refs/remotes/origin/main"],
+    );
+    assert_eq!(text(t.path()), nothing_to_compare(t.path(), "origin/main"));
+}
+
+#[test]
+fn impact_compares_when_a_listed_file_differs_or_main_lacks_a_commit() {
+    let same = |t: &Temp| {
+        let out = text(t.path());
+        assert!(
+            out.ends_with(
+                "\n\nNo decision changed.\n\nNothing this branch changed cites a decision.\n"
+            ),
+            "{out}"
+        );
+    };
+    // An edited file that cites nothing.
+    let t = repo();
+    t.write("tests/test_b.py", "x = 1\n");
+    commit(t.path(), "more");
+    git(t.path(), &["switch", "-q", "main"]);
+    git(t.path(), &["merge", "-q", "work"]);
+    t.write("tests/test_b.py", "x = 2\n");
+    same(&t);
+
+    // A new file git doesn't know yet, and a deleted one.
+    let t = repo();
+    t.write("src/new.py", "x = 1\n");
+    same(&t);
+    let t = repo();
+    t.write("src/plain.py", "x = 1\n");
+    commit(t.path(), "plain");
+    git(t.path(), &["switch", "-q", "main"]);
+    git(t.path(), &["merge", "-q", "work"]);
+    std::fs::remove_file(t.path().join("src/plain.py")).unwrap();
+    same(&t);
+
+    // The config itself.
+    let t = repo();
+    t.write("precedent.toml", format!("{CONFIG}# Ours.\n"));
+    same(&t);
+
+    // A commit main doesn't have.
+    let t = repo();
+    commit(t.path(), "nothing in it");
+    same(&t);
 }

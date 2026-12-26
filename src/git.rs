@@ -190,6 +190,46 @@ pub(crate) fn base(root: &Path) -> Result<Base, String> {
     }
 }
 
+/// Whether HEAD is the base, and each of `now` and each file the base holds that `listed` accepts
+/// is as it was there. Paths are from `root`. One that can't be compared counts as differing.
+pub(crate) fn untouched(
+    root: &Path,
+    base: &Base,
+    now: BTreeSet<String>,
+    listed: impl Fn(&Path) -> bool,
+) -> Result<bool, String> {
+    if commit(root, "HEAD")?.as_ref() != Some(&base.commit) {
+        return Ok(false);
+    }
+    // Run in `root`, so the names are from there.
+    let out = git(root, &["ls-tree", "-r", "-z", "--name-only", &base.commit])?;
+    if !out.status.success() {
+        return Err(said(&out));
+    }
+    let mut files = now;
+    for name in out.stdout.split(|&b| b == 0).filter(|n| !n.is_empty()) {
+        let Ok(name) = std::str::from_utf8(name) else {
+            return Ok(false);
+        };
+        if listed(Path::new(name)) {
+            files.insert(name.to_string());
+        }
+    }
+    let mut held = BTreeSet::new();
+    for file in &files {
+        match fs::metadata(root.join(file)) {
+            // A submodule or a link to a folder. A submodule's files are in `now`.
+            Ok(meta) if meta.is_dir() => {}
+            // Anything else, such as a named pipe, is never opened.
+            Ok(meta) if meta.is_file() => {
+                held.insert(file.as_str());
+            }
+            _ => return Ok(false),
+        }
+    }
+    Ok(changed(root, &base.commit, &held)?.is_empty())
+}
+
 /// A word a shell takes as it stands, quoted when it has to be.
 fn word(text: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "_./-:".contains(c);
