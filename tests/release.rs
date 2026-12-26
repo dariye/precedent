@@ -34,7 +34,10 @@ fn workflows() -> Vec<(String, String)> {
         fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(folder))
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.ends_with(".yml") || name.ends_with(".yaml"))
+            .filter(|name| {
+                let name = name.to_lowercase();
+                name.ends_with(".yml") || name.ends_with(".yaml")
+            })
             .map(|name| {
                 let text = repo_file(&format!("{folder}/{name}"));
                 (name, text)

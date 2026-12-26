@@ -4,7 +4,7 @@ A release starts from a form on GitHub's Actions page. Pushing a tag does nothin
 
 The dry run has been run, from `main` on 2026-12-26: all four builds passed and nothing was published. A real release, with Homebrew and crates.io, has not been run yet.
 
-Steps marked **maintainer** are done by hand, by the person who owns the repo. Steps marked **automatic** happen on their own. Steps 1, 2, 4, 5, 6, 10 and 11 need the maintainer's own GitHub or crates.io account: they change account or repo settings, make a repo or a token, or publish to crates.io.
+Steps marked **maintainer** are done by hand, by the person who owns the repo. Steps marked **automatic** happen on their own. Steps 1, 2, 4, 5, 6, 10 and 11 need the maintainer's own GitHub or crates.io account: they change account or repo settings, make a repo or a token, or publish to crates.io. Step 7 publishes, so it needs the maintainer's yes, whoever starts it.
 
 ## Once, before the first release
 
@@ -14,7 +14,7 @@ Steps marked **maintainer** are done by hand, by the person who owns the repo. S
 | 2 | Check that the crates.io name is still free, then make the repo public | maintainer | It can be made private again, but copies others made stay. Stars and watchers are lost |
 | 3 | On the Actions page, run the Release workflow from `main` and leave the tag as `dry-run`. Wait for four green builds | maintainer | Nothing to undo |
 | 4 | Create a public repo named `homebrew-tap`, with a README | maintainer | Delete it |
-| 5 | Create a token for the tap and save it as the secret `HOMEBREW_TAP_TOKEN` | maintainer | Revoke the token and delete the secret |
+| 5 | Create a token for the tap and save it as the secret `HOMEBREW_TAP_TOKEN` in this repo, not the tap (Settings, Secrets and variables, Actions) | maintainer | Revoke the token and delete the secret |
 | 6 | Sign in to crates.io and confirm an email address there | maintainer | Nothing to undo |
 
 About step 2: the name on crates.io isn't reserved. `curl -sS -A precedent-release -o /dev/null -w '%{http_code}\n' https://index.crates.io/pr/ec/precedent` prints 404 while it is free. If someone has taken it, stop and choose another name.
@@ -33,7 +33,7 @@ About step 5: the token must be for the tap only. dist passes every secret of th
 
 | # | Step | Who | Undo |
 |---|---|---|---|
-| 7 | Run the name check from step 2 again. If it doesn't print 404, don't release. Check that `gh repo view <owner>/homebrew-tap` and `gh secret list` show the tap and the secret. Then run the Release workflow from `main` with the tag `v0.1.0` | maintainer | Delete the release and the tag. Downloads already made stay with whoever made them |
+| 7 | Run the name check from step 2 again. If it doesn't print 404, don't release. Check that `CHANGELOG.md` on `main` has today's date under 0.1.0, and correct it in a pull request first if it doesn't. Check that `gh repo view <owner>/homebrew-tap` and `gh secret list` show the tap and the secret. Then run the Release workflow from `main` with the tag `v0.1.0` | maintainer | Delete the release and the tag. Downloads already made stay with whoever made them |
 | 8 | Four builds, the GitHub release, the Homebrew formula | automatic | Revert the commit in the tap |
 | 9 | On a clean machine, try the install script, Homebrew and mise, then `precedent init` and `precedent check`. Then try the workflow in `docs/setup.md` in a repo | maintainer | Nothing to undo |
 | 10 | Publish the first version to crates.io by hand (below) | maintainer | **Can't be undone.** `cargo yank` only stops new projects picking it up |
@@ -55,11 +55,14 @@ git switch --detach v0.1.0
 cargo login
 cargo publish --locked
 cargo logout
+git switch main
 ```
 
-Revoke the token on crates.io.
+Revoke the token on crates.io. Then, on a clean machine, run `cargo install precedent --locked` and `precedent --version`, and check that the README on crates.io shows its pictures and that its links open.
 
-For step 11, give crates.io the owner, the repo `precedent`, the workflow file `release.yml` and no environment. It has to be `release.yml`, not `publish-crates.yml`, because crates.io checks the workflow that started the run. From then on no long-lived secret is needed: each run gets a token that stops working when the job ends.
+For step 11, give crates.io the owner, the repo `precedent`, the workflow file `release.yml` and no environment. It has to be `release.yml`, not `publish-crates.yml`, because crates.io checks the workflow that started the run. From then on crates.io needs no long-lived secret: each run gets a token that stops working when the job ends.
+
+Then, in a pull request, replace the second paragraph of this page with the date of the first release.
 
 ## The skills.sh badge
 
@@ -67,11 +70,11 @@ The repo has to be public first. Once `https://skills.sh/b/dariye/precedent` sho
 
 ## Later releases
 
-1. Open a pull request that raises `version` in `Cargo.toml` and in the two places `skill/SKILL.md` names it, and run `cargo build` so `Cargo.lock` follows. A test fails when they disagree. **Maintainer**, or an agent.
-2. After it merges, run the Release workflow from `main` with the matching tag, such as `v0.2.0`. A tag that doesn't match the version is refused. **Maintainer.**
+1. Open a pull request that raises `version` in `Cargo.toml` and in the two places `skill/SKILL.md` names it, and run `cargo build` so `Cargo.lock` follows. A test fails when they disagree. Raise it in the mise line in `docs/setup.md` too. Add an entry for the version, with the release date, to `CHANGELOG.md`: it becomes the release notes, and nothing fails when it is missing. **Maintainer**, or an agent.
+2. After it merges, run the Release workflow from `main` with the matching tag, such as `v0.2.0`. A tag that doesn't match the version is refused. First check that the tap token hasn't expired. **Maintainer.**
 3. The builds, the GitHub release, the Homebrew formula and crates.io. **Automatic.**
 
-`npx skills add` takes the skill from `main`, which can be newer than the released command. So raise the version in the same change as anything the skill needs from a newer command.
+`npx skills add` takes the skill from `main`, which can be newer than the released command. So when the skill needs something from a newer command, raise the version in that same change, and release it next (§24).
 
 A version with a suffix, such as `0.2.0-rc.1`, is marked as a pre-release and goes to neither Homebrew nor crates.io.
 
