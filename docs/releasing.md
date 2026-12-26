@@ -4,7 +4,7 @@ A release starts from a form on GitHub's Actions page. Pushing a tag does nothin
 
 The dry run has been run, from `main` on 2026-12-26: all four builds passed and nothing was published. A real release, with Homebrew and crates.io, has not been run yet.
 
-Steps marked **maintainer** are done by hand, by the person who owns the repo. Steps marked **automatic** happen on their own. Steps 1, 5, 6, 10 and 11, and the picture upload in step 2, need the maintainer's own GitHub or crates.io account.
+Steps marked **maintainer** are done by hand, by the person who owns the repo. Steps marked **automatic** happen on their own. Steps 1, 2, 4, 5, 6, 10 and 11 need the maintainer's own GitHub or crates.io account: they change account or repo settings, make a repo or a token, or publish to crates.io.
 
 ## Once, before the first release
 

@@ -10,4 +10,4 @@ Released 2026-12-27.
 - `coverage` lists the decisions no test cites.
 - Tests beside the code count: `tests` takes file name patterns such as `*_test.go`, and `init` writes them.
 - `init` sets up a repo and adds `check` to its pre-commit hook. `init --beads` also sets up beads, a task tracker.
-- `skill install` installs a skill for writing rules, getting decisions out of an existing project, settling decisions and reviewing RFCs, for Claude Code. `npx skills add dariye/precedent` adds it for other agents.
+- `skill install` installs a skill for writing rules, getting decisions out of an existing project, settling decisions and reviewing RFCs, for Claude Code.
