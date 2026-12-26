@@ -302,7 +302,7 @@ fn clean_variations_passes_outside_any_git_repo_and_counts_what_it_left_out() {
     assert_eq!(out.code, 0, "{}{}", out.out, out.err);
     assert!(
         out.out.contains(
-            "Left out 1 file named by .gitignore, 1 file that isn't text and 1 link to a folder."
+            "Left out 1 file named by .gitignore, 1 file that isn't text, 1 link to a folder and 0 files in the docs/proposals folder."
         ),
         "{}",
         out.out
@@ -741,7 +741,7 @@ fn files_kept_out_because_they_are_rfc_files_are_counted_in_the_summary() {
     let out = run(t.path(), &["check", "--strict"]);
     assert_eq!(out.code, 0, "{}", out.out);
     assert!(
-        out.out.contains("Left out 1 file in the . folder."),
+        out.out.contains("and 1 file in the . folder."),
         "{}",
         out.out
     );
@@ -757,7 +757,7 @@ fn files_kept_out_because_they_are_rfc_files_are_counted_in_the_summary() {
     let out = run(t.path(), &["check", "--strict"]);
     assert_eq!(out.code, 0, "{}", out.out);
     assert!(
-        out.out.contains("Left out 2 files in the rfcs folder."),
+        out.out.contains("and 2 files in the rfcs folder."),
         "{}",
         out.out
     );

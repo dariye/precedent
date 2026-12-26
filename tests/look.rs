@@ -245,7 +245,9 @@ fn check_lists_findings_then_what_it_scanned_then_the_result() {
 Scanned
   DECISIONS.md    0 citations   2 decisions
   src             1 citation    1 file
-Ignored nothing. Left out nothing. Not listed in precedent.toml: rules, rfcs, tests, ignore.
+Ignored nothing.
+Left out nothing.
+Not listed in precedent.toml: rules, rfcs, tests, ignore.
 
 ✗ 1 error, 0 warnings.
 "
@@ -259,7 +261,9 @@ Ignored nothing. Left out nothing. Not listed in precedent.toml: rules, rfcs, te
         "Scanned
   DECISIONS.md    0 citations   2 decisions
   src             1 citation    1 file
-Ignored nothing. Left out 1 file that isn't text. Not listed in precedent.toml: rules, rfcs, tests, ignore.
+Ignored nothing.
+Left out 0 files named by .gitignore, 1 file that isn't text and 0 links to folders.
+Not listed in precedent.toml: rules, rfcs, tests, ignore.
 
 ✓ The links and records hold up. 0 errors, 0 warnings.
 "

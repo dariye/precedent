@@ -59,7 +59,8 @@ Scanned
   rfcs            3 citations   3 RFCs
   src             3 citations   2 files
   tests           1 citation    1 file
-Ignored src/vendor. Left out nothing.
+Ignored src/vendor.
+Left out nothing.
 
 ✓ The links and records hold up. 0 errors, 0 warnings.
 ```
@@ -74,7 +75,9 @@ src/reminders.py:1: error: §4 is cited but DECISIONS.md has no entry 4.
 Scanned
   DECISIONS.md    0 citations   2 decisions
   src             1 citation    1 file
-Ignored nothing. Left out nothing. Not listed in precedent.toml: rules, rfcs, tests, ignore.
+Ignored nothing.
+Left out nothing.
+Not listed in precedent.toml: rules, rfcs, tests, ignore.
 
 ✗ 1 error, 0 warnings.
 ```

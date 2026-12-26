@@ -416,48 +416,50 @@ fn scanned(repo: &Repo) -> Vec<String> {
     lines
 }
 
-/// What was ignored, and what was left out: nothing, or each kind there is some of.
+fn ignored(repo: &Repo) -> String {
+    if repo.ignored.is_empty() {
+        "Ignored nothing.".to_string()
+    } else {
+        format!("Ignored {}.", repo.ignored.join(", "))
+    }
+}
+
+/// "Left out nothing" when every count is zero, or else each count.
 fn left_out(repo: &Repo) -> String {
     let out = &repo.left_out;
-    let mut parts = Vec::new();
-    if out.by_gitignore > 0 {
-        parts.push(format!(
-            "{} named by .gitignore",
-            count(out.by_gitignore, "file")
-        ));
+    let counts = [
+        out.by_gitignore,
+        out.not_text,
+        out.folder_links,
+        out.in_rfcs.unwrap_or(0),
+    ];
+    if counts == [0; 4] {
+        return "Left out nothing.".to_string();
     }
-    if out.not_text > 0 {
-        let are = if out.not_text == 1 { "isn't" } else { "aren't" };
-        parts.push(format!("{} that {are} text", count(out.not_text, "file")));
-    }
-    match out.folder_links {
-        0 => {}
-        1 => parts.push("1 link to a folder".to_string()),
-        n => parts.push(format!("{n} links to folders")),
-    }
-    if let Some(n) = out.in_rfcs.filter(|&n| n > 0) {
+    let are = if out.not_text == 1 { "isn't" } else { "aren't" };
+    let mut parts = vec![
+        format!("{} named by .gitignore", count(out.by_gitignore, "file")),
+        format!("{} that {are} text", count(out.not_text, "file")),
+        if out.folder_links == 1 {
+            "1 link to a folder".to_string()
+        } else {
+            format!("{} links to folders", out.folder_links)
+        },
+    ];
+    if let Some(n) = out.in_rfcs {
         parts.push(format!(
             "{} in the {} folder",
             count(n, "file"),
             repo.rfcs_path
         ));
     }
-    let left = match parts.pop() {
-        None => "nothing".to_string(),
-        Some(last) if parts.is_empty() => last,
-        Some(last) => format!("{} and {last}", parts.join(", ")),
-    };
-    let ignored = if repo.ignored.is_empty() {
-        "Ignored nothing.".to_string()
-    } else {
-        format!("Ignored {}.", repo.ignored.join(", "))
-    };
-    format!("{ignored} Left out {left}.")
+    let last = parts.pop().unwrap_or_default();
+    format!("Left out {} and {last}.", parts.join(", "))
 }
 
 fn summary(repo: &Repo) -> Vec<String> {
     let mut summary = scanned(repo);
-    let mut unread = left_out(repo);
+    let mut unread = vec![ignored(repo), left_out(repo)];
     let config = &repo.config;
     let missing: Vec<&str> = [
         ("rules", config.rules.is_none()),
@@ -471,12 +473,12 @@ fn summary(repo: &Repo) -> Vec<String> {
     .map(|(key, _)| key)
     .collect();
     if !missing.is_empty() {
-        unread.push_str(&format!(
-            " Not listed in precedent.toml: {}.",
+        unread.push(format!(
+            "Not listed in precedent.toml: {}.",
             missing.join(", ")
         ));
     }
-    summary.push(paint(QUIET, unread));
+    summary.extend(unread.into_iter().map(|line| paint(QUIET, line)));
     summary
 }
 

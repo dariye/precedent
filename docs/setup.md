@@ -101,7 +101,9 @@ Scanned
   DECISIONS.md    0 citations   1 decision
   src             1 citation    1 file
   tests           1 citation    1 file
-Ignored nothing. Left out nothing. Not listed in precedent.toml: rfcs, ignore.
+Ignored nothing.
+Left out nothing.
+Not listed in precedent.toml: rfcs, ignore.
 
 ✓ The links and records hold up. 0 errors, 0 warnings.
 ```
