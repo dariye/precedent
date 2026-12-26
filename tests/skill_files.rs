@@ -512,11 +512,6 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "Nothing records what was dropped. If there was an earlier round, say so and ask what to leave out before you show the list.",
-        "dropped ones aren't silently listed again",
-    ),
-    (
-        "references/adopt.md",
         "Before you write, show the user the rule, and anything in the entry that says more than the restated line. Write them on a yes.",
         "the user sees each rule line, and any text that says more",
     ),
@@ -699,6 +694,41 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/handoff.md",
         "`- None, the user said.` is no example.",
         "an answer of none lists no example",
+    ),
+    (
+        "references/adopt.md",
+        "If there is a `precedent/dropped.md`, leave out what it lists.",
+        "a later round leaves out what was dropped",
+    ),
+    (
+        "references/adopt.md",
+        "Raise one again only if its source has changed since that date or a new goal touches it, and then say it was dropped before.",
+        "a dropped one comes back only for a reason, and says so",
+    ),
+    (
+        "references/adopt.md",
+        "For each one the user drops, add a line to `precedent/dropped.md`: the date, what it was in a few words and where you found it",
+        "each dropped one is recorded",
+    ),
+    (
+        "references/adopt.md",
+        "Commit it with the rest.",
+        "the list of dropped ones is committed",
+    ),
+    (
+        "references/adopt.md",
+        "A drop means don't record this, not that it may be removed.",
+        "a drop is never read as leave to remove",
+    ),
+    (
+        "references/formats.md",
+        "A drop means don't record this, not that it may be removed.",
+        "the list of dropped ones says what a drop means",
+    ),
+    (
+        "SKILL.md",
+        "What the user drops goes on a list, so it isn't asked again.",
+        "the job says that drops are kept",
     ),
 ];
 

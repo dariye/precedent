@@ -157,3 +157,10 @@ One line for each review or comparison: the date, the commit it read, how many f
 ```text precedent/continuity.log
 2026-03-20 5d6e7f8 2 findings, 0 serious
 ```
+
+What `adopt` was told to drop, one line each under a first line that says what the list is:
+
+```text precedent/dropped.md
+Not decisions: nothing here can be cited. A drop means don't record this, not that it may be removed.
+2026-03-04 Late fees, docs/loans.md:12
+```

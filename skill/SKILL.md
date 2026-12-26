@@ -78,7 +78,7 @@ Interview for a new product, or fill what is missing: `references/product.md`. W
 
 ### adopt
 
-Get the decisions out of a project that already exists: `references/adopt.md`. Write only what the user keeps.
+Get the decisions out of a project that already exists: `references/adopt.md`. Write only what the user keeps. What the user drops goes on a list, so it isn't asked again.
 
 ### decide [topic]
 
