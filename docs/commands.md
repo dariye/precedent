@@ -32,7 +32,7 @@ In CI, run precedent check. On pull requests, also run precedent impact, with fu
 CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
-When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks the files as they are on disk, not only what you staged, so CI should run `precedent check` too.
+When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks what is staged, and CI should run `precedent check` too.
 
 `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git.
 

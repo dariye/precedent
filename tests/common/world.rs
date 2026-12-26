@@ -44,7 +44,7 @@ impl World {
         // The last three are shells a machine may not have.
         let needed = [
             "git", "sh", "env", "mkdir", "mkfifo", "bash", "awk", "sed", "cat", "tail", "dirname",
-            "readlink",
+            "readlink", "mktemp", "rm",
         ];
         for tool in needed.into_iter().chain(["dash", "ksh", "zsh"]) {
             match find(tool) {

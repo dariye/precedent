@@ -18,37 +18,49 @@ struct Block {
 
 /// The block, for the top of a repo or, printed only, for a folder inside one.
 ///
-/// It is quiet on a pass. `-e` and `-L` rather than `-f`, so that a `precedent.toml` that is a
-/// folder or a broken link reaches `check` and stops the commit.
+/// It checks a copy of what is staged, because that is what the commit will hold, and is quiet on
+/// a pass. `ls-files` rather than a test for a file, so that a staged `precedent.toml` that is a
+/// folder or a broken link reaches `check` and stops the commit. The `trap` is inside `$(...)`,
+/// so it leaves alone any trap the rest of the hook sets.
 fn block(folder: Option<&str>) -> Block {
     let mark = folder.map(|f| format!(" in {f}")).unwrap_or_default();
     let begin = format!("# >>> precedent{mark}");
     let end = format!("# <<< precedent{mark}");
     let checks = folder.map(|f| format!(" in {f}")).unwrap_or_default();
-    let toml = folder.map_or("precedent.toml".to_string(), |f| {
-        format!("{}/precedent.toml", quoted(f))
+    let toml = folder.map_or("./precedent.toml".to_string(), |f| {
+        format!("./{}/precedent.toml", quoted(f))
     });
-    let enter = folder.map_or(String::new(), |f| format!("cd ./{} && ", quoted(f)));
+    let enter = folder.map_or(String::new(), |f| format!("/{}", quoted(f)));
     let none = match folder {
-        None => "echo \"precedent: no precedent.toml on this branch, so nothing was checked.\""
-            .to_string(),
+        None => {
+            "echo \"precedent: no precedent.toml is staged or committed, so nothing was checked.\""
+                .to_string()
+        }
         Some(f) => format!(
             "printf '%s\\n' {}",
             quoted(&format!(
-                "precedent: no {f}/precedent.toml on this branch, so nothing was checked."
+                "precedent: no {f}/precedent.toml is staged or committed, so nothing was checked."
             ))
         ),
     };
     let text = format!(
         r#"{begin}
-# Added by precedent init. Checks the decisions{checks} and what cites them before each commit.
-if [ ! -e {toml} ] && [ ! -L {toml} ]; then
+# Added by precedent init. Checks the staged decisions{checks} and what cites them before each commit.
+if ! git ls-files --error-unmatch -- {toml} >/dev/null 2>&1; then
   {none} >&2
 elif ! command -v precedent >/dev/null 2>&1; then
   echo "precedent: not installed, so nothing was checked." >&2
-elif ! precedent_out=$({enter}precedent check 2>&1); then
+elif ! precedent_out=$(
+  exec 2>&1
+  precedent_dir=$(mktemp -d "${{TMPDIR:-/tmp}}/precedent.XXXXXX") &&
+    trap 'rm -rf "$precedent_dir"' EXIT && trap 'exit 1' HUP INT TERM &&
+    git checkout-index -a --prefix="$precedent_dir/" ||
+    {{ echo "precedent: couldn't copy what is staged."; exit 1; }}
+  (cd "$precedent_dir"{enter} && precedent check)
+); then
   printf '%s\n' "$precedent_out" >&2
   echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
+  echo "precedent checks what is staged, so git add your fix before you commit again." >&2
   exit 1
 fi
 {end}

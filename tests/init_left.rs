@@ -519,6 +519,12 @@ fn printed_lines_work(w: &World, folder: &str) {
     let clean = commit();
     assert_eq!(clean.code, 0, "{}", clean.both());
     assert!(!clean.both().contains("precedent"), "{}", clean.both());
+    // What is staged is checked, whatever the disk says.
+    w.write(&format!("{folder}/src/bad.py"), format!("# See §{}\n", 99));
+    w.git(&["add", "-A"]);
+    fs::remove_file(w.repo().join(folder).join("src/bad.py")).unwrap();
+    let held = w.run_in(&w.repo(), "git", &["commit", "-q", "-m", "change"]);
+    assert_ne!(held.code, 0, "{}", held.both());
     w.write(&format!("{folder}/src/bad.py"), format!("# See §{}\n", 99));
     let stopped = commit();
     assert_ne!(stopped.code, 0, "{}", stopped.both());
