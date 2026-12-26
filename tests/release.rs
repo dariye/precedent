@@ -119,6 +119,22 @@ fn a_release_builds_for_mac_and_linux_on_both_chips() {
     );
 }
 
+/// What the README says about building it is what Cargo and the compiler hold people to.
+#[test]
+fn the_readme_names_the_oldest_rust_and_the_systems() {
+    let manifest: toml::Table = repo_file("Cargo.toml").parse().unwrap();
+    let oldest = manifest["package"]["rust-version"].as_str().unwrap();
+    let readme = repo_file("README.md");
+    assert!(
+        readme.contains(&format!("Rust {oldest} or newer")),
+        "{oldest}"
+    );
+    assert!(readme.contains("Mac and Linux only"));
+    let lib = repo_file("src/lib.rs");
+    assert!(lib.contains("#[cfg(not(any(target_os = \"macos\", target_os = \"linux\")))]"));
+    assert!(lib.contains("compile_error!(\"precedent runs on Mac and Linux only for now.\");"));
+}
+
 /// The release pull request takes this test out with the line it guards.
 #[test]
 fn crates_io_is_locked_until_the_first_release() {

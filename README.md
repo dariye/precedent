@@ -41,6 +41,8 @@ When many people and agents build one product, decisions often don't reach whoev
 
 These work from the first release. Until then, [build it from source](#build-from-source).
 
+precedent runs on Mac and Linux only for now. Building it needs Rust 1.88 or newer.
+
 On Mac or Linux:
 
 ```
