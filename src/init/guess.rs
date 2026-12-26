@@ -84,14 +84,15 @@ const TEST_NAMES: [&str; 5] = [
     "*_test.py",
 ];
 
-/// The patterns that match a file `check` would read in the code folders, so its first run passes.
+/// The patterns that match a file in the code folders that `check` would read and a clone would have,
+/// so its first run passes here and in CI.
 /// No record file is ever in one of them: records are looked for only at the root and in `docs`.
-fn patterns(root: &Path, code: &[String]) -> Vec<String> {
+fn patterns(root: &Path, code: &[String], listing: &BTreeSet<PathBuf>) -> Vec<String> {
     let code: Vec<PathBuf> = code.iter().map(PathBuf::from).collect();
     let files: Vec<PathBuf> = files::scan(root, &code, &[])
         .files
         .into_iter()
-        .filter(|f| !files::is_folder_link(&root.join(f)))
+        .filter(|f| listing.contains(f) && !files::is_folder_link(&root.join(f)))
         .collect();
     TEST_NAMES
         .into_iter()
@@ -314,7 +315,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     }
 
     let mut test_items = folders.tests.clone();
-    test_items.extend(patterns(root, &folders.code));
+    test_items.extend(patterns(root, &folders.code, &listing));
 
     let mut toml = String::new();
     let some_list = |v: &[String]| (!v.is_empty()).then(|| list(v));

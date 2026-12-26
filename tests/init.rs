@@ -436,3 +436,21 @@ fn a_test_file_that_check_would_not_read_gives_no_pattern() {
     assert!(toml.contains("\ntests = [\"tests\"]\n"), "{toml}");
     check_passes(&w);
 }
+
+// What only this clone ignores isn't in the next one, so no pattern may rest on it (§23).
+#[test]
+fn a_test_file_that_git_ignores_gives_no_pattern() {
+    let w = World::new("excluded");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.go", "x\n");
+    w.write("tests/test_a.py", "x\n");
+    w.write("src/scratch/a_test.go", "x\n");
+    w.write(".git/info/exclude", "scratch/\n");
+    ok(&w.init());
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("\ntests = [\"tests\"]\n"), "{toml}");
+    // As a fresh clone would see it.
+    fs::remove_dir_all(w.repo().join("src/scratch")).unwrap();
+    check_passes(&w);
+}

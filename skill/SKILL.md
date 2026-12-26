@@ -37,7 +37,7 @@ Beads is optional, used where there is a `.beads` folder. `precedent init --bead
 - A decision says what was chosen and why. Leave out how it's built: the code is the record of that.
 - A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision. The guide is the exception (see "With a guide").
 - When a decision changes, rewrite its entry in place, dated that day, and every rule that relied on it, in the same change. No superseded marks or amendment notes: git keeps the history. Then run `precedent impact N` and check every place it lists.
-- When you create the rules file, the RFC folder, or the first code or test folder, or the first test file beside the code, add its line to `precedent.toml` in the same change (`precedent init` leaves it commented out). Otherwise `precedent check` passes without reading it.
+- When you create the rules file, the RFC folder or the first code or test folder, add its line to `precedent.toml` in the same change (`precedent init` leaves it commented out). Otherwise `precedent check` passes without reading it. For the first test file beside the code, add a pattern to `tests`.
 - Never invent a fact, or a rule nobody settled. Blank beats plausible: leave it open.
 - After rewriting a section, read the whole section again. Old sentences survive.
 - Put the reason beside each citation in code, and ask for it where it is missing.

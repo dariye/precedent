@@ -288,7 +288,23 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
     }
 }
 
-fn unread_record(rel: &str, why: &str, problems: &mut Vec<Finding>) -> Option<String> {
+/// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip.
+fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String> {
+    let why = match load_file(&root.join(rel)) {
+        Decoded::Text(text) => return Some(text),
+        Decoded::NotText => {
+            problems.push(problem(
+                "unreadable-file",
+                rel,
+                None,
+                format!("{rel} has a zero byte, so it isn't text and its citations can't be read."),
+                "Save it as plain text, or take it out of precedent.toml.",
+            ));
+            return None;
+        }
+        Decoded::NotUtf8 => NOT_UTF8.to_string(),
+        Decoded::Failed(why) => why,
+    };
     problems.push(problem(
         "unreadable-file",
         rel,
@@ -296,21 +312,6 @@ fn unread_record(rel: &str, why: &str, problems: &mut Vec<Finding>) -> Option<St
         format!("The file can't be read: {why}."),
         "Save it as UTF-8 text, or take it out of precedent.toml.",
     ));
-    None
-}
-
-/// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip.
-fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String> {
-    let (text, fix) = match load_file(&root.join(rel)) {
-        Decoded::Text(text) => return Some(text),
-        Decoded::NotText => (
-            format!("{rel} has a zero byte, so it isn't text and its citations can't be read."),
-            "Save it as plain text, or take it out of precedent.toml.",
-        ),
-        Decoded::NotUtf8 => return unread_record(rel, NOT_UTF8, problems),
-        Decoded::Failed(why) => return unread_record(rel, &why, problems),
-    };
-    problems.push(problem("unreadable-file", rel, None, text, fix));
     None
 }
 
@@ -468,7 +469,7 @@ fn pattern_problem(
         )
     } else if !matched && !quiet {
         (
-            format!("No file under the code paths has a name like {written}."),
+            format!("No file that check reads under the code paths has a name like {written}."),
             "Correct it, or take it out of precedent.toml. Only * is special, and it is compared with the file's name, not its folder.",
         )
     } else {
@@ -595,14 +596,9 @@ fn read_folders(
         count(label(listed), held.map(|(_, n)| *n).collect())
     };
     let mut folders: Vec<Folder> = present.code.iter().map(|p| under(p)).collect();
-    // A code path that is missing, or a folder in one that can't be read, may hold the matches.
-    let quiet = present.code.len() < config.code.iter().flatten().count()
-        || scan.errors.iter().any(|e| {
-            present
-                .code
-                .iter()
-                .any(|c| e.path.starts_with(c) || c.starts_with(&e.path))
-        });
+    // A code path that is missing, or a folder that can't be read, may hold the matches.
+    let quiet =
+        present.code.len() < config.code.iter().flatten().count() || !scan.errors.is_empty();
     for item in config.tests.iter().flatten() {
         if !files::is_pattern(&item.path) {
             let path = files::normal(&item.path);

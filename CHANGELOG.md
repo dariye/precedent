@@ -8,5 +8,6 @@ Not released yet.
 - `impact` lists what to reread when a branch changes a decision, or changes code that cites one.
 - `status` shows the decisions and RFCs, as text or JSON.
 - `coverage` lists the decisions no test cites.
+- Tests beside the code count: `tests` takes file name patterns such as `*_test.go`, and `init` writes them.
 - `init` sets up a repo and adds `check` to its pre-commit hook.
 - `skill install` installs a skill for writing rules, settling decisions and reviewing RFCs.

@@ -165,7 +165,7 @@ fn a_pattern_that_matches_nothing_is_an_error_at_its_line() {
     );
     assert_eq!(
         found.problem,
-        "No file under the code paths has a name like *_tset.go."
+        "No file that check reads under the code paths has a name like *_tset.go."
     );
     assert_eq!(
         found.fix,
