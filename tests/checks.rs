@@ -1076,3 +1076,247 @@ fn a_decisions_file_with_no_entry_leaves_other_errors_alone() {
         "{found:#?}"
     );
 }
+
+/// What a merge that stopped leaves behind, around two versions of a line.
+fn unfinished(ours: &str, theirs: &str) -> String {
+    format!("<<<<<<< HEAD\n{ours}\n=======\n{theirs}\n>>>>>>> longer-loans\n")
+}
+
+// One error for the file, and nothing else about it or about what depends on it (§18).
+#[test]
+fn an_unfinished_merge_in_a_record_is_one_error_on_its_first_marker() {
+    let t = repo(&[
+        ("PRODUCT.md", "# Rules\n"),
+        ("rfcs/README.md", "| RFC |\n| --- |\n| 0001 |\n"),
+        ("rfcs/0001-a.md", "- **Status**: Draft\n"),
+        ("src/b.py", &format!("# {}\n", decision(1))),
+    ]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    // Each side cites a decision that isn't there, and the entries have no date.
+    let both = unfinished(
+        &format!("## 1. Loan length: **{}**", decision(8)),
+        &format!("## 1. Loan length: **{}**", decision(9)),
+    );
+    for file in [
+        "PRODUCT.md",
+        "DECISIONS.md",
+        "rfcs/0001-a.md",
+        "rfcs/README.md",
+    ] {
+        let t2 = Temp::new("merge");
+        copy_dir(t.path(), t2.path());
+        t2.write(file, format!("# Title\n\n{both}"));
+        let found = findings(&t2);
+        one(&found, "unfinished-merge", file);
+        assert_eq!(found[0].level, Level::Error, "{file}");
+        assert_eq!(found[0].line, Some(3), "{file}");
+        assert_eq!(found[0].problem, "The file has an unfinished merge.");
+        assert_eq!(
+            found[0].fix,
+            "Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines."
+        );
+    }
+}
+
+// Git's third marker needs nothing of its own, and Windows line ends hide none of them.
+#[test]
+fn an_unfinished_merge_is_found_in_every_form_git_leaves() {
+    let with_base = "<<<<<<< HEAD\nTwo.\n||||||| 1a2b3c4\nOne.\n=======\nThree.\n>>>>>>> work\n";
+    let opens_a_block = "<<<<<<< HEAD\n```js\n=======\n```sh\n>>>>>>> work\nx\n```\n";
+    for text in [
+        with_base.to_string(),
+        with_base.replace('\n', "\r\n"),
+        opens_a_block.to_string(),
+    ] {
+        let t = repo(&[("DECISIONS.md", &text)]);
+        one(&findings(&t), "unfinished-merge", "DECISIONS.md");
+    }
+}
+
+// Markers shown as an example, a heading underlined with =, and less than all three pass.
+#[test]
+fn what_only_looks_like_an_unfinished_merge_passes() {
+    let example = unfinished("Two weeks.", "Three weeks.");
+    let cases = [
+        format!("```\n{example}```\n"),
+        format!("~~~text\n{example}~~~\n"),
+        "Loans\n=======\n\nTwo weeks.\n".to_string(),
+        "<<<<<<< HEAD\n\nLoans\n=======\n".to_string(),
+        "=======\n>>>>>>> work\n<<<<<<< HEAD\n".to_string(),
+        "<<<<<<< HEAD\n>>>>>>> work\n".to_string(),
+        "<<<<<<<\n=======\n>>>>>>>\n".to_string(),
+        "<<<<<<< HEAD\nLoans\n>>>>>>> work\n".to_string(),
+        "<<<<<<< HEAD\nLoans\n========\n>>>>>>> work\n".to_string(),
+        "<<<<<<<<<<<<\n=======\n>>>>>>> work\n".to_string(),
+        "<<<<<<< HEAD\n=======\n>>>>>>>>>>>>\n".to_string(),
+    ];
+    for text in cases {
+        let t = repo(&[("PRODUCT.md", &text)]);
+        t.write(
+            "precedent.toml",
+            "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\n",
+        );
+        let found = findings(&t);
+        assert!(found.is_empty(), "{text:?}: {found:#?}");
+    }
+}
+
+// One error for a folder where a file goes, and no advice about encodings (§18).
+#[test]
+fn a_folder_given_as_decisions_or_rules_says_it_is_a_folder() {
+    let cases = [
+        (
+            "decisions = \"doc/adr\"\ncode = [\"src\"]\n",
+            "The decisions path doc/adr is a folder, not a file.",
+            "precedent reads one file. Write the decisions that still hold in one, such as DECISIONS.md, and point decisions at it.",
+            1,
+        ),
+        (
+            "decisions = \"DECISIONS.md\"\nrules = \"doc/adr\"\ncode = [\"src\"]\n",
+            "The rules path doc/adr is a folder, not a file.",
+            "Point rules at one file, or take it out of precedent.toml.",
+            2,
+        ),
+    ];
+    for (config, problem, fix, line) in cases {
+        let t = repo(&[("doc/adr/0001-loans.md", "# Loans\n")]);
+        t.write("precedent.toml", config);
+        let found = findings(&t);
+        one(&found, "folder-path", "precedent.toml");
+        assert_eq!(found[0].line, Some(line), "{config}");
+        assert_eq!(found[0].problem, problem);
+        assert_eq!(found[0].fix, fix);
+    }
+}
+
+// `decisions` is required, so advice to take it out of precedent.toml would lead to exit 2 (§18).
+#[test]
+fn no_fix_for_the_decisions_file_says_to_take_it_out_of_the_config() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let mode = |path: &std::path::Path, mode: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let fix = |t: &Temp| {
+        let found = findings(t);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(!found[0].fix.contains("take it out"), "{found:#?}");
+        found[0].fix.clone()
+    };
+    let missing = "Create it, or point decisions at your file of numbered entries.";
+
+    let t = repo(&[]);
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    assert_eq!(fix(&t), missing);
+    // A link to nothing.
+    symlink("nowhere.md", t.path().join("DECISIONS.md")).unwrap();
+    assert_eq!(fix(&t), missing);
+
+    let t = repo(&[]);
+    t.write("DECISIONS.md", b"a\0");
+    assert_eq!(fix(&t), "Save it as plain text.");
+    t.write("DECISIONS.md", b"# caf\xe9\n");
+    assert_eq!(fix(&t), "Save it as UTF-8 text.");
+    t.write(
+        "DECISIONS.md",
+        unfinished("## 1. A: **b**", "## 1. A: **c**"),
+    );
+    fix(&t);
+    t.write("doc/adr/0001-loans.md", "# Loans\n");
+    t.write("precedent.toml", "decisions = \"doc/adr\"\n");
+    fix(&t);
+
+    // Behind a folder that can't be entered, and then a file that can't be opened.
+    let t = repo(&[("docs/log.md", DECISIONS)]);
+    t.write("precedent.toml", "decisions = \"docs/log.md\"\n");
+    mode(&t.path().join("docs"), 0o000);
+    if std::fs::read(t.path().join("docs/log.md")).is_ok() {
+        mode(&t.path().join("docs"), 0o755);
+        return; // running as root
+    }
+    let behind = fix(&t);
+    mode(&t.path().join("docs"), 0o755);
+    assert_eq!(
+        behind,
+        "Fix the permissions on it and the folders above it."
+    );
+    mode(&t.path().join("docs/log.md"), 0o000);
+    assert_eq!(fix(&t), "Fix its permissions.");
+
+    // A file where a folder should be, and a named pipe.
+    let point = "Point decisions at your file of numbered entries.";
+    let t = repo(&[("PRODUCT.md", "# Rules\n")]);
+    t.write("precedent.toml", "decisions = \"PRODUCT.md/x.md\"\n");
+    assert_eq!(fix(&t), point);
+    let t = repo(&[]);
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    pipe(&t.path().join("DECISIONS.md"));
+    assert_eq!(fix(&t), point);
+}
+
+fn pipe(at: &std::path::Path) {
+    let made = std::process::Command::new("mkfifo")
+        .arg(at)
+        .status()
+        .unwrap();
+    assert!(made.success());
+}
+
+// The advice is about what is wrong, and never to take out what precedent.toml doesn't name (§18).
+#[test]
+fn a_record_that_cannot_be_opened_says_what_to_do_about_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let config =
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n";
+    let records = || {
+        let t = repo(&[
+            ("PRODUCT.md", "# Rules\n"),
+            ("rfcs/README.md", "| RFC |\n| --- |\n| 0001 |\n"),
+            ("rfcs/0001-a.md", "- **Status**: Draft\n"),
+        ]);
+        t.write("precedent.toml", config);
+        t
+    };
+    let cases = [
+        (
+            "PRODUCT.md",
+            "Fix its permissions, or take it out of precedent.toml.",
+            "Make it a file that can be read, or take it out of precedent.toml.",
+            "Save it as plain text, or take it out of precedent.toml.",
+        ),
+        (
+            "rfcs/0001-a.md",
+            "Fix its permissions.",
+            "Make it a file that can be read.",
+            "Save it as plain text.",
+        ),
+        (
+            "rfcs/README.md",
+            "Fix its permissions.",
+            "Make it a file that can be read.",
+            "Save it as plain text.",
+        ),
+    ];
+    for (file, locked, other, zero) in cases {
+        let fix = |t: &Temp| {
+            let found = findings(t);
+            one(&found, "unreadable-file", file);
+            found[0].fix.clone()
+        };
+        let t = records();
+        t.write(file, b"a\0");
+        assert_eq!(fix(&t), zero);
+        std::fs::remove_file(t.path().join(file)).unwrap();
+        pipe(&t.path().join(file));
+        assert_eq!(fix(&t), other);
+        let t = records();
+        let path = t.path().join(file);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&path).is_ok() {
+            return; // running as root
+        }
+        assert_eq!(fix(&t), locked);
+    }
+}

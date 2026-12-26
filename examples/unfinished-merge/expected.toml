@@ -1,0 +1,10 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unfinished-merge"
+level = "error"
+file = "rfcs/0015-holds.md"
+line = 3
+problem = "The file has an unfinished merge."
+fix = "Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines."

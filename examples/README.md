@@ -69,6 +69,8 @@ A test matches both results, `kind`, `level`, `file` and `line` exactly, and all
 | `unknown-decision-inside-range` | a decision in the middle of a range doesn't exist | error |
 | `no-decisions` | `precedent.toml` points at a decisions file with no numbered entry, and decisions are cited | error |
 | `unmatched-test-pattern` | `tests` holds a file name pattern that matches no file | error |
+| `folder-as-decisions` | `precedent.toml` gives a folder as the decisions file | error |
+| `unfinished-merge` | an RFC still has the markers of an unfinished merge | error |
 
 ## What `clean` keeps quiet about
 
