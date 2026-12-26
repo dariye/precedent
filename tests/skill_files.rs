@@ -220,6 +220,11 @@ const RULES: &[(&str, &str, &str)] = &[
     ("SKILL.md", "Never skip a git hook.", "no hook is skipped"),
     (
         "SKILL.md",
+        "tell the user to update the older one: precedent itself, or the skill",
+        "a version mismatch can mean the command is the old one",
+    ),
+    (
+        "SKILL.md",
         "Stop. A draft isn't built, and you don't accept it in this session.",
         "a draft isn't built",
     ),

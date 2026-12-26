@@ -18,7 +18,7 @@ The `precedent` command gives the facts and you supply the judgement. Don't coun
 ## Start here
 
 1. Look for `precedent.toml` in this folder, then in each folder above it up to the top of the git repo. Work from the first folder that has one.
-2. Run `precedent --version`. If precedent isn't installed, stop and say that the Install section of precedent's README tells how to get it. If the version isn't 0.1.0, tell the user to run `precedent skill install`, or to install the skill again the way they did.
+2. Run `precedent --version`. If precedent isn't installed, stop and say that the Install section of precedent's README tells how to get it. If the version isn't 0.1.0, tell the user to update the older one: precedent itself, or the skill, with `precedent skill install` or the way they installed it.
 3. If none of those folders has one, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. It writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`. It never replaces a file. Read what it prints.
 4. Run `precedent status --json`. If it fails, show its message and fix that first. Don't run `precedent init` to get past it.
 5. If there is a `storyboard/` folder, or a `TODO(decide)` mark in the rules file, ask once whether to carry them over: `git mv` its logs to `precedent/`, `git rm` its `README.md`, which `handoff` replaces, and turn each mark into a `**Proposed**` line. An old review counts only as any review does.

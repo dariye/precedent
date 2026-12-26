@@ -175,7 +175,7 @@ impl Target<'_> {
     fn link(&self, path: &Path) -> String {
         let target = fs::read_link(path).unwrap_or_default();
         format!(
-            "{} is a link to {}, so nothing was changed. Remove the link, {AGAIN} The files it points to stay as they are.",
+            "{} is a link to {}, so nothing was changed. Remove the link, {AGAIN} The files it points to stay as they are. If you installed it with npx skills add, run that again instead.",
             self.shown(path),
             target.display()
         )

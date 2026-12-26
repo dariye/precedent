@@ -105,7 +105,7 @@ fn in_the_way(path: &str) -> String {
 
 fn linked(path: &str, target: &Path) -> String {
     format!(
-        "{path} is a link to {}, so nothing was changed. Remove the link, then run precedent skill install again. The files it points to stay as they are.",
+        "{path} is a link to {}, so nothing was changed. Remove the link, then run precedent skill install again. The files it points to stay as they are. If you installed it with npx skills add, run that again instead.",
         target.display()
     )
 }
