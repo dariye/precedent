@@ -165,8 +165,11 @@ fn dist_checks_the_release_workflow() {
     let config: toml::Table = repo_file("dist-workspace.toml").parse().unwrap();
     assert!(config["dist"].get("allow-dirty").is_none());
     let manifest: toml::Table = repo_file("Cargo.toml").parse().unwrap();
-    let metadata = &manifest["package"]["metadata"]["dist"];
-    assert!(metadata.get("allow-dirty").is_none());
+    // Cargo.toml needs no dist table, but one could hold the setting too.
+    let metadata = manifest["package"]
+        .get("metadata")
+        .and_then(|m| m.get("dist"));
+    assert!(metadata.and_then(|d| d.get("allow-dirty")).is_none());
 }
 
 #[test]

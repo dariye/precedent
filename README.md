@@ -13,7 +13,7 @@
 
 precedent links your code to the decisions behind it. Change a decision, and it lists every place that cites it. Delete one that is still in use, and your next commit stops. It is for projects where agents write much of the code, and what you decided doesn't always reach them.
 
-**Status:** released, at version 0.1.0. [Install it](#install).
+**Status:** new. Things may change before 1.0. [Install it](#install).
 
 ## See it
 
