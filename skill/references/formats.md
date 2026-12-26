@@ -133,7 +133,7 @@ A member may renew a loan twice on the library's site.
 
 - The list at the top holds only Status, Decision and Built. Every `§N` in it is read as a decision the RFC became, so name other decisions in the text.
 - Status is Draft, Accepted or Refused. A withdrawn RFC is Refused, with the reason.
-- Add Decision when it is accepted. Add `Built:` in the change that finishes the work, with the date and what shipped.
+- Add Decision when it is accepted. Add or update `Built:` in the change that finishes the work or a part of it, with the date and what shipped.
 
 ## The RFC index
 

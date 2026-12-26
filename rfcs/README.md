@@ -1,6 +1,6 @@
 # RFCs
 
-Proposals that change `PRODUCT.md` or `DECISIONS.md`. A draft is a proposal, not permission to build.
+Proposals that change `PRODUCT.md` or `DECISIONS.md`. A draft is a proposal, not permission to build. An accepted one keeps its text: where it disagrees with those two files, they win.
 
 | RFC | Title | Status | Decision |
 | --- | --- | --- | --- |

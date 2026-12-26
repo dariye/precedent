@@ -225,6 +225,16 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
+        "If the skill is the newer one and no newer precedent is out yet, say so and go on.",
+        "a skill newer than any released precedent doesn't stop the work",
+    ),
+    (
+        "SKILL.md",
+        "adds or updates its `Built:` line, and the reviewer checks that it is true.",
+        "somebody confirms what an RFC says was built",
+    ),
+    (
+        "SKILL.md",
         "Stop. A draft isn't built, and you don't accept it in this session.",
         "a draft isn't built",
     ),
