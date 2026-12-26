@@ -1,0 +1,10 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "folder-path"
+level = "error"
+file = "precedent.toml"
+line = 2
+problem = "The decisions path src is a folder, not a file."
+fix = "Point decisions at your file of numbered entries."

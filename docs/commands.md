@@ -81,7 +81,7 @@ Check: 0 errors, 0 warnings.
 
 ## impact
 
-`precedent impact` lists what to reread before you merge. It compares your files with the commit where the branch left main, so work you haven't committed counts too. On main it sees only work that main doesn't have yet, so run it before you commit or push there. When there is nothing of its own to compare, it says so instead of saying that no decision changed. After that, use `precedent impact 1` with the decision's number. If it can't find main, it says what to do.
+`precedent impact` lists what to reread before you merge. It compares your files with the commit where the branch left main, so work you haven't committed counts too. On main it sees only work that main doesn't have yet, so run it before you commit or push there. After that, use `precedent impact 1` with the decision's number. When there is nothing of its own to compare, it says so instead of saying that no decision changed. If it can't find main, it says what to do.
 
 - First, it lists every place citing a decision your branch changed, so you can check that each still holds.
 - Then it lists the decisions cited by what else your branch changed, so you can check that each change still does what they say.
