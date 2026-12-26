@@ -1059,7 +1059,10 @@ fn a_missing_or_damaged_decisions_file_is_not_called_empty() {
 fn a_decisions_file_with_no_entry_leaves_other_errors_alone() {
     let t = repo(&[
         ("DECISIONS.md", "# Decisions\n"),
-        ("src/b.py", &format!("# {} and {}\n", rfc("0009"), decision(1))),
+        (
+            "src/b.py",
+            &format!("# {} and {}\n", rfc("0009"), decision(1)),
+        ),
     ]);
     let found = findings(&t);
     let kinds: Vec<&str> = found.iter().map(|f| f.kind).collect();

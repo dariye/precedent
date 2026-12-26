@@ -425,10 +425,8 @@ fn a_test_file_that_check_would_not_read_gives_no_pattern() {
     w.write("src/build/a_test.go", "x\n");
     w.write(".gitignore", "build/\n");
     w.git(&["add", "-f", "src/build/a_test.go"]);
-    // Read as an RFC, not as code.
-    w.write("src/rfcs/README.md", "# RFCs\n");
     w.write("tests/test_a.py", "x\n");
-    fs::create_dir_all(w.repo().join("rfcs")).unwrap();
+    // Read as an RFC folder, not as code.
     w.write("rfcs/README.md", "# RFCs\n");
     w.write("rfcs/a.spec.md", "notes\n");
     ok(&w.init());

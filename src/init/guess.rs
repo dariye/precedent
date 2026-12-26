@@ -85,10 +85,10 @@ const TEST_NAMES: [&str; 5] = [
 ];
 
 /// The patterns that match a file `check` would read in the code folders, so its first run passes.
-fn patterns(root: &Path, code: &[String], records: &[Option<&str>]) -> Vec<String> {
+/// No record file is ever in one of them: records are looked for only at the root and in `docs`.
+fn patterns(root: &Path, code: &[String]) -> Vec<String> {
     let code: Vec<PathBuf> = code.iter().map(PathBuf::from).collect();
-    let records: Vec<PathBuf> = records.iter().flatten().map(PathBuf::from).collect();
-    let files: Vec<PathBuf> = files::scan(root, &code, &records)
+    let files: Vec<PathBuf> = files::scan(root, &code, &[])
         .files
         .into_iter()
         .filter(|f| !files::is_folder_link(&root.join(f)))
@@ -313,13 +313,8 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         );
     }
 
-    let records = [
-        rules.listed.as_deref(),
-        Some(decisions_path.as_str()),
-        rfcs.as_deref(),
-    ];
     let mut test_items = folders.tests.clone();
-    test_items.extend(patterns(root, &folders.code, &records));
+    test_items.extend(patterns(root, &folders.code));
 
     let mut toml = String::new();
     let some_list = |v: &[String]| (!v.is_empty()).then(|| list(v));
