@@ -56,7 +56,7 @@ Write each kept one as `references/formats.md` shows, and follow "Always" in `SK
 
 ## Cite
 
-Citations come last. For each entry, propose the one or two places in the code where someone might undo it. Add the ones the user accepts, each with the reason beside it. Where no reason was recorded, say what was chosen instead. If a file already has changes that aren't yours, don't commit it. Tell the user which file and leave the citation for them to commit.
+Citations come last. For each entry, propose the one or two places in the code where someone might undo it. Don't propose one in an ignored file. Add the ones the user accepts, each with the reason beside it. Where no reason was recorded, say what was chosen instead. If a file already has changes that aren't yours, don't commit it. Tell the user which file and leave the citation for them to commit.
 
 Then run `precedent check`.
 

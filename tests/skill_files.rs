@@ -605,6 +605,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "ask the user to compare the result with them once the work is done. Never say yourself that it feels right.",
         "a comparison of the examples is the user's",
     ),
+    (
+        "references/adopt.md",
+        "Don't propose one in an ignored file.",
+        "a citation goes where `check` reads it",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
