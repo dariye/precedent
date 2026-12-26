@@ -121,7 +121,7 @@ Then ask:
 | "Let's build a booking app" | interviews you, then writes the rules and decisions |
 | "Members can renew twice now" | restates it, and on your yes rewrites the decision and the rules that relied on it |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
-| "Does the code still match?" | compares the code with the rules |
+| "Does the code still match?" | compares code with the rules |
 | "You decide until v0 is done" | asks you to name a guide for that goal. The guide records choices that could have gone another way, for you to look through |
 
 These always come to you:
