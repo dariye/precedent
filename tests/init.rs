@@ -426,6 +426,8 @@ fn a_test_file_that_check_would_not_read_gives_no_pattern() {
     w.write(".gitignore", "build/\n");
     w.git(&["add", "-f", "src/build/a_test.go"]);
     w.write("tests/test_a.py", "x\n");
+    // A link to a folder is not followed, so its name is no test file's name.
+    std::os::unix::fs::symlink("../tests", w.repo().join("src/b_test.go")).unwrap();
     // Read as an RFC folder, not as code.
     w.write("rfcs/README.md", "# RFCs\n");
     w.write("rfcs/a.spec.md", "notes\n");
