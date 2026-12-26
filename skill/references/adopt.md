@@ -26,7 +26,7 @@ Show ten at most, one line each, with where you found it. If there are more, say
 
 ## Keep, change or drop
 
-Take them one at a time. Restate each in one line, saying what was chosen and, if you found it, why. Ask the user to keep it, change it or drop it.
+Take them one at a time. Restate each in one line, saying what was chosen and, if you found it, why. Ask the user to keep it, change it or drop it. For a migration, sort it at the same time, before you write anything (see "A migration").
 
 - Each one needs its own yes. A yes to the whole list isn't enough.
 - Write only a kept one.
