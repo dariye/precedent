@@ -91,6 +91,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `init`: set up a repo. `init --beads` sets up beads too (§8, §14, §23).
 - `skill install`: install the matching skill, `precedent`. It takes over from `storyboard` (§17, §24).
 
+Every command prints the same words and layout in a terminal, a pipe and CI. Colour shows only in a terminal, never when `NO_COLOR` is set, and never carries meaning on its own. `status --json` is never coloured (§27).
+
 ## Sharing
 
 - Licensed under MIT or Apache-2.0, whichever the person using it prefers (§17).
