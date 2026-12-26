@@ -94,7 +94,7 @@ It never replaces a file. `precedent.toml` lists what gets checked, so fix what 
 
 If you add `PRODUCT.md`, or a code or test folder, later, add its line to `precedent.toml` too. `check` doesn't read what isn't listed.
 
-When tests sit beside the code, add a pattern for their names to `tests`, as in `tests = ["*_test.go"]`, also for the first one you write. `*` stands for any characters. `init` does this for the usual names in Go, JavaScript, TypeScript and Python.
+For tests beside the code, add a name pattern such as `*_test.go` to `tests`, where `*` is any characters. `init` adds the usual ones.
 
 If `init` added the hook, a commit now stops when `check` fails. The hook needs `precedent` on your PATH, or it says so and lets the commit through. It is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
 
@@ -150,7 +150,7 @@ When a decision changes, rewrite its entry. Here, with the work committed on mai
 
 ```console
 $ precedent impact
-Compared with 751bbaa, where this branch left main.
+Compared with d536451, where this branch left main.
 
 §1 changed: Loan length
   code
@@ -192,7 +192,7 @@ This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in
 - A pass means the citations point at real entries and nothing is broken. It doesn't mean the code does what the decision says.
 - It follows decision numbers only. It can't tell that a sentence or a line of code is about a decision unless the number is there.
 - A wrong number that exists passes, and `§ 3` with a space isn't a citation.
-- `§3.5` counts as decision 3 where there is one, even when it means a section of a standard. Where there is none, nothing is said, so a mistyped `§36.2` passes, and so does `§4.2` after entry 4 is deleted.
+- `§3.5` cites decision 3 if there is one. If not, it is ignored, so a mistyped `§36.2` passes, as does `§4.2` after entry 4 is deleted.
 - The hook checks the files on disk, not what is staged.
 
 In a project of a few files, searching for `§1` may be all you need.
@@ -202,7 +202,7 @@ In a project of a few files, searching for `§1` may be all you need.
 | Command | What it does |
 | --- | --- |
 | `precedent init` | Sets up a repo |
-| `precedent check` | Fails when something cites a missing decision or RFC (a written proposal), a listed file is missing or can't be read, or a test file pattern matches nothing |
+| `precedent check` | Fails when something cites a missing decision or RFC (a written proposal), a listed file is missing or can't be read, or a test pattern matches nothing |
 | `precedent status` | Shows what is in the repo |
 | `precedent impact` | Lists what to reread before you merge |
 | `precedent coverage` | Lists the decisions no test cites |
