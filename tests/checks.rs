@@ -1059,8 +1059,14 @@ fn a_missing_or_damaged_decisions_file_is_not_called_empty() {
 fn a_decisions_file_with_no_entry_leaves_other_errors_alone() {
     let t = repo(&[
         ("DECISIONS.md", "# Decisions\n"),
-        ("src/b.py", &format!("# {} {}\n", decision(1), rfc("0009"))),
+        ("src/b.py", &format!("# {} {}\n", rfc("0009"), decision(1))),
     ]);
-    let kinds: Vec<&str> = findings(&t).iter().map(|f| f.kind).collect();
+    let found = findings(&t);
+    let kinds: Vec<&str> = found.iter().map(|f| f.kind).collect();
     assert_eq!(kinds, ["no-decisions", "unknown-rfc"]);
+    // The RFC isn't one of the citations that need an entry.
+    assert!(
+        found[0].problem.contains("1 citation needs one"),
+        "{found:#?}"
+    );
 }
