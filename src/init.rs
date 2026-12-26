@@ -111,9 +111,10 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         (Git::Failed(why), _) => said.left.push(format!(
             "The hook was left alone because git couldn't read this repo.\n{why}"
         )),
-        _ => said
-            .notes
-            .push("This isn't a git repo, so no hook was added.".to_string()),
+        _ => said.notes.push(
+            "This isn't a git repo, so no hook was added. Run git init, then precedent init again, which adds the hook."
+                .to_string(),
+        ),
     }
 
     let wrote = guess.is_some() || hook.as_ref().is_some_and(hook::Plan::writes);

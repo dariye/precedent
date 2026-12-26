@@ -17,22 +17,12 @@ precedent links your code to the decisions behind it. Change a decision, and it 
 
 ## See it
 
-A town library lends books for 21 days and moves to 28. The code still says 21, and so does its test, so the tests pass. `impact` lists them, and the rule that says 21:
+A town library lends books for 21 days and moves to 28. The code and its test still say 21, so the tests pass. `impact` lists them, and the rule that says 21:
 
-```console
-$ precedent impact
-...
-§1 changed: Loan length
-  code
-    src/loans.py:1
-  tests
-    tests/test_loans.py:5
-  records
-    PRODUCT.md:3
-
-1 decision changed, cited in 3 places. Check that each place still holds.
-...
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/cli-dark.svg">
+  <img src="assets/cli-light.svg" alt="The command $ precedent impact and its output, with three dots where lines are left out. ... §1 changed: Loan length. Under code: src/loans.py:1. Under tests: tests/test_loans.py:5. Under records: PRODUCT.md:3. ...">
+</picture>
 
 Delete a cited decision, and the commit stops:
 
@@ -46,26 +36,23 @@ precedent: the commit was stopped. Fix what is listed above and commit again.
 
 ## How it works
 
-```text
-PRODUCT.md      what the product does     "A loan lasts 21 days (§1)."
-     │ cites
-     ▼
-DECISIONS.md    what you chose, and why   "## 1. Loan length: **21 days**"
-     ▲
-     │ cite
-code and tests  where it matters          LOAN_DAYS = 21  # §1: two weeks is too short
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-dark.svg">
+  <img src="assets/how-light.svg" alt="How precedent fits. Agents propose to you, or a guide you name. You decide, and that goes into the rules and decisions: what holds, and why. Agents read the rules first, then build code and tests, which cite a decision, as §1. The rules and decisions, and the code and tests, both go to precedent, which checks every §, without AI. It tells the agents what broke, and what to reread.">
+</picture>
 
-- A decision needs a number, a title, a choice in bold and a date.
-- `§1` means decision 1. On a Mac, Option+6 types `§` (US or ABC layout).
+- Rules go in `PRODUCT.md`. A decision goes in `DECISIONS.md` as `## 1. Loan length: **21 days**`, then a date.
+- `§1` means decision 1. Cite it with the reason: `LOAN_DAYS = 21  # §1: two weeks is too short`. On a Mac, Option+6 types `§` (US or ABC layout).
 - Most code cites nothing. Cite only what someone might undo by mistake.
-- The command has no AI in it, never goes online and collects nothing. The same files always give the same answer.
+- The command never goes online and collects nothing. The same files give the same answer.
+
+[Thinking in precedent](docs/thinking-in-precedent.md)
 
 ## Install
 
 Cargo, Homebrew, mise, the script and `npx skills add` work from the first release.
 
-precedent runs on Mac and Linux only for now, not on Windows. WSL is untested. With Rust 1.88 or newer and a C compiler:
+precedent runs on Mac and Linux only, not Windows. WSL is untested. With Rust 1.88 or newer and a C compiler:
 
 ```sh
 cargo install precedent --locked
@@ -88,7 +75,7 @@ git clone https://github.com/dariye/precedent && cd precedent && cargo install -
 
 Get Rust from [rustup.rs](https://rustup.rs), and a C compiler with `xcode-select --install` (Mac), `build-essential` (Debian, Ubuntu), `gcc` (Fedora) or `build-base` (Alpine).
 
-Cargo and the script put `precedent` in `~/.cargo/bin`. Open a new terminal before you go on. If an agent or script can't find `precedent`, add that folder to its PATH.
+Cargo and the script put `precedent` in `~/.cargo/bin`. Then open a new terminal. If an agent or script can't find `precedent`, add that folder to its PATH.
 
 ## Start
 
@@ -98,7 +85,7 @@ precedent init     # finds your files, adds a check before each commit
 precedent check
 ```
 
-`init` never replaces a file. It writes `precedent.toml`, its guess at where things are. Correct that file if it's wrong, because `check` reads only what is listed there.
+`init` never replaces a file. It writes `precedent.toml`, its guess at where things are. Fix it if it's wrong: `check` reads only what is listed there.
 
 Give your agent the skill:
 
@@ -108,7 +95,7 @@ npx skills add dariye/precedent
 
 This adds it to the current project. Use `-g` for all your projects. It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and [other agents](https://skills.sh/docs).
 
-`npx skills` is a separate tool. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
+`npx skills` is another tool. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
 
 Then ask:
 
@@ -123,7 +110,7 @@ Then ask:
 | "This project already exists. Find the decisions in it." | reads the docs, tests and commits, and you pick what to keep |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
 | "Does the code still match?" | compares code with the rules |
-| "You decide until v0 is done" | asks who your guide is until then, a person or a model. You look through their choices before v0 counts as done |
+| "You decide until v0 is done" | asks who your guide is, such as a larger model or a person. The guide writes down why, and you check before v0 is done |
 
 These always come to you:
 
@@ -140,10 +127,10 @@ These always come to you:
 This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in `DECISIONS.md`.
 
 - Before you change code that cites a decision, such as `§7`, read that entry in `DECISIONS.md`.
+- When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
+- Never add a decision without a yes from the user, or from the guide the rules file names, if it names one. Only the user can change a decision the user made.
 - Cite a decision in code only where someone might undo it by mistake, with the reason beside it.
 - Before you hand over, run `precedent check`. Then run `precedent impact` and reread what it lists. If you work on main, run both before you commit.
-- Never add a decision without a yes from the user, or from the guide the rules file names, if it names one. Only the user can change a decision the user made.
-- When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
 ```
 
 </details>
