@@ -117,3 +117,68 @@ pub fn scan(root: &Path, listed: &[PathBuf], ignored: &[PathBuf]) -> Scan {
         errors,
     }
 }
+
+/// An item in `tests` with a `*` and no `/` is a file name pattern. Everything else is a path (§12).
+pub fn is_pattern(item: &str) -> bool {
+    item.contains('*') && !item.contains('/')
+}
+
+/// Whether the file's own name fits a pattern, in which `*` stands for any characters and nothing
+/// else is special.
+pub fn name_matches(pattern: &str, path: &Path) -> bool {
+    let Some(name) = path.file_name().map(|n| n.to_string_lossy()) else {
+        return false;
+    };
+    let mut parts = pattern.split('*');
+    let Some(mut rest) = name.strip_prefix(parts.next().unwrap_or_default()) else {
+        return false;
+    };
+    let Some(last) = parts.next_back() else {
+        return rest.is_empty();
+    };
+    for part in parts {
+        match rest.find(part) {
+            Some(at) => rest = &rest[at + part.len()..],
+            None => return false,
+        }
+    }
+    rest.ends_with(last)
+}
+
+/// A link to a folder, which is never followed.
+pub fn is_folder_link(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink()) && path.is_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_star_is_special_in_a_pattern() {
+        let cases = [
+            ("*_test.go", "a_test.go", true),
+            ("*_test.go", "_test.go", true),
+            ("*_test.go", "a_test.gox", false),
+            ("*_test.go", "a_Test.go", false),
+            ("**_test.go", "a_test.go", true),
+            ("test_*.py", "test_a.py", true),
+            ("test_*.py", "a_test_.py", false),
+            ("*.test.*", "a.test.ts", true),
+            ("*.test.*", "a.test", false),
+            ("a*a", "a", false),
+            ("a*a", "aa", true),
+            ("a*b*c", "abc", true),
+            ("a*b*c", "acb", false),
+            ("*ab*ab", "ab", false),
+            ("*.{test,spec}.ts", "a.test.ts", false),
+            ("t?*", "ta", false),
+            ("t?*", "t?a", true),
+            ("[a]*", "a", false),
+        ];
+        for (pattern, name, want) in cases {
+            let path = Path::new("src").join(name);
+            assert_eq!(name_matches(pattern, &path), want, "{pattern} {name}");
+        }
+    }
+}

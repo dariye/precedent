@@ -86,7 +86,7 @@ pub enum RfcFolder {
     },
 }
 
-/// A listed code or tests path and what was read under it.
+/// A listed code or tests path, or a pattern in `tests`, and what was read under it.
 #[derive(Debug)]
 pub struct Folder {
     pub path: String,
@@ -124,7 +124,7 @@ pub struct Repo {
     pub rfcs: RfcFolder,
     /// The `rfcs` path as shown, empty when there is no key.
     pub rfcs_path: String,
-    /// The `code` paths then the `tests` paths that exist.
+    /// The `code` paths that exist, then the `tests` items: paths that exist and patterns that matched.
     pub folders: Vec<Folder>,
     /// The `ignore` paths that exist.
     pub ignored: Vec<String>,
@@ -221,6 +221,8 @@ struct Present<'a> {
     rfcs: Option<&'a Listed>,
     code: Vec<PathBuf>,
     tests: Vec<PathBuf>,
+    /// The file name patterns in `tests`.
+    patterns: Vec<&'a Listed>,
     ignored: Vec<PathBuf>,
 }
 
@@ -232,7 +234,13 @@ fn exists(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bo
         (
             "missing-path",
             format!("The {key} path {} is listed but doesn't exist.", l.path),
-            "Create it, or take it out of precedent.toml.",
+            if !l.path.contains('*') {
+                "Create it, or take it out of precedent.toml."
+            } else if key == "tests" {
+                "For a pattern, write the file name alone, as in *_test.go. It covers every folder under code. For a folder, write its path without a *."
+            } else {
+                "Write the path without a *. Only tests takes a pattern."
+            },
         )
     } else {
         (
@@ -258,6 +266,8 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
         listed
             .iter()
             .flatten()
+            // A pattern is matched against the files that are read, not looked for on disk.
+            .filter(|l| !(key == "tests" && files::is_pattern(&l.path)))
             .filter(|l| exists(root, key, l, problems))
             .map(|l| files::normal(&l.path))
             .collect()
@@ -268,6 +278,12 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
         rfcs,
         code: many("code", &config.code),
         tests: many("tests", &config.tests),
+        patterns: config
+            .tests
+            .iter()
+            .flatten()
+            .filter(|l| files::is_pattern(&l.path))
+            .collect(),
         ignored: many("ignore", &config.ignore),
     }
 }
@@ -427,6 +443,46 @@ fn read_rfcs(
     }
 }
 
+/// One error for a pattern that can't say which files are tests. Their citations would count as
+/// code, so it is an error like a missing path (§10). `quiet` when a code path already has an error.
+fn pattern_problem(
+    pattern: &Listed,
+    config: &Config,
+    quiet: bool,
+    matched: bool,
+) -> Option<Finding> {
+    let written = &pattern.path;
+    let (text, fix) = if written.chars().all(|c| c == '*') {
+        (
+            format!(
+                "The tests pattern {written} matches every file, so all code would count as tests."
+            ),
+            "Add part of the name, as in *_test.go. If a whole folder holds tests, list the folder.",
+        )
+    } else if config.code.as_ref().is_none_or(Vec::is_empty) {
+        (
+            format!(
+                "The tests pattern {written} looks in the code paths, and precedent.toml lists none."
+            ),
+            "Add the folder that holds these tests to code.",
+        )
+    } else if !matched && !quiet {
+        (
+            format!("No file under the code paths has a name like {written}."),
+            "Correct it, or take it out of precedent.toml. Only * is special, and it is compared with the file's name, not its folder.",
+        )
+    } else {
+        return None;
+    };
+    Some(problem(
+        "unmatched-pattern",
+        "precedent.toml",
+        Some(pattern.line),
+        text,
+        fix,
+    ))
+}
+
 /// Reads every code and test file once, and returns what each listed path holds.
 fn read_folders(
     root: &Path,
@@ -469,21 +525,36 @@ fn read_folders(
         by_gitignore: scan.left_out,
         ..LeftOut::default()
     };
+    // A pattern of only stars is no pattern, so the files stay code.
+    let patterns: Vec<&str> = present
+        .patterns
+        .iter()
+        .map(|l| l.path.as_str())
+        .filter(|p| p.chars().any(|c| c != '*'))
+        .collect();
+    // The files under the code paths whose names match each pattern, read or not.
+    let mut matched: BTreeMap<&str, BTreeSet<PathBuf>> = BTreeMap::new();
     // Each file read, with how many citations it holds that count.
     let mut read: BTreeMap<PathBuf, usize> = BTreeMap::new();
     for path in &scan.files {
         let full = root.join(path);
-        // A link to a folder is not followed.
-        if fs::symlink_metadata(&full).is_ok_and(|m| m.is_symlink())
-            && fs::metadata(&full).is_ok_and(|m| m.is_dir())
-        {
+        if files::is_folder_link(&full) {
             left_out.folder_links += 1;
             continue;
         }
         let file = label(path);
+        let mut named_as_test = false;
+        if present.code.iter().any(|c| path.starts_with(c)) {
+            for &pattern in &patterns {
+                if files::name_matches(pattern, path) {
+                    matched.entry(pattern).or_default().insert(path.clone());
+                    named_as_test = true;
+                }
+            }
+        }
         match load_file(&full) {
             Decoded::Text(text) => {
-                let kind = if present.tests.iter().any(|t| path.starts_with(t)) {
+                let kind = if named_as_test || present.tests.iter().any(|t| path.starts_with(t)) {
                     Kind::Test
                 } else {
                     Kind::Code
@@ -514,17 +585,41 @@ fn read_folders(
         let with_rfcs: BTreeSet<PathBuf> = files::scan(root, &all, &without_rfcs).files;
         left_out.in_rfcs = Some(with_rfcs.len() - scan.files.len());
     }
-    let folders = all
-        .iter()
-        .map(|p| {
-            let under = read.iter().filter(|(r, _)| r.starts_with(p));
-            Folder {
-                path: label(p),
-                files: under.clone().count(),
-                citations: under.map(|(_, n)| n).sum(),
+    let count = |path: String, under: Vec<usize>| Folder {
+        path,
+        files: under.len(),
+        citations: under.iter().sum(),
+    };
+    let under = |listed: &Path| {
+        let held = read.iter().filter(|(r, _)| r.starts_with(listed));
+        count(label(listed), held.map(|(_, n)| *n).collect())
+    };
+    let mut folders: Vec<Folder> = present.code.iter().map(|p| under(p)).collect();
+    // A code path that is missing, or a folder in one that can't be read, may hold the matches.
+    let quiet = present.code.len() < config.code.iter().flatten().count()
+        || scan.errors.iter().any(|e| {
+            present
+                .code
+                .iter()
+                .any(|c| e.path.starts_with(c) || c.starts_with(&e.path))
+        });
+    for item in config.tests.iter().flatten() {
+        if !files::is_pattern(&item.path) {
+            let path = files::normal(&item.path);
+            if present.tests.contains(&path) {
+                folders.push(under(&path));
             }
-        })
-        .collect();
+            continue;
+        }
+        let found = matched.get(item.path.as_str());
+        match pattern_problem(item, config, quiet, found.is_some()) {
+            Some(problem) => problems.push(problem),
+            None => {
+                let held = found.into_iter().flatten().filter_map(|f| read.get(f));
+                folders.push(count(item.path.clone(), held.copied().collect()));
+            }
+        }
+    }
     (folders, left_out)
 }
 

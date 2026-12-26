@@ -383,3 +383,56 @@ fn check_without_a_config_points_at_init() {
         ran.err
     );
 }
+
+// Tests kept beside the code are listed by the usual names, and the first `check` passes (§23).
+#[test]
+fn test_files_beside_the_code_are_listed_as_patterns() {
+    let w = World::new("beside");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    for file in [
+        "src/loans_test.go",
+        "src/a/loans.test.ts",
+        "web/holds.spec.js",
+        "tools/test_fines.py",
+        "tools/fines_test.py",
+        "tests/test_loans.py",
+    ] {
+        w.write(file, "x\n");
+    }
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        "  tests      tests, *_test.go, *.test.*, *.spec.*, test_*.py, *_test.py\n",
+    );
+    let toml = w.read("precedent.toml");
+    assert!(
+        toml.contains("\n# Folders with tests, or test file names such as *_test.go. Their citations show which decisions have a test.\ntests = [\"tests\", \"*_test.go\", \"*.test.*\", \"*.spec.*\", \"test_*.py\", \"*_test.py\"]\n"),
+        "{toml}"
+    );
+    check_passes(&w);
+}
+
+// A name only counts where `check` would read it, or the first `check` would fail.
+#[test]
+fn a_test_file_that_check_would_not_read_gives_no_pattern() {
+    let w = World::new("unread");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.go", "x\n");
+    // In git, though `.gitignore` names it.
+    w.write("src/build/a_test.go", "x\n");
+    w.write(".gitignore", "build/\n");
+    w.git(&["add", "-f", "src/build/a_test.go"]);
+    // Read as an RFC, not as code.
+    w.write("src/rfcs/README.md", "# RFCs\n");
+    w.write("tests/test_a.py", "x\n");
+    fs::create_dir_all(w.repo().join("rfcs")).unwrap();
+    w.write("rfcs/README.md", "# RFCs\n");
+    w.write("rfcs/a.spec.md", "notes\n");
+    ok(&w.init());
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("\ntests = [\"tests\"]\n"), "{toml}");
+    check_passes(&w);
+}

@@ -60,6 +60,8 @@ In CI, run precedent check. On pull requests, also run precedent impact, with fu
 CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
+When tests sit beside the code, list their file names under `tests`, as in `tests = ["*_test.go"]`. `init` does this for the usual names in Go, JavaScript, TypeScript and Python.
+
 When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks the files as they are on disk, not only what you staged, so CI should run `precedent check` too.
 
 `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), with its files kept out of git.

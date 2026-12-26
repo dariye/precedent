@@ -1817,3 +1817,27 @@ fn removing_a_decision_still_lists_the_places_that_cite_it_with_a_dot() {
     let check = precedent(t.path(), &["check"]);
     assert_eq!(check.code, 0, "{}", check.out);
 }
+
+// Which files changed is decided by their content, so listing a pattern moves no file (§11, §12).
+#[test]
+fn adding_a_pattern_lists_nothing_as_changed_and_moves_places_to_tests() {
+    let t = repo_with(|t| t.write("src/a_test.py", citing(2, "x = 1")));
+    let listed = CONFIG.replace("[\"tests\"]", "[\"tests\", \"*_test.py\"]");
+    t.write("precedent.toml", listed);
+    let out = text(t.path());
+    assert!(out.contains("No decision changed."), "{out}");
+    assert!(
+        out.contains("Nothing this branch changed cites a decision."),
+        "{out}"
+    );
+    t.write(
+        "DECISIONS.md",
+        log(&[
+            entry(1, "Loan length", "Two weeks."),
+            entry(2, "Late fees", "A krone a day."),
+        ]),
+    );
+    let out = text(t.path());
+    assert!(out.contains("  tests\n    src/a_test.py:1\n"), "{out}");
+    assert!(!out.contains("  code\n"), "{out}");
+}

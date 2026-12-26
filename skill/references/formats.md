@@ -12,7 +12,7 @@ decisions = "DECISIONS.md"
 rfcs = "rfcs"
 ```
 
-Code and tests take a list, such as `code = ["src"]` and `tests = ["tests"]`. A listed path has to exist.
+Code and tests take a list, such as `code = ["src"]` and `tests = ["tests"]`. When tests sit beside the code, `tests` can hold a file name pattern, such as `"*_test.go"`. A listed path has to exist, and a pattern has to match a file.
 
 ## The rules file
 
