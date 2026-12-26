@@ -251,6 +251,9 @@ fn a_code_file_that_cannot_be_opened_says_to_fix_or_ignore_it() {
     let t = repo(&[("src/locked.py", "x = 1\n")]);
     let locked = t.path().join("src/locked.py");
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&locked).is_ok() {
+        return; // running as root
+    }
     let found = findings(&t);
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
     one(&found, "unreadable-file", "src/locked.py");

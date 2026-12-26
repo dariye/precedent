@@ -224,6 +224,11 @@ fn a_code_path_that_is_missing_or_unreadable_keeps_the_pattern_quiet() {
     let t = repo(SRC, &["src/a.go", "src/shut/b_test.go"]);
     let shut = t.path().join("src/shut");
     fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read_dir(&shut).is_ok() {
+        // Running as root. Give the folder back, so it can be removed.
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).unwrap();
+        return;
+    }
     let found = check(t.path()).unwrap().findings;
     fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).unwrap();
     let kinds: Vec<&str> = found.iter().map(|f| f.kind).collect();
