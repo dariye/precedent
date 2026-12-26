@@ -522,8 +522,8 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "Read the rule back with the entry.",
-        "the user sees each rule line",
+        "Before you write, show the user the rule, and anything in the entry that says more than the restated line.",
+        "the user sees each rule line, and any text that says more",
     ),
     (
         "references/adopt.md",
@@ -562,7 +562,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/product.md",
-        "Don't ask if the rules file already lists examples, or the user has said there are none.",
+        "Don't ask if the rules file already has that heading.",
         "examples are asked for once",
     ),
     (
@@ -572,7 +572,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/formats.md",
-        "With nothing to list, there is no heading.",
+        "If the user says there are none, list only `- None, the user said.`, so nobody asks again. Before anyone has asked, there is no heading.",
         "no empty list of examples is written",
     ),
     (
@@ -609,6 +609,96 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/adopt.md",
         "Don't propose one in an ignored file.",
         "a citation goes where `check` reads it",
+    ),
+    (
+        "references/adopt.md",
+        "For a migration, before you rank, ask what the change is and what ends it, and put first what it threatens.",
+        "a migration's goal is known before anything is ranked",
+    ),
+    (
+        "references/adopt.md",
+        "Run `precedent check` before you write anything.",
+        "`check` runs before anything is written",
+    ),
+    (
+        "references/adopt.md",
+        "The user's own wording isn't a yes either: restate it and wait.",
+        "the user's own wording still needs a yes",
+    ),
+    (
+        "references/adopt.md",
+        "Several answers in one message are fine when each has its own.",
+        "several answers may come at once, each its own",
+    ),
+    (
+        "references/adopt.md",
+        "When the docs don't say why, or what was refused, ask, once for all of them together.",
+        "missing reasons are asked for once",
+    ),
+    (
+        "references/adopt.md",
+        "An option nobody chose isn't refused until the user says so.",
+        "nothing is called refused that the user didn't refuse",
+    ),
+    (
+        "references/adopt.md",
+        "Before you write one, compare it with the goal, `Done when:` and those already kept. Where they disagree, show both and ask.",
+        "a contradiction is caught before it is written",
+    ),
+    (
+        "references/adopt.md",
+        "Cite a test that is already there only if it would fail were the decision undone.",
+        "a test is cited only when it holds the decision",
+    ),
+    (
+        "references/adopt.md",
+        "Once the user has decided the new way, the rule says it.",
+        "a change on purpose has its rule say the new way",
+    ),
+    (
+        "references/adopt.md",
+        "Until the code changes, the words beside its citation say it is still the old way.",
+        "old code says it is still the old way",
+    ),
+    (
+        "references/adopt.md",
+        "Don't ask if the rules file already has that heading.",
+        "`adopt` doesn't ask for examples twice",
+    ),
+    (
+        "SKILL.md",
+        "Read the diff before you commit: it holds only what you say you changed.",
+        "nothing is committed unread",
+    ),
+    (
+        "references/continuity.md",
+        "Old code that a migration is still changing, as its decision says, isn't this: that rule isn't built yet.",
+        "a migration in progress isn't reported as broken",
+    ),
+    (
+        "references/continuity.md",
+        "Lines under Examples aren't rules.",
+        "an example isn't reported as a rule with no decision",
+    ),
+    (
+        "references/continuity.md",
+        "What they want changed is a finding, with a proposal like any other.",
+        "what the user finds in a comparison isn't lost",
+    ),
+    (
+        "references/formats.md",
+        "They aren't rules.",
+        "an example isn't a rule",
+    ),
+    (
+        "references/formats.md",
+        "Only point to them: never copy one into the repo. If one has no path or link, ask where it is kept.",
+        "examples are pointed to, never stored",
+    ),
+    (
+        "references/handoff.md",
+        "`- None, the user said.` is no example.",
+        "an answer of none lists no example",
     ),
 ];
 

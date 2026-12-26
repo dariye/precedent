@@ -41,7 +41,7 @@ Beads is optional, used where there is a `.beads` folder. `precedent init --bead
 - Never invent a fact, or a rule nobody settled. Blank beats plausible: leave it open.
 - After rewriting a section, read the whole section again. Old sentences survive.
 - Put the reason beside each citation in code, and ask for it where it is missing.
-- When a job has changed files, commit only the ones you wrote, by name. For commits, branches, pushing, merging and releases, follow the project's own docs, such as `AGENTS.md` or `CLAUDE.md`. Never skip a git hook.
+- When a job has changed files, commit only the ones you wrote, by name. Read the diff before you commit: it holds only what you say you changed. For commits, branches, pushing, merging and releases, follow the project's own docs, such as `AGENTS.md` or `CLAUDE.md`. Never skip a git hook.
 
 ## With a guide
 
