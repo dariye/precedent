@@ -410,8 +410,8 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
     {
         out.push(String::new());
         out.push(format!(
-            "Nothing to compare: {} has all the work in this folder. To see what cites a decision, run precedent impact {}.",
-            base.main, first.number
+            "Nothing to compare: none of the files precedent reads has changed since that commit. To see what cites a decision, run precedent impact {}.",
+            first.number
         ));
         return Ok(out);
     }

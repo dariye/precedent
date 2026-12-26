@@ -227,7 +227,8 @@ pub(crate) fn untouched(
             _ => return Ok(false),
         }
     }
-    Ok(changed(root, &base.commit, &held)?.is_empty())
+    // A file git can't hash, such as one with no read permission, is `check`'s to report.
+    Ok(changed(root, &base.commit, &held).is_ok_and(|c| c.is_empty()))
 }
 
 /// A word a shell takes as it stands, quoted when it has to be.

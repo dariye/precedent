@@ -1125,7 +1125,12 @@ fn an_unfinished_merge_in_a_record_is_one_error_on_its_first_marker() {
 #[test]
 fn an_unfinished_merge_is_found_in_every_form_git_leaves() {
     let with_base = "<<<<<<< HEAD\nTwo.\n||||||| 1a2b3c4\nOne.\n=======\nThree.\n>>>>>>> work\n";
-    for text in [with_base.to_string(), with_base.replace('\n', "\r\n")] {
+    let opens_a_block = "<<<<<<< HEAD\n```js\n=======\n```sh\n>>>>>>> work\nx\n```\n";
+    for text in [
+        with_base.to_string(),
+        with_base.replace('\n', "\r\n"),
+        opens_a_block.to_string(),
+    ] {
         let t = repo(&[("DECISIONS.md", &text)]);
         one(&findings(&t), "unfinished-merge", "DECISIONS.md");
     }
@@ -1166,7 +1171,7 @@ fn a_folder_given_as_decisions_or_rules_says_it_is_a_folder() {
         (
             "decisions = \"doc/adr\"\ncode = [\"src\"]\n",
             "The decisions path doc/adr is a folder, not a file.",
-            "Point decisions at your file of numbered entries.",
+            "precedent reads one file. Write the decisions that still hold in one, such as DECISIONS.md, and point decisions at it.",
             1,
         ),
         (
@@ -1238,5 +1243,80 @@ fn no_fix_for_the_decisions_file_says_to_take_it_out_of_the_config() {
         "Fix the permissions on it and the folders above it."
     );
     mode(&t.path().join("docs/log.md"), 0o000);
-    fix(&t);
+    assert_eq!(fix(&t), "Fix its permissions.");
+
+    // A file where a folder should be, and a named pipe.
+    let point = "Point decisions at your file of numbered entries.";
+    let t = repo(&[("PRODUCT.md", "# Rules\n")]);
+    t.write("precedent.toml", "decisions = \"PRODUCT.md/x.md\"\n");
+    assert_eq!(fix(&t), point);
+    let t = repo(&[]);
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    pipe(&t.path().join("DECISIONS.md"));
+    assert_eq!(fix(&t), point);
+}
+
+fn pipe(at: &std::path::Path) {
+    let made = std::process::Command::new("mkfifo")
+        .arg(at)
+        .status()
+        .unwrap();
+    assert!(made.success());
+}
+
+// The advice is about what is wrong, and never to take out what precedent.toml doesn't name (§18).
+#[test]
+fn a_record_that_cannot_be_opened_says_what_to_do_about_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let config =
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n";
+    let records = || {
+        let t = repo(&[
+            ("PRODUCT.md", "# Rules\n"),
+            ("rfcs/README.md", "| RFC |\n| --- |\n| 0001 |\n"),
+            ("rfcs/0001-a.md", "- **Status**: Draft\n"),
+        ]);
+        t.write("precedent.toml", config);
+        t
+    };
+    let cases = [
+        (
+            "PRODUCT.md",
+            "Fix its permissions, or take it out of precedent.toml.",
+            "Make it a file that can be read, or take it out of precedent.toml.",
+            "Save it as plain text, or take it out of precedent.toml.",
+        ),
+        (
+            "rfcs/0001-a.md",
+            "Fix its permissions.",
+            "Make it a file that can be read.",
+            "Save it as plain text.",
+        ),
+        (
+            "rfcs/README.md",
+            "Fix its permissions.",
+            "Make it a file that can be read.",
+            "Save it as plain text.",
+        ),
+    ];
+    for (file, locked, other, zero) in cases {
+        let fix = |t: &Temp| {
+            let found = findings(t);
+            one(&found, "unreadable-file", file);
+            found[0].fix.clone()
+        };
+        let t = records();
+        t.write(file, b"a\0");
+        assert_eq!(fix(&t), zero);
+        std::fs::remove_file(t.path().join(file)).unwrap();
+        pipe(&t.path().join(file));
+        assert_eq!(fix(&t), other);
+        let t = records();
+        let path = t.path().join(file);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&path).is_ok() {
+            return; // running as root
+        }
+        assert_eq!(fix(&t), locked);
+    }
 }

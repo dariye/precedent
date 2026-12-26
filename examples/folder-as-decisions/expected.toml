@@ -7,4 +7,4 @@ level = "error"
 file = "precedent.toml"
 line = 2
 problem = "The decisions path src is a folder, not a file."
-fix = "Point decisions at your file of numbered entries."
+fix = "precedent reads one file. Write the decisions that still hold in one, such as DECISIONS.md, and point decisions at it."

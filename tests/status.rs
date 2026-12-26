@@ -376,6 +376,6 @@ fn a_folder_given_as_decisions_stops_status_and_says_it_is_a_folder() {
     assert_eq!((out.code, out.out.as_str()), (2, ""), "{}", out.err);
     assert_eq!(
         out.err,
-        "precedent: The decisions path doc/adr is a folder, not a file. Point decisions at your file of numbered entries, then run this again.\n"
+        "precedent: The decisions path doc/adr is a folder, not a file. precedent reads one file. Write the decisions that still hold in one, such as DECISIONS.md, and point decisions at it, then run this again.\n"
     );
 }

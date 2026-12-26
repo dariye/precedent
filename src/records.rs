@@ -52,7 +52,8 @@ pub fn blank_code(text: &str) -> String {
 }
 
 /// The line of the first marker of an unfinished merge: a line starting `<<<<<<< `, then `=======`,
-/// then one starting `>>>>>>> `. A line in fenced code is an example, so it is none of them.
+/// then one starting `>>>>>>> `. A first marker in fenced code is an example. After one outside it,
+/// fences don't count, because a side of a conflict may open a code block.
 pub fn unfinished_merge(text: &str) -> Option<usize> {
     let lines = Lines::new(text);
     let fenced: Vec<(usize, usize)> = parser(text)
@@ -68,10 +69,12 @@ pub fn unfinished_merge(text: &str) -> Option<usize> {
     let mut middle = false;
     for (i, line) in text.lines().enumerate() {
         let number = i + 1;
-        if fenced
-            .iter()
-            .any(|&(from, to)| (from..=to).contains(&number))
-        {
+        let in_fence = || {
+            fenced
+                .iter()
+                .any(|&(from, to)| (from..=to).contains(&number))
+        };
+        if first.is_none() && in_fence() {
             continue;
         }
         if first.is_none() {

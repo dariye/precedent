@@ -706,7 +706,7 @@ fn impact_in_a_folder_of_a_bigger_repo_reads_that_folders_files() {
     git(t.path(), &["switch", "-q", "-c", "work"]);
     let library = t.path().join("library");
     assert!(
-        text(&library).contains("Nothing to compare: main has all"),
+        text(&library).contains("Nothing to compare: none of the files"),
         "{}",
         text(&library)
     );
@@ -788,7 +788,7 @@ fn impact_in_a_hook_reads_the_folder_it_runs_in() {
         entry(2, "Late fees", "None."),
     ]);
     let unchanged = format!(
-        "Compared with {}, where this branch left main.\n\nNothing to compare: main has all the work in this folder. To see what cites a decision, run precedent impact 1.\n",
+        "Compared with {}, where this branch left main.\n\nNothing to compare: none of the files precedent reads has changed since that commit. To see what cites a decision, run precedent impact 1.\n",
         short(&main, "main")
     );
     std::fs::write(linked.join("DECISIONS.md"), changed).unwrap();
@@ -1862,7 +1862,7 @@ fn adding_a_pattern_lists_nothing_as_changed_and_moves_places_to_tests() {
 
 fn nothing_to_compare(cwd: &Path, main: &str) -> String {
     format!(
-        "Compared with {}, where this branch left {main}.\n\nNothing to compare: {main} has all the work in this folder. To see what cites a decision, run precedent impact 1.\n",
+        "Compared with {}, where this branch left {main}.\n\nNothing to compare: none of the files precedent reads has changed since that commit. To see what cites a decision, run precedent impact 1.\n",
         short(cwd, "HEAD")
     )
 }
@@ -1980,4 +1980,24 @@ fn impact_sees_a_deleted_file_in_a_folder_of_a_bigger_repo() {
     assert_eq!(text(&library), nothing_to_compare(&library, "main"));
     std::fs::remove_file(library.join("src/plain.py")).unwrap();
     assert_eq!(second(&library), NONE);
+}
+
+// One file that can't be opened is `check`'s to report, and `impact` still runs (§22).
+#[test]
+fn a_listed_file_that_cannot_be_opened_does_not_stop_impact_on_main() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = repo();
+    t.write("src/plain.py", "x = 1\n");
+    commit(t.path(), "plain");
+    git(t.path(), &["switch", "-q", "main"]);
+    git(t.path(), &["merge", "-q", "work"]);
+    let plain = t.path().join("src/plain.py");
+    std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&plain).is_ok() {
+        return; // running as root
+    }
+    let out = text(t.path());
+    std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(out.contains("\nNo decision changed.\n"), "{out}");
+    assert!(out.contains("check finds 1 error"), "{out}");
 }
