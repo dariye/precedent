@@ -52,7 +52,7 @@ precedent: the commit was stopped. Fix what is listed above and commit again.
 
 Cargo, Homebrew, mise, the script and `npx skills add` work from the first release.
 
-precedent runs on Mac and Linux, not yet on Windows. WSL is untested. With Rust 1.88 or newer and a C compiler:
+precedent runs on Mac and Linux only, not yet on Windows. WSL is untested. With Rust 1.88 or newer and a C compiler:
 
 ```sh
 cargo install precedent --locked
