@@ -57,7 +57,7 @@ code and tests  where it matters          LOAN_DAYS = 21  # §1: two weeks is to
 ```
 
 - A decision needs a number, a title, a choice in bold and a date.
-- `§1` means decision 1. On a Mac, Option+6 types `§`.
+- `§1` means decision 1. On a Mac, Option+6 types `§` (US or ABC layout).
 - Most code cites nothing. Cite only what someone might undo by mistake.
 - The command has no AI in it, never goes online and collects nothing. The same files always give the same answer.
 
@@ -108,7 +108,7 @@ npx skills add dariye/precedent
 
 This adds it to the current project. Use `-g` for all your projects. It works with Claude Code, Codex, Cursor and [other agents](https://skills.sh/docs).
 
-It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
+`npx skills` is a separate tool. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
 
 Then ask:
 
