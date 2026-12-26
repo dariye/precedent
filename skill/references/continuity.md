@@ -16,7 +16,7 @@ Serious:
 
 - code that does what a rule or decision rules out. The one exception is old code its decision says a migration still has to change, and only for the rule that changes. It still has to do what the entry says holds today. New code written the old way is serious, and so is old code left when `Done when:` is met.
 - a choice the user would want a say in that no rule or decision covers, such as what people see or can do, what is stored, or a public interface. How the code does it isn't one: the code is the record of that.
-- an accepted RFC whose changes aren't in the rules and decisions
+- an accepted RFC whose changes never reached the rules and decisions. A point that a later decision or rule changed isn't a finding: they win, and the RFC keeps its text.
 
 Not serious:
 

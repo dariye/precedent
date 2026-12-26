@@ -10,7 +10,7 @@ Whoever wrote the text reads what they meant, so someone else reads what it says
 
 ## The reader
 
-Change nothing. Run `precedent status --json` for the paths, and `git rev-parse --short HEAD` for the commit to report. Read the whole rules file once. Then compare every rule about the same thing with the others. Read the decisions and the accepted RFCs: is each in the rules, and does any rule still use the words of a decision that changed?
+Change nothing. Run `precedent status --json` for the paths, and `git rev-parse --short HEAD` for the commit to report. Read the whole rules file once. Then compare every rule about the same thing with the others. Read the decisions and the accepted RFCs: is each in the rules, and does any rule still use the words of a decision that changed? An accepted RFC may still use old words: the rules and decisions win, so that isn't a finding.
 
 Ask:
 
