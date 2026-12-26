@@ -53,14 +53,15 @@ fn no_workflow_publishes_on_its_own() {
             .map(|l| format!("{l}\n"))
             .collect();
         let on = block(&text, "on:");
-        // What comes directly under `on:`. ci.yml is taken whole, so a tag can't be added to it.
+        // What comes directly under `on:`. ci.yml and precedent.yml are taken whole, so a tag
+        // can't be added to them.
         let events: Vec<&str> = on
             .iter()
             .map(String::as_str)
             .filter(|l| !l.starts_with("   "))
             .collect();
         match name.as_str() {
-            "ci.yml" => assert_eq!(
+            "ci.yml" | "precedent.yml" => assert_eq!(
                 on,
                 ["  pull_request:", "  push:", "    branches: [main]"],
                 "{name}"
@@ -71,7 +72,15 @@ fn no_workflow_publishes_on_its_own() {
         }
         names.push(name);
     }
-    assert_eq!(names, ["ci.yml", "publish-crates.yml", "release.yml"]);
+    assert_eq!(
+        names,
+        [
+            "ci.yml",
+            "precedent.yml",
+            "publish-crates.yml",
+            "release.yml"
+        ]
+    );
 }
 
 #[test]

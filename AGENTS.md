@@ -18,7 +18,7 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 
 ## Building
 
-- Work in a worktree on a task branch. The user approves the plan. Agents may push, and merge once the review is clean and CI passes. Publishing a release or making the repo public needs the user's yes. Hand-off files go in `.handoff/`, which git ignores.
+- Work in a worktree on a task branch. The user approves the plan. Agents may push, and merge once the review is clean and every workflow on the pull request passes. Publishing a release or making the repo public needs the user's yes. Hand-off files go in `.handoff/`, which git ignores.
 - Before review, run `precedent impact` and reread what it lists.
 - Never pass by weakening a rule, a check or an example. If one can't be met, say which and why.
 - A new check starts with an example that breaks the rule. After it passes, break the check on purpose and confirm a test fails.
@@ -29,7 +29,7 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 
 ## Checks
 
-Run all of these before review. CI runs the same, in this order (`.github/workflows/ci.yml`):
+Run all of these before review. CI runs the same, in two workflows. `.github/workflows/precedent.yml` runs `check --strict`, and prints `impact` on pull requests. `.github/workflows/ci.yml` runs the rest, in this order:
 
 - `scripts/leak-check`
 - `cargo fmt --check`
