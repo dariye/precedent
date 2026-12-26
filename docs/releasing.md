@@ -36,7 +36,7 @@ About step 6: the token must be for the tap only. dist passes every secret of th
 It makes the files say that precedent is released:
 
 - Change the Status line in the README.
-- Take out the sentence above the install commands: "These commands and `npx skills add` work from the first release."
+- Take out the sentence above the install commands: "Cargo, Homebrew, mise, the script and `npx skills add` work from the first release."
 - In the README, move the "From source" steps into the block that opens under "Without Rust".
 - In `docs/setup.md` and `docs/commands.md`, take out each sentence that says something works "from the first release".
 - Add the crates.io badge after the README's `precedent` badge: `[![crates.io](https://img.shields.io/crates/v/precedent)](https://crates.io/crates/precedent)`. It shows nothing useful until step 11.

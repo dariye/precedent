@@ -56,7 +56,7 @@ code and tests  where it matters          LOAN_DAYS = 21  # §1: two weeks is to
 
 ## Install
 
-These commands and `npx skills add` work from the first release.
+Cargo, Homebrew, mise, the script and `npx skills add` work from the first release.
 
 precedent runs on Mac and Linux only for now. With Rust 1.88 or newer and a C compiler:
 
