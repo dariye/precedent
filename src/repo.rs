@@ -235,7 +235,11 @@ fn exists(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bo
             "missing-path",
             format!("The {key} path {} is listed but doesn't exist.", l.path),
             if !l.path.contains('*') {
-                "Create it, or take it out of precedent.toml."
+                if key == "decisions" {
+                    "Create it, or point decisions at your file of numbered entries."
+                } else {
+                    "Create it, or take it out of precedent.toml."
+                }
             } else if key == "tests" {
                 "For a pattern, write the file name alone, as in *_test.go. It covers every folder under code. For a folder, write its path without a *."
             } else {
@@ -250,18 +254,49 @@ fn exists(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bo
                 l.path,
                 e.kind()
             ),
-            "Fix the permissions on it and the folders above it, or take it out of precedent.toml.",
+            if key != "decisions" {
+                "Fix the permissions on it and the folders above it, or take it out of precedent.toml."
+            } else if e.kind() == io::ErrorKind::PermissionDenied {
+                "Fix the permissions on it and the folders above it."
+            } else {
+                "Point decisions at your file of numbered entries."
+            },
         )
     };
     problems.push(problem(kind, "precedent.toml", Some(l.line), text, fix));
     false
 }
 
+/// Whether the rules or decisions path, which exists, can be read as one file.
+fn not_a_folder(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bool {
+    if !root.join(files::normal(&l.path)).is_dir() {
+        return true;
+    }
+    let fix = if key == "decisions" {
+        "precedent reads one file. Write the decisions that still hold in one, such as DECISIONS.md, and point decisions at it."
+    } else {
+        "Point rules at one file, or take it out of precedent.toml."
+    };
+    problems.push(problem(
+        "folder-path",
+        "precedent.toml",
+        Some(l.line),
+        format!("The {key} path {} is a folder, not a file.", l.path),
+        fix,
+    ));
+    false
+}
+
 fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> Present<'a> {
-    let mut one = |key: &str, l: Option<&'a Listed>| l.filter(|l| exists(root, key, l, problems));
-    let rules = one("rules", config.rules.as_ref());
-    let decisions = one("decisions", Some(&config.decisions));
-    let rfcs = one("rfcs", config.rfcs.as_ref());
+    let mut file = |key: &str, l: Option<&'a Listed>| {
+        l.filter(|l| exists(root, key, l, problems) && not_a_folder(root, key, l, problems))
+    };
+    let rules = file("rules", config.rules.as_ref());
+    let decisions = file("decisions", Some(&config.decisions));
+    let rfcs = config
+        .rfcs
+        .as_ref()
+        .filter(|l| exists(root, "rfcs", l, problems));
     let mut many = |key: &str, listed: &Option<Vec<Listed>>| -> Vec<PathBuf> {
         listed
             .iter()
@@ -288,29 +323,67 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
     }
 }
 
-/// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip.
-fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String> {
-    let why = match load_file(&root.join(rel)) {
-        Decoded::Text(text) => return Some(text),
+/// Which record a file is. The RFC index counts as an RFC.
+#[derive(Clone, Copy)]
+enum Record {
+    Rules,
+    Decisions,
+    Rfc,
+}
+
+/// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip,
+/// and so is one with an unfinished merge, because half of what it says would be wrong.
+fn record(root: &Path, rel: &str, what: Record, problems: &mut Vec<Finding>) -> Option<String> {
+    // Only the rules file can be taken out: `decisions` is required, and an RFC isn't named there.
+    let or_leave_out = match what {
+        Record::Rules => ", or take it out of precedent.toml",
+        Record::Decisions | Record::Rfc => "",
+    };
+    let (why, fix) = match load_file(&root.join(rel)) {
+        Decoded::Text(text) => {
+            let Some(line) = records::unfinished_merge(&text) else {
+                return Some(text);
+            };
+            problems.push(problem(
+                "unfinished-merge",
+                rel,
+                Some(line),
+                "The file has an unfinished merge.".to_string(),
+                "Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines.",
+            ));
+            return None;
+        }
         Decoded::NotText => {
             problems.push(problem(
                 "unreadable-file",
                 rel,
                 None,
                 format!("{rel} has a zero byte, so it isn't text and its citations can't be read."),
-                "Save it as plain text, or take it out of precedent.toml.",
+                &format!("Save it as plain text{or_leave_out}."),
             ));
             return None;
         }
-        Decoded::NotUtf8 => NOT_UTF8.to_string(),
-        Decoded::Failed(why) => why,
+        Decoded::NotUtf8 => (
+            NOT_UTF8.to_string(),
+            format!("Save it as UTF-8 text{or_leave_out}."),
+        ),
+        Decoded::Failed(why) => {
+            let fix = if why.starts_with("Permission denied") {
+                format!("Fix its permissions{or_leave_out}.")
+            } else if let Record::Decisions = what {
+                "Point decisions at your file of numbered entries.".to_string()
+            } else {
+                format!("Make it a file that can be read{or_leave_out}.")
+            };
+            (why, fix)
+        }
     };
     problems.push(problem(
         "unreadable-file",
         rel,
         None,
         format!("The file can't be read: {why}."),
-        "Save it as UTF-8 text, or take it out of precedent.toml.",
+        &fix,
     ));
     None
 }
@@ -388,7 +461,7 @@ fn read_rfcs(
     let index = if missing {
         Some(Vec::new())
     } else {
-        record(root, &index_file, problems).map(|t| records::index_rows(&t))
+        record(root, &index_file, Record::Rfc, problems).map(|t| records::index_rows(&t))
     };
     let index_readable = index.is_some();
     let index = index.unwrap_or_default();
@@ -400,7 +473,7 @@ fn read_rfcs(
             .filter(|r| r.number == number)
             .cloned()
             .collect();
-        let text = record(root, &path, problems);
+        let text = record(root, &path, Record::Rfc, problems);
         let header = text.as_deref().map(records::rfc_header);
         let title = text
             .as_deref()
@@ -641,12 +714,12 @@ impl Repo {
 
         let decisions_text = present
             .decisions
-            .and_then(|_| record(root, &decisions_path, &mut problems));
+            .and_then(|_| record(root, &decisions_path, Record::Decisions, &mut problems));
         let decisions = decisions_text.as_deref().map(records::decisions);
 
         let rules = present.rules.map(|l| {
             let path = shown(l);
-            let text = record(root, &path, &mut problems);
+            let text = record(root, &path, Record::Rules, &mut problems);
             if let Some(text) = &text {
                 cite(
                     &mut citations,

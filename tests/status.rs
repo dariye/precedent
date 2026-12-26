@@ -340,3 +340,42 @@ fn a_decisions_path_through_a_file_does_not_blame_permissions() {
         )
     );
 }
+
+// Entries read from half a merge would be wrong ones, so all three stop (§22).
+#[test]
+fn an_unfinished_merge_in_the_decisions_file_stops_status_impact_and_coverage() {
+    let t = repo();
+    t.write(
+        "DECISIONS.md",
+        format!("{DECISIONS}<<<<<<< HEAD\nOne.\n=======\nTwo.\n>>>>>>> work\n"),
+    );
+    for args in [
+        &["status"][..],
+        &["status", "--json"],
+        &["impact"],
+        &["impact", "1"],
+        &["coverage"],
+    ] {
+        let out = run(t.path(), args);
+        assert_eq!(out.code, 2, "{args:?}: {}{}", out.out, out.err);
+        assert_eq!(out.out, "", "{args:?}");
+        assert_eq!(
+            out.err,
+            "precedent: DECISIONS.md has an unfinished merge. Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines, then run this again.\n",
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn a_folder_given_as_decisions_stops_status_and_says_it_is_a_folder() {
+    let t = repo();
+    t.write("doc/adr/0001-loans.md", "# Loans\n");
+    t.write("precedent.toml", "decisions = \"doc/adr\"\n");
+    let out = run(t.path(), &["status"]);
+    assert_eq!((out.code, out.out.as_str()), (2, ""), "{}", out.err);
+    assert_eq!(
+        out.err,
+        "precedent: The decisions path doc/adr is a folder, not a file. precedent reads one file. Write the decisions that still hold in one, such as DECISIONS.md, and point decisions at it, then run this again.\n"
+    );
+}

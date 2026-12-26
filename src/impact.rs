@@ -3,13 +3,14 @@
 
 use crate::citations::Cited;
 use crate::config;
+use crate::files;
 use crate::git::{self, Then};
 use crate::records::{self, Decision};
-use crate::repo::{self, Decoded, Kind, Repo};
+use crate::repo::{self, Decoded, Kind, Repo, RfcFolder};
 use crate::report::{self, Numbered};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The groups places are listed under, in this order.
 const GROUPS: [&str; 3] = ["code", "tests", "records"];
@@ -351,6 +352,44 @@ fn reread(
     Ok(out)
 }
 
+/// Whether there is no work to compare: HEAD is the base, and no listed file differs from it.
+fn nothing_to_compare(root: &Path, repo: &Repo, base: &git::Base) -> Result<bool, String> {
+    let config = &repo.config;
+    let listed: Vec<PathBuf> = [&config.rules, &config.rfcs]
+        .into_iter()
+        .flatten()
+        .chain([&config.decisions])
+        .chain(config.code.iter().flatten())
+        .chain(config.tests.iter().flatten())
+        .filter(|l| !files::is_pattern(&l.path))
+        .map(|l| files::normal(&l.path))
+        .chain([PathBuf::from("precedent.toml")])
+        .collect();
+    let ignored: Vec<PathBuf> = config
+        .ignore
+        .iter()
+        .flatten()
+        .map(|l| files::normal(&l.path))
+        .collect();
+    let mut now: BTreeSet<String> = files::scan(root, &listed, &ignored)
+        .files
+        .iter()
+        .map(|f| f.to_string_lossy().into_owned())
+        .collect();
+    // Records are also read by their own paths, through a linked folder or where git ignores them.
+    now.extend(repo.rules.iter().map(|r| r.path.clone()));
+    if let RfcFolder::Read { rfcs, .. } = &repo.rfcs {
+        now.extend(rfcs.iter().map(|r| r.path.clone()));
+        let index = format!("{}/README.md", repo.rfcs_path);
+        if root.join(&index).exists() {
+            now.insert(index);
+        }
+    }
+    git::untouched(root, base, now, |path| {
+        listed.iter().any(|l| path.starts_with(l)) && !ignored.iter().any(|i| path.starts_with(i))
+    })
+}
+
 /// The places citing each decision this branch changed, then the decisions cited by what else it
 /// changed.
 fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>, String> {
@@ -365,6 +404,17 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
         base.main
     )];
     out.extend(before.note.clone());
+    if let Some(first) = entries.first()
+        && changes.is_empty()
+        && nothing_to_compare(root, repo, &base)?
+    {
+        out.push(String::new());
+        out.push(format!(
+            "Nothing to compare: none of the files precedent reads has changed since that commit. To see what cites a decision, run precedent impact {}.",
+            first.number
+        ));
+        return Ok(out);
+    }
     // Distinct across decisions: one line citing two of them is one place to check.
     let mut all: BTreeSet<Place> = BTreeSet::new();
     for (change, decision) in &changes {

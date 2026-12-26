@@ -1,0 +1,10 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "folder-path"
+level = "error"
+file = "precedent.toml"
+line = 2
+problem = "The decisions path src is a folder, not a file."
+fix = "precedent reads one file. Write the decisions that still hold in one, such as DECISIONS.md, and point decisions at it."

@@ -34,6 +34,8 @@ CI needs precedent installed first. The Install part of precedent's README says 
 
 When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks the files as they are on disk, not only what you staged, so CI should run `precedent check` too.
 
+precedent reads decisions from one file. When `init` writes a new one and finds what looks like a folder of decision records, such as `doc/adr`, it names the folder, so you can add the ones that still hold.
+
 `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git.
 
 If you add a rules file, an RFC folder, or a code or test folder later, add its line to `precedent.toml`. `check` doesn't read what isn't listed.
@@ -79,7 +81,7 @@ Check: 0 errors, 0 warnings.
 
 ## impact
 
-`precedent impact` lists what to reread before you merge. It compares your files with the commit where the branch left main, so work you haven't committed counts too. On main it sees only work that main doesn't have yet, so run it before you commit or push there. After that, use `precedent impact 1` with the decision's number. If it can't find main, it says what to do.
+`precedent impact` lists what to reread before you merge. It compares your files with the commit where the branch left main, so work you haven't committed counts too. On main it sees only work that main doesn't have yet, so run it before you commit or push there. After that, use `precedent impact 1` with the decision's number. When main already has everything here, it says there is nothing to compare. If it can't find main, it says what to do.
 
 - First, it lists every place citing a decision your branch changed, so you can check that each still holds.
 - Then it lists the decisions cited by what else your branch changed, so you can check that each change still does what they say.

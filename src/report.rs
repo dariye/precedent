@@ -14,10 +14,14 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
         return Ok(repo);
     }
     let path = &repo.decisions_path;
-    // `check`'s own advice includes taking the file out of precedent.toml, which decisions can't be.
+    // Said as one sentence each, ending in what to do next.
     if let Some(problem) = repo.problems.iter().find(|p| p.file == *path) {
         let why = &problem.problem;
-        return Err(if why.contains("zero byte") {
+        return Err(if problem.kind == "unfinished-merge" {
+            format!(
+                "{path} has an unfinished merge. Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines, then run this again."
+            )
+        } else if why.contains("zero byte") {
             format!(
                 "{path} has a zero byte, so it isn't text. Save it as plain text, then run this again."
             )
@@ -34,6 +38,11 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
         .iter()
         .find(|p| p.file == "precedent.toml" && p.line == Some(repo.config.decisions.line));
     Err(match listed {
+        Some(p) if p.kind == "folder-path" => format!(
+            "{} {}, then run this again.",
+            p.problem,
+            p.fix.trim_end_matches('.')
+        ),
         Some(p) if p.kind != "missing-path" => {
             // `check` ends its sentence with why the file couldn't be reached.
             let why = p
