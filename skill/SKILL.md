@@ -1,7 +1,7 @@
 ---
 name: precedent
-description: "Turn a rough product idea into a buildable, rules-only spec and keep it buildable as the product changes: PRODUCT.md (rules), DECISIONS.md (what was settled and why), rfcs/ (how it changes), gated so no RFC silently overrides a rule or decision. Use whenever the user says 'spec out', 'write a spec for', 'flesh out this idea', 'plan this before we build', 'what do we need to decide', 'what did we decide about X', 'is this allowed by the product', 'does the code still match the spec', or proposes a feature or change in a repo with a precedent.toml or PRODUCT.md (offer to write it as an RFC). Also offer once, then back off, when a new 'build X' is more than a script. Also use to keep iterating on the spec until it is ready to build ('keep speccing', 'iterate until ready', 'loop on the spec'). Triggers on '/precedent'. Not for bug fixes, or in a repo with no rules file when the user says they just want to build."
-argument-hint: "[product <idea> | decide <topic> | rfc <idea> | rfc accept <number> | review | continuity | handoff | refine]"
+description: "Turn a rough product idea into a buildable, rules-only spec and keep it buildable as the product changes: PRODUCT.md (rules), DECISIONS.md (what was settled and why), rfcs/ (how it changes), gated so no RFC silently overrides a rule or decision. Use whenever the user says 'spec out', 'write a spec for', 'flesh out this idea', 'plan this before we build', 'what do we need to decide', 'what did we decide about X', 'is this allowed by the product', 'does the code still match the spec', or proposes a feature or change in a repo with a precedent.toml or PRODUCT.md (offer to write it as an RFC). Also offer once, then back off, when a new 'build X' is more than a script. Also use to keep iterating on the spec until it is ready to build ('keep speccing', 'iterate until ready', 'loop on the spec'). Also for a project that already has code ('adopt precedent here', 'before we migrate'). Triggers on '/precedent'. Not for bug fixes, or in a repo with no rules file when the user says they just want to build."
+argument-hint: "[product <idea> | adopt | decide <topic> | rfc <idea> | rfc accept <number> | review | continuity | handoff | refine]"
 allowed-tools: Bash(precedent status:*), Bash(precedent check:*), Bash(precedent impact:*), Bash(precedent coverage:*), Bash(precedent --version)
 ---
 
@@ -60,12 +60,13 @@ The user may name a guide, a person or a model, for one goal. Restate it in one 
 Say in a few lines where things stand: decisions, RFCs, open questions, what `precedent check` finds, and the last review and comparison (the last line of `precedent/review.log` and `precedent/continuity.log`). Write nothing. Suggest one next job, the first that applies:
 
 1. `precedent check` finds errors: fix them.
-2. No rules file: `product`.
-3. Open questions: `decide`. A guide skips those marked `for the user`.
-4. No review that found nothing serious and still counts (`references/review.md`): `review`.
-5. No `precedent/README.md`: `handoff`.
-6. A draft RFC: `rfc accept`, in a session that didn't draft it.
-7. Otherwise: `continuity`.
+2. Code, and few or no decisions: `adopt`. Go by `paths.code` and `decisions`. If the user has nothing to keep, go on down.
+3. No rules file: `product`.
+4. Open questions: `decide`. A guide skips those marked `for the user`.
+5. No review that found nothing serious and still counts (`references/review.md`): `review`.
+6. No `precedent/README.md`: `handoff`.
+7. A draft RFC: `rfc accept`, in a session that didn't draft it.
+8. Otherwise: `continuity`.
 
 An open question is a line of the rules file marked `**Proposed**` (the sentence that explains the mark isn't one) or, with beads, an open decision bead: `bd list --type decision --limit 0`.
 
@@ -73,7 +74,11 @@ An open question is a line of the rules file marked `**Proposed**` (the sentence
 
 ### product [idea]
 
-Interview for a new product, or fill what is missing: `references/product.md`. Write as `references/formats.md` shows.
+Interview for a new product, or fill what is missing: `references/product.md`. Write as `references/formats.md` shows. For a project that already has code and few or no decisions, use `adopt` instead.
+
+### adopt
+
+Get the decisions out of a project that already exists: `references/adopt.md`. Write only what the user keeps.
 
 ### decide [topic]
 
