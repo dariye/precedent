@@ -34,7 +34,7 @@ In CI, run precedent check. On pull requests, also run precedent impact, with fu
 CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
-`precedent.toml` lists what gets checked, so fix what it got wrong. Then run `precedent check`. [Commands](commands.md#init) has more.
+`precedent.toml` lists what gets checked. Fix what `init` guessed wrong. Then run `precedent check`. [Commands](commands.md#init) has more.
 
 ## Add folders later
 
@@ -42,13 +42,13 @@ If you add `PRODUCT.md`, an RFC folder, or a code or test folder later, add its 
 
 ## Tests beside the code
 
-For tests beside the code, add a name pattern such as `*_test.go` to `tests`, where `*` is any characters. `init` adds the usual ones. [Reading files](reading-files.md#tests-beside-the-code) has the detail.
+For tests beside the code, add a name pattern such as `*_test.go` to the `tests` line in `precedent.toml`. `*` stands for any characters. `init` adds the usual ones. [Reading files](reading-files.md#tests-beside-the-code) has the detail.
 
 ## The hook
 
 If `init` added the hook, a commit now stops when `check` fails. If `init` can't change your hook safely, it leaves the hook alone and says what to do.
 
-The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It says so when a tracked file has changes that aren't staged. Running `precedent check` in CI catches that.
+The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It says so when a tracked file has changes that aren't staged. Running `precedent check` in CI catches what a commit left out.
 
 The hook needs `precedent` on your PATH. If it isn't there, or the branch has no `precedent.toml`, the hook says nothing was checked and lets the commit through.
 
@@ -166,7 +166,7 @@ jobs:
         run: precedent check
 ```
 
-If your main branch has another name, change `branches`, and add `git remote set-head origin <branch>` as a step before the list.
+If your main branch has another name, change `branches`, and add `git remote set-head origin <branch>` as a step before "List what to reread".
 
 To show a badge, add this to your README, with your own owner and repo:
 
@@ -180,8 +180,6 @@ To undo `init`, delete `precedent.toml` and the block marked `precedent` in your
 
 ## Optional
 
-`init` installs neither of these.
-
-**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.0` writes the version to the project's `mise.toml`, so everyone runs the same one. This works from the first release. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
+**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.0` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. This works from the first release. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
 
 **Track tasks.** `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git. If `bd` is missing, it prints the command that installs it.

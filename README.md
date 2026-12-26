@@ -17,7 +17,7 @@ precedent links your code to the decisions behind it. Change a decision, and it 
 
 ## See it
 
-A town library lends books for 21 days and moves to 28. The code still says 21, and so does its test, so the tests pass. `impact` lists the three places:
+A town library lends books for 21 days and moves to 28. The code still says 21, and so does its test, so the tests pass. `impact` lists them, and the rule that says 21:
 
 ```console
 $ precedent impact
@@ -65,7 +65,7 @@ code and tests  where it matters          LOAN_DAYS = 21  # §1: two weeks is to
 
 Cargo, Homebrew, mise, the script and `npx skills add` work from the first release.
 
-precedent runs on Mac and Linux only for now. It doesn't run on Windows itself, and WSL is untested. With Rust 1.88 or newer and a C compiler:
+precedent runs on Mac and Linux only for now, not on Windows. WSL is untested. With Rust 1.88 or newer and a C compiler:
 
 ```sh
 cargo install precedent --locked
@@ -88,7 +88,7 @@ git clone https://github.com/dariye/precedent && cd precedent && cargo install -
 
 Get Rust from [rustup.rs](https://rustup.rs), and a C compiler with `xcode-select --install` (Mac), `build-essential` (Debian, Ubuntu), `gcc` (Fedora) or `build-base` (Alpine).
 
-Cargo and the script put it in `~/.cargo/bin`. Open a new terminal before you go on. If an agent or script can't find `precedent`, add that folder to its PATH.
+Cargo and the script put `precedent` in `~/.cargo/bin`. Open a new terminal before you go on. If an agent or script can't find `precedent`, add that folder to its PATH.
 
 ## Start
 
@@ -98,7 +98,7 @@ precedent init     # finds your files, adds a check before each commit
 precedent check
 ```
 
-`init` never replaces a file. `check` reads only what `precedent.toml` lists, so read it.
+`init` never replaces a file. It writes `precedent.toml`, its guess at where things are. Correct that file if it's wrong, because `check` reads only what is listed there.
 
 Give your agent the skill:
 
@@ -106,7 +106,7 @@ Give your agent the skill:
 npx skills add dariye/precedent
 ```
 
-This adds it to the current project. Use `-g` for all your projects. It works with Claude Code, Codex, Cursor and [other agents](https://skills.sh/docs).
+This adds it to the current project. Use `-g` for all your projects. It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and [other agents](https://skills.sh/docs).
 
 `npx skills` is a separate tool. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
 
@@ -119,10 +119,10 @@ Then ask:
 | You say | The skill |
 | --- | --- |
 | "Let's build a booking app" | interviews you, then writes the rules and decisions |
-| "Members can renew twice now" | restates it, and on your yes rewrites the decision and the rules that relied on it |
+| "Members can renew twice now" | restates it. When you say yes, it rewrites the decision and the rules that rely on it |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
 | "Does the code still match?" | compares code with the rules |
-| "You decide until v0 is done" | asks you to name a guide for that goal. The guide records choices that could have gone another way, for you to look through |
+| "You decide until v0 is done" | asks who decides until then, a person or a model. You look through their choices before v0 counts as done |
 
 These always come to you:
 
@@ -164,7 +164,7 @@ This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in
 
 - Whether the code is right. A pass only means the links hold.
 - Whether you cited the right decision. `§2` where you meant `§1` passes.
-- What nobody cited. It follows numbers. [Which forms count](docs/reading-files.md#citations-and-lists).
+- What nobody cited. It finds only citations such as `§1`. [Which forms count](docs/reading-files.md#citations-and-lists).
 
 In a small project, searching for `§1` does the same job.
 
@@ -175,6 +175,8 @@ In a small project, searching for `§1` does the same job.
 | **precedent** | what the product does | the rules and decisions in your repo |
 | [statute](https://github.com/Luolc/agent-constitution) | how coding agents work | a constitution and a library of rules, compiled into `AGENTS.md` |
 | [LLP](https://github.com/ccheever/llp) | your taste and decisions | numbered documents in `llp/`, linked from code |
+
+precedent reads the markdown files you already have, lists what cites a decision you change, and lists the decisions no test cites.
 
 precedent checks its own [rules](PRODUCT.md) and [decisions](DECISIONS.md).
 
