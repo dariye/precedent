@@ -39,7 +39,7 @@ Delete a cited decision, and the commit stops:
 ```console
 $ git commit
 src/reminders.py:1: error: §4 is cited but DECISIONS.md has no entry 4.
-  fix: Cite an existing decision, or add entry 4 to DECISIONS.md.
+  fix  Cite an existing decision, or add entry 4 to DECISIONS.md.
 ...
 precedent: the commit was stopped. Fix what is listed above and commit again.
 ```

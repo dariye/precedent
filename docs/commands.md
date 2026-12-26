@@ -16,20 +16,25 @@ Run these at the top of your repo. To start from nothing, see [Set up](setup.md)
 
 ```console
 $ precedent init
-Wrote precedent.toml:
-  rules      PRODUCT.md
-  decisions  DECISIONS.md
-  rfcs       rfcs
-  code       scripts, src
-  tests      tests
-Left out docs and examples, because their text often shows citations as examples.
-Left out .github, because hidden folders usually hold settings.
-Add any of these to precedent.toml if you want them checked.
-Added precedent check to .git/hooks/pre-commit. It runs before each commit.
+Wrote
+  ✓ precedent.toml         says what gets checked
+      rules      PRODUCT.md
+      decisions  DECISIONS.md
+      rfcs       rfcs
+      code       scripts, src
+      tests      tests
+  ✓ .git/hooks/pre-commit  runs precedent check before each commit
 
-Next: read precedent.toml and correct anything it got wrong, then run precedent check.
-In CI, run precedent check. On pull requests, also run precedent impact, with full git history.
-CI needs precedent installed first. The Install part of precedent's README says how.
+Note
+  - Left out docs and examples, because their text often shows citations as examples.
+  - Left out .github, because hidden folders usually hold settings.
+  - Add any of these to precedent.toml if you want them checked.
+
+Next
+  1. Read precedent.toml and correct anything it got wrong.
+  2. Run precedent check, here and in CI.
+  3. On pull requests in CI, also run precedent impact, with full git history.
+     CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
 When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks your files as they are on disk, not what you staged, and says so when a tracked file has changes that aren't staged. Run `precedent check` in CI too, which checks what was committed.
@@ -48,10 +53,15 @@ When tests sit beside the code, add a pattern for their names to `tests`, as in 
 
 ```console
 $ precedent check
-Scanned PRODUCT.md (3 citations), DECISIONS.md (4 decisions, 0 citations in the file), rfcs (3 RFCs, 3 citations), src (2 files, 3 citations), tests (1 file, 1 citation).
-Ignored src/vendor. Left out 0 files named by .gitignore, 0 files that aren't text, 0 links to folders and 0 files in the rfcs folder.
-0 errors, 0 warnings.
-The links and records hold up.
+Scanned
+  PRODUCT.md      3 citations
+  DECISIONS.md    0 citations   4 decisions
+  rfcs            3 citations   3 RFCs
+  src             3 citations   2 files
+  tests           1 citation    1 file
+Ignored src/vendor. Left out nothing.
+
+✓ The links and records hold up. 0 errors, 0 warnings.
 ```
 
 It also fails when a listed file is missing or can't be read. Here decision 4 is gone, and the code still cites it:
@@ -59,12 +69,14 @@ It also fails when a listed file is missing or can't be read. Here decision 4 is
 ```console
 $ precedent check
 src/reminders.py:1: error: §4 is cited but DECISIONS.md has no entry 4.
-  fix: Cite an existing decision, or add entry 4 to DECISIONS.md.
+  fix  Cite an existing decision, or add entry 4 to DECISIONS.md.
 
-Scanned DECISIONS.md (2 decisions, 0 citations in the file), src (1 file, 1 citation).
-Ignored nothing. Left out 0 files named by .gitignore, 0 files that aren't text and 0 links to folders.
-Not listed in precedent.toml: rules, rfcs, tests, ignore.
-1 error, 0 warnings.
+Scanned
+  DECISIONS.md    0 citations   2 decisions
+  src             1 citation    1 file
+Ignored nothing. Left out nothing. Not listed in precedent.toml: rules, rfcs, tests, ignore.
+
+✗ 1 error, 0 warnings.
 ```
 
 `precedent check --strict` fails on warnings too. [Reading files](reading-files.md) says which files are read and what counts as a citation.
@@ -75,16 +87,18 @@ Not listed in precedent.toml: rules, rfcs, tests, ignore.
 
 ```console
 $ precedent status
-Rules      PRODUCT.md
-Decisions  DECISIONS.md, 4 decisions
-RFCs       rfcs, 3 RFCs
-Code       src
-Tests      tests
-Ignored    src/vendor
+Layout
+  Rules      PRODUCT.md
+  Decisions  DECISIONS.md, 4 decisions
+  RFCs       rfcs, 3 RFCs
+  Code       src
+  Tests      tests
+  Ignored    src/vendor
 
-RFC 0001  Accepted  §4  Reminders        not marked built
-RFC 0002  Draft     -   Renewing online
-RFC 0003  Refused   -   Late fees
+RFCs
+  RFC 0001  Accepted  §4  Reminders        not marked built
+  RFC 0002  Draft     -   Renewing online
+  RFC 0003  Refused   -   Late fees
 
 Accepted, not marked built: RFC 0001.
 Check: 0 errors, 0 warnings.
@@ -156,8 +170,10 @@ $ precedent coverage
 Gaps: no test cites these.
   §2  Renewals
   §4  Reminders
+
 No test, on purpose:
   §3  Opening hours: it is a notice on the door, so there is nothing to run.
+
 1 of 4 decisions is cited by a test.
 ```
 
