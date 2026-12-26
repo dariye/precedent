@@ -21,11 +21,11 @@ pub(crate) fn paint(style: Style, text: impl Display) -> String {
     format!("{style}{text}{style:#}")
 }
 
-/// Whether to colour (§27): only in a terminal, never with `NO_COLOR` set to anything, and not
+/// Whether to colour (§27): only in a terminal, never with `NO_COLOR` set and not empty, and not
 /// in a terminal that says it is dumb. Nothing turns colour on anywhere else, `CLICOLOR_FORCE`
 /// included.
 fn colours(terminal: bool, no_color: Option<&OsStr>, term: Option<&OsStr>) -> bool {
-    terminal && no_color.is_none() && term.is_none_or(|t| t != "dumb")
+    terminal && no_color.is_none_or(OsStr::is_empty) && term.is_none_or(|t| t != "dumb")
 }
 
 /// Writes text to stdout or stderr, with its colours only when [`colours`] says so.
@@ -52,7 +52,7 @@ mod tests {
         let xterm = Some(OsStr::new("xterm"));
         assert!(colours(true, None, xterm));
         assert!(colours(true, None, None));
-        assert!(!colours(true, Some(OsStr::new("")), xterm));
+        assert!(colours(true, Some(OsStr::new("")), xterm));
         assert!(!colours(false, None, xterm));
         assert!(!colours(true, Some(OsStr::new("1")), xterm));
         assert!(!colours(true, Some(OsStr::new("0")), xterm));

@@ -2,6 +2,8 @@
 
 Run these at the top of your repo. To start from nothing, see [Set up](setup.md). The examples are from a made-up town library. Its four decisions are Loan length, Renewals, Opening hours and Reminders.
 
+Colour shows only in a terminal. Setting `NO_COLOR` to any value that isn't empty turns it off there too.
+
 - [init](#init)
 - [check](#check)
 - [status](#status)
