@@ -51,7 +51,8 @@ Write each kept one as `references/formats.md` shows, and follow "Always" in `SK
 - A record that still holds becomes an entry that links to it. Leave the record where it is, and don't edit it. One that no longer holds gets no entry.
 - Don't copy a `§` from a doc. Write "section".
 - When a kept one says what the product does or never does, add the rule that cites it. The rule says no more than the entry. Read the rule back with the entry.
-- With no rules file, create one only when you have something to put in it: a kept rule, a line not decided yet, or a migration's goal. Add it to `precedent.toml` in the same change.
+- Ask once what a builder should look at to see what good looks like, and list it under Examples in the rules file. Don't ask if the rules file already lists examples, or the user has said there are none.
+- With no rules file, create one only when you have something to put in it: a kept rule, a line not decided yet, a migration's goal, or an example. Add it to `precedent.toml` in the same change.
 
 ## Cite
 

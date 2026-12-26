@@ -38,6 +38,11 @@ _The rules for the town library's loans. A line marked **Proposed** isn't a rule
 ## Opening
 
 - The council sets the opening hours (§3).
+
+## Examples
+
+- `design/desk.png`: how the desk screen looks.
+- `letters/overdue.md`: how the library writes to a member.
 ```
 
 - A new rules file starts with the sentence that explains `**Proposed**`.
@@ -46,6 +51,7 @@ _The rules for the town library's loans. A line marked **Proposed** isn't a rule
 - Write a mechanism once, here. A decision points at it.
 - An open question is a rule with `**Proposed**` in it. Say what is undecided, and never use a decision number that doesn't exist yet. With beads, add the bead's id. The explaining sentence isn't an open question.
 - Once it is settled, the mark goes and the new decision is cited.
+- Examples are what a builder looks at to see what good looks like: a path or a link to each, and what it shows. They aren't rules. With nothing to list, there is no heading.
 - The premise names the current goal and what shows it is reached. For the next goal, rewrite both in place, and don't list later ones. Only the user changes them.
 
 ## The decisions file

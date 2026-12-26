@@ -555,6 +555,56 @@ const RULES: &[(&str, &str, &str)] = &[
         "On a no, offer to list those paths under `ignore` in `precedent.toml`, which stops `check` reading them at all.",
         "a user who says no still has a way on",
     ),
+    (
+        "references/product.md",
+        "Ask once: \"What should a builder look at to see what good looks like?\"",
+        "the interview asks for examples",
+    ),
+    (
+        "references/product.md",
+        "Don't ask if the rules file already lists examples, or the user has said there are none.",
+        "examples are asked for once",
+    ),
+    (
+        "references/adopt.md",
+        "Ask once what a builder should look at to see what good looks like, and list it under Examples in the rules file.",
+        "`adopt` asks for examples",
+    ),
+    (
+        "references/formats.md",
+        "With nothing to list, there is no heading.",
+        "no empty list of examples is written",
+    ),
+    (
+        "references/handoff.md",
+        "The page lists what is under Examples in the rules file, and the design file if there is one.",
+        "the builder's page lists the examples",
+    ),
+    (
+        "references/handoff.md",
+        "Look at these before you build, to see how it should look and sound:",
+        "a builder looks at the examples first",
+    ),
+    (
+        "references/handoff.md",
+        "Where an example disagrees with them, follow them.",
+        "rules and decisions win over an example",
+    ),
+    (
+        "references/handoff.md",
+        "An example from someone else's product shows what the user likes. Don't copy it.",
+        "someone else's product isn't copied",
+    ),
+    (
+        "references/handoff.md",
+        "When the work is done, ask the user to compare the result with the examples. Don't say yourself that it feels right.",
+        "a builder never judges the result against the examples",
+    ),
+    (
+        "references/continuity.md",
+        "ask the user to compare the result with them once the work is done. Never say yourself that it feels right.",
+        "a comparison of the examples is the user's",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
