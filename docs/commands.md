@@ -152,9 +152,11 @@ No test, on purpose:
 
 The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, settling decisions and reviewing RFCs.
 
-With precedent [installed](../README.md#install), run `precedent skill install` to put it in `~/.claude/skills/precedent`, then type `/precedent` in Claude Code. Run it again after you update precedent. It never writes over a file you edited.
+With precedent [installed](../README.md#install), run `precedent skill install` to put it in `~/.claude/skills/precedent`. Claude Code looks there, so type `/precedent` to start. Run it again after you update precedent. It never writes over a file you edited.
 
-For another agent, copy that folder to where the agent looks for skills, and copy it again after each update. To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
+For any other agent, or if you would rather, run `npx skills add dariye/precedent`. It works from the first release. It is a separate tool that needs Node.js 22.20 or newer and sends its own usage data, which `DISABLE_TELEMETRY=1` turns off. Run it again after you update precedent.
+
+To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
 
 ## Exit codes
 

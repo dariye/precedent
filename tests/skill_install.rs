@@ -17,19 +17,19 @@ type Files = &'static [(&'static str, &'static str)];
 
 /// Made-up file sets, standing in for versions of the skill.
 const FIRST: Files = &[
-    ("SKILL.md", "Version {{version}}.\n"),
+    ("SKILL.md", "Version 1.\n"),
     ("references/review.md", "Read the rules.\n"),
 ];
 const SECOND: Files = &[
-    ("SKILL.md", "Version {{version}}.\n"),
+    ("SKILL.md", "Version 2.\n"),
     ("references/review.md", "Read all the rules.\n"),
     ("references/examples.md", "Examples.\n"),
 ];
 /// Drops the whole `references` folder.
-const THIRD: Files = &[("SKILL.md", "Version {{version}}.\n")];
+const THIRD: Files = &[("SKILL.md", "Version 3.\n")];
 
 const INSTALLED: &str = "Installed the precedent skill in ~/.claude/skills/precedent.\n\
-In Claude Code, type /precedent to start. For another agent, see the README.\n";
+Claude Code looks there, so type /precedent to start. For another agent, run npx skills add dariye/precedent.\n";
 const UPDATED: &str = "Updated the precedent skill in ~/.claude/skills/precedent.\n";
 const CURRENT: &str = "The precedent skill is already installed and up to date.\n";
 const EDITED_END: &str = "To keep your changes, move the files somewhere else. If you don't need them, delete them. Then run precedent skill install again.";
@@ -51,8 +51,8 @@ fn put(home: &Temp, rel: &str, text: &str) {
     home.write(&format!(".claude/skills/precedent/{rel}"), text);
 }
 
-fn install(home: &Temp, files: Files, version: &str) -> Result<String, String> {
-    skill::install(home.path(), files, version)
+fn install(home: &Temp, files: Files) -> Result<String, String> {
+    skill::install(home.path(), files)
 }
 
 /// Every folder, file and link under `dir`, with what each holds. Links aren't followed.
@@ -81,7 +81,7 @@ fn snapshot(dir: &Path) -> BTreeMap<String, String> {
 /// Installing stops, says `message`, and leaves the whole home folder as it was.
 fn stops(home: &Temp, files: Files, message: &str) {
     let before = snapshot(home.path());
-    let said = install(home, files, "2.0.0").unwrap_err();
+    let said = install(home, files).unwrap_err();
     assert_eq!(said, message);
     assert_eq!(snapshot(home.path()), before, "something was changed");
 }
@@ -110,12 +110,12 @@ fn linked(path: &str, target: &Path) -> String {
     )
 }
 
-// The files are written with the version filled in, and nothing else is left beside them (§24).
+// The files are written as they are, and nothing else is left beside them (§24).
 #[test]
 fn a_first_install_writes_the_files_and_the_list() {
     let home = Temp::new("first");
-    assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), INSTALLED);
-    assert_eq!(read(&home, "SKILL.md"), "Version 1.0.0.\n");
+    assert_eq!(install(&home, FIRST).unwrap(), INSTALLED);
+    assert_eq!(read(&home, "SKILL.md"), "Version 1.\n");
     assert_eq!(read(&home, "references/review.md"), "Read the rules.\n");
     let names: Vec<String> = snapshot(&folder(&home)).into_keys().collect();
     assert_eq!(
@@ -141,7 +141,7 @@ fn a_first_install_writes_the_files_and_the_list() {
 #[test]
 fn installing_twice_changes_nothing() {
     let home = Temp::new("twice");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     let before = snapshot(home.path());
     let written = |rel: &str| fs::metadata(folder(&home).join(rel)).unwrap().modified();
     let at = [
@@ -149,30 +149,30 @@ fn installing_twice_changes_nothing() {
         written(".installed.json").unwrap(),
     ];
     std::thread::sleep(std::time::Duration::from_millis(20));
-    assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), CURRENT);
+    assert_eq!(install(&home, FIRST).unwrap(), CURRENT);
     assert_eq!(snapshot(home.path()), before);
     assert_eq!(written("SKILL.md").unwrap(), at[0]);
     assert_eq!(written(".installed.json").unwrap(), at[1]);
 }
 
-// The hashes are of the files as written, so a new version number alone isn't an edit (§24).
+// The hashes are of the files as written, so a new version's changes aren't taken for edits (§24).
 #[test]
 fn a_new_version_replaces_the_files_nobody_edited() {
     let home = Temp::new("update");
-    install(&home, FIRST, "1.0.0").unwrap();
-    assert_eq!(install(&home, SECOND, "2.0.0").unwrap(), UPDATED);
-    assert_eq!(read(&home, "SKILL.md"), "Version 2.0.0.\n");
+    install(&home, FIRST).unwrap();
+    assert_eq!(install(&home, SECOND).unwrap(), UPDATED);
+    assert_eq!(read(&home, "SKILL.md"), "Version 2.\n");
     assert_eq!(read(&home, "references/review.md"), "Read all the rules.\n");
     assert_eq!(read(&home, "references/examples.md"), "Examples.\n");
-    assert_eq!(install(&home, SECOND, "2.0.0").unwrap(), CURRENT);
+    assert_eq!(install(&home, SECOND).unwrap(), CURRENT);
 }
 
 #[test]
 fn a_file_the_new_version_dropped_is_removed_and_the_rest_stays() {
     let home = Temp::new("dropped");
-    install(&home, SECOND, "1.0.0").unwrap();
+    install(&home, SECOND).unwrap();
     put(&home, "notes.md", "Mine.\n");
-    assert_eq!(install(&home, THIRD, "2.0.0").unwrap(), UPDATED);
+    assert_eq!(install(&home, THIRD).unwrap(), UPDATED);
     let names: Vec<String> = snapshot(&folder(&home)).into_keys().collect();
     assert_eq!(names, [".installed.json", "SKILL.md", "notes.md"]);
     assert_eq!(read(&home, "notes.md"), "Mine.\n");
@@ -182,9 +182,9 @@ fn a_file_the_new_version_dropped_is_removed_and_the_rest_stays() {
 #[test]
 fn a_folder_with_the_users_own_file_in_it_stays() {
     let home = Temp::new("own-folder");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     put(&home, "references/mine.md", "Mine.\n");
-    install(&home, THIRD, "2.0.0").unwrap();
+    install(&home, THIRD).unwrap();
     assert_eq!(read(&home, "references/mine.md"), "Mine.\n");
 }
 
@@ -192,7 +192,7 @@ fn a_folder_with_the_users_own_file_in_it_stays() {
 #[test]
 fn an_edited_file_stops_the_install() {
     let home = Temp::new("edited");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     put(&home, "references/review.md", "Read them twice.\n");
     stops(&home, SECOND, &edited(&["references/review.md"]));
     // The same version stops too.
@@ -202,7 +202,7 @@ fn an_edited_file_stops_the_install() {
 #[test]
 fn every_edited_file_is_named() {
     let home = Temp::new("edited-two");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     put(&home, "SKILL.md", "Mine.\n");
     put(&home, "references/review.md", "Read them twice.\n");
     stops(
@@ -215,7 +215,7 @@ fn every_edited_file_is_named() {
 #[test]
 fn an_edited_file_the_new_version_dropped_stops_it_too() {
     let home = Temp::new("edited-dropped");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     put(&home, "references/review.md", "Read them twice.\n");
     stops(&home, THIRD, &edited(&["references/review.md"]));
 }
@@ -223,10 +223,10 @@ fn an_edited_file_the_new_version_dropped_stops_it_too() {
 #[test]
 fn following_the_advice_about_an_edited_file_works() {
     let home = Temp::new("advice");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     put(&home, "references/review.md", "Read them twice.\n");
     fs::remove_file(folder(&home).join("references/review.md")).unwrap();
-    assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), UPDATED);
+    assert_eq!(install(&home, FIRST).unwrap(), UPDATED);
     assert_eq!(read(&home, "references/review.md"), "Read the rules.\n");
 }
 
@@ -234,7 +234,7 @@ fn following_the_advice_about_an_edited_file_works() {
 #[test]
 fn a_file_of_the_users_own_where_a_new_one_belongs_stops_it() {
     let home = Temp::new("in-the-way");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     put(&home, "references/examples.md", "My examples.\n");
     stops(&home, SECOND, &in_the_way("references/examples.md"));
 }
@@ -243,9 +243,9 @@ fn a_file_of_the_users_own_where_a_new_one_belongs_stops_it() {
 #[test]
 fn a_file_that_already_holds_the_new_text_is_no_reason_to_stop() {
     let home = Temp::new("same-text");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     put(&home, "references/examples.md", "Examples.\n");
-    assert_eq!(install(&home, SECOND, "1.0.0").unwrap(), UPDATED);
+    assert_eq!(install(&home, SECOND).unwrap(), UPDATED);
     assert_eq!(read(&home, "references/examples.md"), "Examples.\n");
 }
 
@@ -253,32 +253,32 @@ fn a_file_that_already_holds_the_new_text_is_no_reason_to_stop() {
 #[test]
 fn an_update_that_stopped_halfway_is_not_an_edit() {
     let home = Temp::new("halfway");
-    install(&home, FIRST, "1.0.0").unwrap();
-    put(&home, "SKILL.md", "Version 2.0.0.\n");
+    install(&home, FIRST).unwrap();
+    put(&home, "SKILL.md", "Version 2.\n");
     put(&home, "references/examples.md", "Examples.\n");
-    assert_eq!(install(&home, SECOND, "2.0.0").unwrap(), UPDATED);
-    assert_eq!(install(&home, SECOND, "2.0.0").unwrap(), CURRENT);
+    assert_eq!(install(&home, SECOND).unwrap(), UPDATED);
+    assert_eq!(install(&home, SECOND).unwrap(), CURRENT);
 }
 
 // Only the list was left to write. The next run writes it, so a later version still knows the files.
 #[test]
 fn a_stale_list_is_written_again() {
     let home = Temp::new("stale-list");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     let old_list = read(&home, ".installed.json");
-    install(&home, SECOND, "1.0.0").unwrap();
+    install(&home, SECOND).unwrap();
     let new_list = read(&home, ".installed.json");
     put(&home, ".installed.json", &old_list);
-    assert_eq!(install(&home, SECOND, "1.0.0").unwrap(), CURRENT);
+    assert_eq!(install(&home, SECOND).unwrap(), CURRENT);
     assert_eq!(read(&home, ".installed.json"), new_list);
 }
 
 #[test]
 fn a_listed_file_that_is_gone_is_written_again() {
     let home = Temp::new("gone");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     fs::remove_dir_all(folder(&home).join("references")).unwrap();
-    assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), UPDATED);
+    assert_eq!(install(&home, FIRST).unwrap(), UPDATED);
     assert_eq!(read(&home, "references/review.md"), "Read the rules.\n");
 }
 
@@ -288,7 +288,7 @@ fn a_folder_with_no_list_stops_it() {
     fs::create_dir_all(folder(&home)).unwrap();
     stops(&home, FIRST, ONLY_OURS);
     // Even when what is there is what would be written.
-    put(&home, "SKILL.md", "Version 2.0.0.\n");
+    put(&home, "SKILL.md", "Version 1.\n");
     stops(&home, FIRST, ONLY_OURS);
 }
 
@@ -297,7 +297,7 @@ fn a_folder_with_no_list_stops_it() {
 #[test]
 fn a_folder_with_no_list_is_safe_to_delete_only_when_it_holds_nothing_else() {
     let home = Temp::new("stopped-first");
-    install(&home, FIRST, "2.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     fs::remove_file(folder(&home).join(".installed.json")).unwrap();
     stops(&home, FIRST, ONLY_OURS);
 
@@ -315,7 +315,7 @@ fn a_folder_with_no_list_is_safe_to_delete_only_when_it_holds_nothing_else() {
     let references = folder(&home).join("references");
     let allow = |mode| fs::set_permissions(&references, fs::Permissions::from_mode(mode)).unwrap();
     allow(0o000);
-    let said = install(&home, FIRST, "2.0.0");
+    let said = install(&home, FIRST);
     allow(0o755);
     assert_eq!(said, Err(LOOK_FIRST.to_string()));
 
@@ -331,12 +331,12 @@ fn a_folder_with_no_list_is_safe_to_delete_only_when_it_holds_nothing_else() {
 #[test]
 fn a_list_that_cant_be_used_stops_it_and_deletes_nothing() {
     let home = Temp::new("bad-list");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     home.write(".claude/skills/outside.md", "Keep me.\n");
     let hash_of_outside = {
         // The hash the list would need for the file to look unedited.
         let other = Temp::new("bad-list-hash");
-        skill::install(other.path(), &[("outside.md", "Keep me.\n")], "1.0.0").unwrap();
+        skill::install(other.path(), &[("outside.md", "Keep me.\n")]).unwrap();
         let list: serde_json::Value =
             serde_json::from_str(&read(&other, ".installed.json")).unwrap();
         list["files"]["outside.md"].as_str().unwrap().to_string()
@@ -367,7 +367,7 @@ fn a_list_that_cant_be_used_stops_it_and_deletes_nothing() {
 #[test]
 fn a_file_where_a_folder_belongs_stops_it() {
     let home = Temp::new("file-for-folder");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     fs::remove_dir_all(folder(&home).join("references")).unwrap();
     put(&home, "references", "Mine.\n");
     stops(&home, FIRST, &in_the_way("references"));
@@ -376,7 +376,7 @@ fn a_file_where_a_folder_belongs_stops_it() {
 #[test]
 fn a_folder_where_a_file_belongs_stops_it() {
     let home = Temp::new("folder-for-file");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     put(&home, "references/examples.md/mine.md", "Mine.\n");
     stops(&home, SECOND, &in_the_way("references/examples.md"));
     // Where a listed file was, it is a change the user made.
@@ -434,7 +434,7 @@ fn a_broken_link_for_the_skill_folder_stops_it() {
 fn a_linked_folder_inside_the_skill_stops_it() {
     let home = Temp::new("link-inside");
     let away = Temp::new("link-inside-away");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     away.write("references/review.md", "Read the rules.\n");
     fs::remove_dir_all(folder(&home).join("references")).unwrap();
     link_stops(
@@ -448,7 +448,7 @@ fn a_linked_folder_inside_the_skill_stops_it() {
 fn a_broken_link_for_a_folder_inside_the_skill_stops_it() {
     let home = Temp::new("broken-inside");
     let away = Temp::new("broken-inside-away");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     fs::remove_dir_all(folder(&home).join("references")).unwrap();
     link_stops(
         &home,
@@ -461,7 +461,7 @@ fn a_broken_link_for_a_folder_inside_the_skill_stops_it() {
 fn a_linked_file_stops_it() {
     let home = Temp::new("link-file");
     let away = Temp::new("link-file-away");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     away.write("review.md", "Read the rules.\n");
     fs::remove_file(folder(&home).join("references/review.md")).unwrap();
     link_stops(
@@ -475,7 +475,7 @@ fn a_linked_file_stops_it() {
 fn a_broken_link_for_a_file_stops_it() {
     let home = Temp::new("broken-file");
     let away = Temp::new("broken-file-away");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     link_stops(
         &home,
         ".claude/skills/precedent/references/examples.md",
@@ -487,7 +487,7 @@ fn a_broken_link_for_a_file_stops_it() {
 fn a_linked_list_stops_it() {
     let home = Temp::new("link-list");
     let away = Temp::new("link-list-away");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     away.write("list.json", read(&home, ".installed.json"));
     fs::remove_file(folder(&home).join(".installed.json")).unwrap();
     link_stops(
@@ -512,9 +512,9 @@ fn a_linked_folder_above_the_skill_is_followed() {
         fs::create_dir_all(away.path().join("real")).unwrap();
         fs::create_dir_all(home.path().join(above).parent().unwrap()).unwrap();
         symlink(away.path().join("real"), home.path().join(above)).unwrap();
-        assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), INSTALLED);
-        assert_eq!(read(&home, "SKILL.md"), "Version 1.0.0.\n");
-        assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), CURRENT);
+        assert_eq!(install(&home, FIRST).unwrap(), INSTALLED);
+        assert_eq!(read(&home, "SKILL.md"), "Version 1.\n");
+        assert_eq!(install(&home, FIRST).unwrap(), CURRENT);
         assert!(
             fs::symlink_metadata(home.path().join(above))
                 .unwrap()
@@ -545,7 +545,7 @@ fn a_link_above_that_leads_nowhere_is_named() {
 #[test]
 fn a_first_install_that_fails_leaves_nothing_behind() {
     let home = Temp::new("first-fails");
-    let said = install(&home, &[("a", "one\n"), ("a/b", "two\n")], "1.0.0").unwrap_err();
+    let said = install(&home, &[("a", "one\n"), ("a/b", "two\n")]).unwrap_err();
     assert!(
         said.starts_with("can't write ~/.claude/skills/precedent/a"),
         "{said}"
@@ -562,11 +562,11 @@ fn a_first_install_that_fails_leaves_nothing_behind() {
 #[test]
 fn a_write_that_fails_says_where_and_leaves_no_temporary_file() {
     let home = Temp::new("cant-write");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     let references = folder(&home).join("references");
     let allow = |mode| fs::set_permissions(&references, fs::Permissions::from_mode(mode)).unwrap();
     allow(0o500);
-    let said = install(&home, SECOND, "1.0.0").unwrap_err();
+    let said = install(&home, SECOND).unwrap_err();
     allow(0o700);
     assert!(
         said.starts_with("can't write ~/.claude/skills/precedent/references/"),
@@ -580,7 +580,7 @@ fn a_write_that_fails_says_where_and_leaves_no_temporary_file() {
     let names: Vec<String> = snapshot(&references).into_keys().collect();
     assert_eq!(names, ["review.md"]);
     // The next run finishes the job.
-    assert_eq!(install(&home, SECOND, "1.0.0").unwrap(), UPDATED);
+    assert_eq!(install(&home, SECOND).unwrap(), UPDATED);
 }
 
 /// Takes away the right to write in a folder of the skill, for one install.
@@ -588,20 +588,20 @@ fn install_with_read_only(home: &Temp, folder_name: &str, files: Files) -> Strin
     let path = folder(home).join(folder_name);
     let allow = |mode| fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
     allow(0o500);
-    let said = install(home, files, "2.0.0");
+    let said = install(home, files);
     allow(0o700);
     said.unwrap_err()
 }
 
 /// Two folders, so one file can be written before another fails.
 const OLD_SET: Files = &[
-    ("SKILL.md", "Version {{version}}.\n"),
+    ("SKILL.md", "Version 1.\n"),
     ("more/a.md", "A.\n"),
     ("references/review.md", "Read the rules.\n"),
     ("references/old.md", "Old.\n"),
 ];
 const NEW_SET: Files = &[
-    ("SKILL.md", "Version {{version}}.\n"),
+    ("SKILL.md", "Version 2.\n"),
     ("more/a.md", "A, rewritten.\n"),
     ("references/review.md", "Read all the rules.\n"),
 ];
@@ -611,7 +611,7 @@ const NEW_SET: Files = &[
 #[test]
 fn a_failed_update_leaves_the_old_version_and_says_what_changed() {
     let home = Temp::new("update-fails");
-    install(&home, OLD_SET, "1.0.0").unwrap();
+    install(&home, OLD_SET).unwrap();
     let said = install_with_read_only(&home, "references", NEW_SET);
     assert!(
         said.starts_with("can't write ~/.claude/skills/precedent/references/review.md: "),
@@ -624,10 +624,10 @@ fn a_failed_update_leaves_the_old_version_and_says_what_changed() {
         "{said}"
     );
     assert_eq!(read(&home, "more/a.md"), "A, rewritten.\n");
-    assert_eq!(read(&home, "SKILL.md"), "Version 1.0.0.\n");
+    assert_eq!(read(&home, "SKILL.md"), "Version 1.\n");
     // A dropped file goes only after the new ones are in.
     assert_eq!(read(&home, "references/old.md"), "Old.\n");
-    assert_eq!(install(&home, NEW_SET, "2.0.0").unwrap(), UPDATED);
+    assert_eq!(install(&home, NEW_SET).unwrap(), UPDATED);
     assert!(!folder(&home).join("references/old.md").exists());
 }
 
@@ -635,7 +635,7 @@ fn a_failed_update_leaves_the_old_version_and_says_what_changed() {
 #[test]
 fn a_file_renamed_only_by_letter_case_is_kept() {
     let home = Temp::new("case");
-    install(&home, &[("references/Rev.md", "Same.\n")], "1.0.0").unwrap();
+    install(&home, &[("references/Rev.md", "Same.\n")]).unwrap();
     let old = folder(&home).join("references/Rev.md");
     let new = folder(&home).join("references/rev.md");
     // A disk that ignores letter case has one file under both names. On any other, such as CI's,
@@ -644,10 +644,10 @@ fn a_file_renamed_only_by_letter_case_is_kept() {
         fs::hard_link(&old, &new).unwrap();
     }
     let renamed: Files = &[("references/rev.md", "Same.\n")];
-    install(&home, renamed, "2.0.0").unwrap();
+    install(&home, renamed).unwrap();
     assert!(old.exists(), "the old name of the one file was removed");
     assert_eq!(read(&home, "references/rev.md"), "Same.\n");
-    assert_eq!(install(&home, renamed, "2.0.0").unwrap(), CURRENT);
+    assert_eq!(install(&home, renamed).unwrap(), CURRENT);
 }
 
 // A link that has nothing to do with the skill's files is left alone (§24).
@@ -656,10 +656,10 @@ fn an_unrelated_link_in_the_folder_is_left_alone() {
     let home = Temp::new("own-link");
     let away = Temp::new("own-link-away");
     away.write("notes.md", "Mine.\n");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     let link = folder(&home).join("references/mine");
     symlink(away.path(), &link).unwrap();
-    assert_eq!(install(&home, SECOND, "2.0.0").unwrap(), UPDATED);
+    assert_eq!(install(&home, SECOND).unwrap(), UPDATED);
     assert_eq!(fs::read_link(&link).unwrap(), away.path());
     let notes = fs::read_to_string(away.path().join("notes.md")).unwrap();
     assert_eq!(notes, "Mine.\n");
@@ -670,10 +670,10 @@ fn an_unrelated_link_in_the_folder_is_left_alone() {
 #[test]
 fn a_file_is_replaced_and_never_written_into() {
     let home = Temp::new("replaced");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     let review = folder(&home).join("references/review.md");
     fs::set_permissions(review, fs::Permissions::from_mode(0o400)).unwrap();
-    assert_eq!(install(&home, SECOND, "1.0.0").unwrap(), UPDATED);
+    assert_eq!(install(&home, SECOND).unwrap(), UPDATED);
     assert_eq!(read(&home, "references/review.md"), "Read all the rules.\n");
 }
 
@@ -681,14 +681,14 @@ fn a_file_is_replaced_and_never_written_into() {
 #[test]
 fn a_named_pipe_stops_the_install_and_is_never_opened() {
     let home = Temp::new("pipe");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     let pipe = folder(&home).join("references/review.md");
     fs::remove_file(&pipe).unwrap();
     let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
     assert!(made.success());
     let (send, answer) = mpsc::channel();
     let at = home.path().to_path_buf();
-    std::thread::spawn(move || send.send(skill::install(&at, FIRST, "1.0.0")));
+    std::thread::spawn(move || send.send(skill::install(&at, FIRST)));
     let said = answer
         .recv_timeout(Duration::from_secs(10))
         .expect("the install opened the pipe and is waiting on it");
@@ -706,7 +706,7 @@ fn a_named_pipe_in_a_folder_with_no_list_is_never_opened() {
     assert!(made.success());
     let (send, answer) = mpsc::channel();
     let at = home.path().to_path_buf();
-    std::thread::spawn(move || send.send(skill::install(&at, FIRST, "1.0.0")));
+    std::thread::spawn(move || send.send(skill::install(&at, FIRST)));
     let said = answer
         .recv_timeout(Duration::from_secs(10))
         .expect("the install opened the pipe and is waiting on it");
@@ -718,18 +718,18 @@ fn a_named_pipe_in_a_folder_with_no_list_is_never_opened() {
 fn a_file_called_storyboard_is_not_the_old_skill() {
     let home = Temp::new("old-file");
     home.write(".claude/skills/storyboard", "Mine.\n");
-    assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), INSTALLED);
+    assert_eq!(install(&home, FIRST).unwrap(), INSTALLED);
 }
 
 // The cause is permission, so it isn't said that the contents are unknown.
 #[test]
 fn a_list_or_folder_that_cant_be_read_says_so() {
     let home = Temp::new("unreadable");
-    install(&home, FIRST, "1.0.0").unwrap();
+    install(&home, FIRST).unwrap();
     let list = folder(&home).join(".installed.json");
     for (path, mode) in [(folder(&home), 0o755), (list, 0o644)] {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
-        let said = install(&home, SECOND, "2.0.0");
+        let said = install(&home, SECOND);
         fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
         assert_eq!(
             said,
@@ -784,12 +784,12 @@ fn the_old_skill_stays_and_is_named_after_every_outcome() {
     let old = home.path().join(".claude/skills/storyboard");
     let before = snapshot(&old);
     let noted = |said: &str| format!("{said}\n{OLD_SKILL}\n");
-    assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), noted(INSTALLED));
-    assert_eq!(install(&home, FIRST, "1.0.0").unwrap(), noted(CURRENT));
-    assert_eq!(install(&home, SECOND, "1.0.0").unwrap(), noted(UPDATED));
+    assert_eq!(install(&home, FIRST).unwrap(), noted(INSTALLED));
+    assert_eq!(install(&home, FIRST).unwrap(), noted(CURRENT));
+    assert_eq!(install(&home, SECOND).unwrap(), noted(UPDATED));
     put(&home, "SKILL.md", "Mine.\n");
     assert_eq!(
-        install(&home, SECOND, "1.0.0").unwrap_err(),
+        install(&home, SECOND).unwrap_err(),
         format!("{}\n\n{OLD_SKILL}", edited(&["SKILL.md"]))
     );
     assert_eq!(snapshot(&old), before);
