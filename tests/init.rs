@@ -454,3 +454,60 @@ fn a_test_file_that_git_ignores_gives_no_pattern() {
     fs::remove_dir_all(w.repo().join("src/scratch")).unwrap();
     check_passes(&w);
 }
+
+/// What `init` says about a folder that looks like decision records.
+fn records_note(folder: &str) -> String {
+    format!(
+        "{folder} looks like a folder of decision records. precedent reads one file, so add the ones that still hold to DECISIONS.md as numbered entries.\n"
+    )
+}
+
+#[test]
+fn init_names_a_folder_of_decision_records_and_says_what_to_do() {
+    for folder in ["adr", "decisions", "doc/adr", "docs/decisions", "Docs/ADRs"] {
+        let w = World::new("records");
+        w.git_init();
+        w.write("src/a.py", "x = 1\n");
+        w.write(&format!("{folder}/0001-loans.md"), "# Loans\n");
+        let ran = w.init();
+        ok(&ran);
+        says(&ran, &records_note(folder));
+        assert!(w.read("DECISIONS.md").starts_with("# Decisions\n"));
+        check_passes(&w);
+    }
+}
+
+/// A name, and what it adds to a new repo.
+type Case = (&'static str, fn(&World));
+
+#[test]
+fn init_says_nothing_of_records_when_there_is_nothing_to_move() {
+    let cases: [Case; 4] = [
+        ("there is a decisions file", |w| {
+            w.write("DECISIONS.md", DECISIONS);
+            w.write("doc/adr/0001-loans.md", "# Loans\n");
+        }),
+        ("no markdown in it", |w| w.write("adr/notes.txt", "x\n")),
+        ("git ignores its files", |w| {
+            w.write(".gitignore", "*.md\n");
+            w.write("docs/adr/0001-loans.md", "# Loans\n");
+        }),
+        ("it is a link", |w| {
+            w.write("shared/0001-loans.md", "# Loans\n");
+            std::os::unix::fs::symlink("shared", w.repo().join("adr")).unwrap();
+        }),
+    ];
+    for (what, set_up) in cases {
+        let w = World::new("no-records");
+        w.git_init();
+        w.write("src/a.py", "x = 1\n");
+        set_up(&w);
+        let ran = w.init();
+        ok(&ran);
+        assert!(
+            !ran.out.contains("decision records"),
+            "{what}: {}",
+            ran.both()
+        );
+    }
+}

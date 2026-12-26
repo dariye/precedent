@@ -101,6 +101,37 @@ fn patterns(root: &Path, code: &[String], listing: &BTreeSet<PathBuf>) -> Vec<St
         .collect()
 }
 
+/// Folders that look like they hold decision records, one file each: at the root, in `doc` or in
+/// `docs`, with a markdown file that git doesn't ignore.
+fn record_folders(root: &Path, listing: &BTreeSet<PathBuf>) -> Vec<String> {
+    let mut places = vec![String::new()];
+    for name in ["doc", "docs"] {
+        for docs in named(root, name) {
+            if is_real_folder(&root.join(&docs)) {
+                places.push(format!("{docs}/"));
+            }
+        }
+    }
+    let holds_markdown = |folder: &str| {
+        listing.iter().any(|file| {
+            let markdown = |e: &std::ffi::OsStr| e.eq_ignore_ascii_case("md");
+            file.starts_with(folder) && file.extension().is_some_and(markdown)
+        })
+    };
+    let mut found = Vec::new();
+    for place in places {
+        for name in ["adr", "adrs", "decisions"] {
+            for name in named(&root.join(&place), name) {
+                let folder = format!("{place}{name}");
+                if is_real_folder(&root.join(&folder)) && holds_markdown(&folder) {
+                    found.push(folder);
+                }
+            }
+        }
+    }
+    found
+}
+
 /// A rules file, decisions file or RFC folder: the one to list, and one git ignores.
 struct Found {
     listed: Option<String>,
@@ -306,6 +337,11 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     }
     if rfcs.is_none() {
         notes.push("No rfcs folder was found, so there is no rfcs line.".to_string());
+    }
+    if write_decisions {
+        notes.extend(record_folders(root, &listing).into_iter().map(|folder| {
+            format!("{folder} looks like a folder of decision records. precedent reads one file, so add the ones that still hold to DECISIONS.md as numbered entries.")
+        }));
     }
     let folders = folders(root, &listing, rfcs.as_deref(), &mut notes);
     if folders.code.is_empty() {
