@@ -25,7 +25,7 @@ The history question can change the repo's address. If it changes, update everyt
 
 About step 3: the form only appears once `release.yml` is on `main`. `dry-run` builds all four targets on GitHub and publishes nothing. While the repo is private, Mac builds use up paid minutes faster than Linux ones.
 
-About step 4: afterwards, check that the README's logo and badges load without signing in. Then upload `assets/link-preview.png` by hand, under the repo's Settings, General, Social preview. **Maintainer.** It can be changed or removed later. Also, anyone with write access, agents included, can start a real release from the form, from any branch. Before going public, limit that if your GitHub plan allows it: look under Settings, Actions, Policies for "workflow execution protections". GitHub's docs name no plan for it, and it can't stop an agent signed in as you.
+About step 4: afterwards, check that the README's badges load without signing in. Also, anyone with write access, agents included, can start a real release from the form, from any branch. Before going public, limit that if your GitHub plan allows it: look under Settings, Actions, Policies for "workflow execution protections". GitHub's docs name no plan for it, and it can't stop an agent signed in as you.
 
 About step 5: the tap needs its README, because the release checks the repo out and an empty repo has nothing to check out.
 
@@ -61,7 +61,7 @@ Do steps 8 to 11 on the same day. Until step 11, someone else can take the name 
 
 crates.io comes last because it is the one step that can't be taken back. The release run skips it with a notice, since crates.io can only be told to trust this repo after the first version exists.
 
-About step 11: the README on crates.io can never be changed for a version, and its logo and its links to `docs/` work only while the repo is public.
+About step 11: the README on crates.io can never be changed for a version, and its links to `docs/` work only while the repo is public.
 
 For step 11, make a token on crates.io that lasts one day and can only publish new crates. Then, from the released code:
 
