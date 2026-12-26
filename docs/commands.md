@@ -1,6 +1,6 @@
 # Commands
 
-Run these at the top of your repo. The examples are from a made-up town library. Its four decisions are Loan length, Renewals, Opening hours and Reminders.
+Run these at the top of your repo. To start from nothing, see [Set up](setup.md). The examples are from a made-up town library. Its four decisions are Loan length, Renewals, Opening hours and Reminders.
 
 - [init](#init)
 - [check](#check)
@@ -52,6 +52,19 @@ Scanned PRODUCT.md (3 citations), DECISIONS.md (4 decisions, 0 citations in the 
 Ignored src/vendor. Left out 0 files named by .gitignore, 0 files that aren't text, 0 links to folders and 0 files in the rfcs folder.
 0 errors, 0 warnings.
 The links and records hold up.
+```
+
+It also fails when a listed file is missing or can't be read. Here decision 4 is gone, and the code still cites it:
+
+```console
+$ precedent check
+src/reminders.py:1: error: §4 is cited but DECISIONS.md has no entry 4.
+  fix: Cite an existing decision, or add entry 4 to DECISIONS.md.
+
+Scanned DECISIONS.md (2 decisions, 0 citations in the file), src (1 file, 1 citation).
+Ignored nothing. Left out 0 files named by .gitignore, 0 files that aren't text and 0 links to folders.
+Not listed in precedent.toml: rules, rfcs, tests, ignore.
+1 error, 0 warnings.
 ```
 
 `precedent check --strict` fails on warnings too. [Reading files](reading-files.md) says which files are read and what counts as a citation.
@@ -152,9 +165,13 @@ No test, on purpose:
 
 The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, getting decisions out of an existing project, settling decisions and reviewing RFCs.
 
-With precedent [installed](../README.md#install), run `precedent skill install` to put it in `~/.claude/skills/precedent`, then type `/precedent` in Claude Code. Run it again after you update precedent. It never writes over a file you edited.
+With precedent [installed](../README.md#install), run `precedent skill install` to put it in `~/.claude/skills/precedent`. Claude Code looks there, so type `/precedent` to start. Run it again after you update precedent. It never writes over a file you edited.
 
-For another agent, copy that folder to where the agent looks for skills, and copy it again after each update. To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
+For any other agent, or if you would rather, run `npx skills add dariye/precedent`. This adds it to the current project. Use `-g` for all your projects. It works from the first release. It is a separate tool that needs Node.js 22.20 or newer and sends its own usage data, which `DISABLE_TELEMETRY=1` turns off. Run it again after you update precedent.
+
+With the skill, you can name a guide for one goal. You look through the guide's decisions before the goal counts as reached.
+
+To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
 
 ## Exit codes
 

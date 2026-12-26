@@ -9,7 +9,7 @@ Nothing here has been run yet. Steps marked **maintainer** are done by hand, by 
 - **What history goes public.** Some commits on `main` carry a personal email address, and older versions of some files name other repos of the maintainer's. Both stay in the history. Going public also shows the pull requests, the pushed branches and the Actions logs. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
 - **The name on crates.io.** It isn't reserved. `curl -sS -A precedent-release -o /dev/null -w '%{http_code}\n' https://index.crates.io/pr/ec/precedent` prints 404 while it is free. If someone has taken it, stop and choose another name. The only way to hold a name is to publish the first version by hand sooner than step 11 does. That can't be undone and makes the code in the crate public, so whether to do it is the maintainer's choice.
 
-The history question can change the repo's address. If it changes, update `repository` in `Cargo.toml`, `tap` in `dist-workspace.toml`, the links in the README, and run `dist generate`.
+The history question can change the repo's address. If it changes, update everything `git grep dariye/` finds, and run `dist generate`.
 
 ## Once, before the first release
 
@@ -25,7 +25,7 @@ The history question can change the repo's address. If it changes, update `repos
 
 About step 3: the form only appears once `release.yml` is on `main`. `dry-run` builds all four targets on GitHub and publishes nothing. While the repo is private, Mac builds use up paid minutes faster than Linux ones.
 
-About step 4: anyone with write access, agents included, can start a real release from the form, from any branch. Before going public, limit that if your GitHub plan allows it: look under Settings, Actions, Policies for "workflow execution protections". GitHub's docs name no plan for it, and it can't stop an agent signed in as you.
+About step 4: afterwards, check that the README's logo and badges load without signing in. Then upload `assets/link-preview.png` by hand, under the repo's Settings, General, Social preview. **Maintainer.** It can be changed or removed later. Also, anyone with write access, agents included, can start a real release from the form, from any branch. Before going public, limit that if your GitHub plan allows it: look under Settings, Actions, Policies for "workflow execution protections". GitHub's docs name no plan for it, and it can't stop an agent signed in as you.
 
 About step 5: the tap needs its README, because the release checks the repo out and an empty repo has nothing to check out.
 
@@ -36,11 +36,14 @@ About step 6: the token must be for the tap only. dist passes every secret of th
 It makes the files say that precedent is released:
 
 - Change the Status line in the README.
-- Take out both sentences above the install commands: "These work from the first release." and "Until then, build it from source."
+- Take out the sentence above the install commands: "Cargo, Homebrew, mise, the script and `npx skills add` work from the first release."
+- In the README, move the "From source" steps into the block that opens under "Without Rust". Rename the block "Without Rust, or from source", and leave the C compiler line outside it.
+- In `docs/setup.md` and `docs/commands.md`, take out each sentence that says something works "from the first release".
+- Add the crates.io badge after the README's `precedent` badge: `[![crates.io](https://img.shields.io/crates/v/precedent)](https://crates.io/crates/precedent)`. It shows nothing useful until step 11.
 - Take out `publish = false` in `Cargo.toml`, with the comment above it.
 - Take out the test `crates_io_is_locked_until_the_first_release` in `tests/release.rs`, which guards that line.
 - In `CHANGELOG.md`, replace "Not released yet." under 0.1.0 with the release date.
-- Check that `grep -rn "released yet" src README.md CHANGELOG.md` finds nothing.
+- Check that `grep -rn "released yet\|from the first release" src README.md CHANGELOG.md docs/setup.md docs/commands.md` finds nothing.
 
 ## The first release
 
@@ -48,7 +51,7 @@ It makes the files say that precedent is released:
 |---|---|---|---|
 | 8 | Run the name check again. If it doesn't print 404 and you didn't publish the name yourself, don't release. Check that `gh repo view <owner>/homebrew-tap` and `gh secret list` show the tap and the secret. Then run the Release workflow from `main` with the tag `v0.1.0` | maintainer | Delete the release and the tag. Downloads already made stay with whoever made them |
 | 9 | Four builds, the GitHub release, the Homebrew formula | automatic | Revert the commit in the tap |
-| 10 | On a clean machine, try the install script, Homebrew and mise, then `precedent init` and `precedent check` | maintainer | Nothing to undo |
+| 10 | On a clean machine, try the install script, Homebrew and mise, then `precedent init` and `precedent check`. Then try the workflow in `docs/setup.md` in a repo | maintainer | Nothing to undo |
 | 11 | Publish the first version to crates.io by hand (below) | maintainer | **Can't be undone.** `cargo yank` only stops new projects picking it up |
 | 12 | On crates.io, add this repo as a trusted publisher, then turn off publishing with tokens | maintainer | Turn it back on |
 
@@ -58,7 +61,7 @@ Do steps 8 to 11 on the same day. Until step 11, someone else can take the name 
 
 crates.io comes last because it is the one step that can't be taken back. The release run skips it with a notice, since crates.io can only be told to trust this repo after the first version exists.
 
-About step 11: the README on crates.io can never be changed for a version, and its links to `docs/` work only while the repo is public.
+About step 11: the README on crates.io can never be changed for a version, and its logo and its links to `docs/` work only while the repo is public.
 
 For step 11, make a token on crates.io that lasts one day and can only publish new crates. Then, from the released code:
 
@@ -74,11 +77,17 @@ Revoke the token on crates.io.
 
 For step 12, give crates.io the owner, the repo `precedent`, the workflow file `release.yml` and no environment. It has to be `release.yml`, not `publish-crates.yml`, because crates.io checks the workflow that started the run. From then on no long-lived secret is needed: each run gets a token that stops working when the job ends.
 
+## The skills.sh badge
+
+The repo has to be public first. Once `https://skills.sh/b/dariye/precedent` shows a real result, not "resource not found", add the badge in a small pull request of its own: `[![skills.sh](https://skills.sh/b/dariye/precedent)](https://skills.sh/dariye/precedent)`.
+
 ## Later releases
 
-1. Open a pull request that raises `version` in `Cargo.toml`, and run `cargo build` so `Cargo.lock` follows. **Maintainer**, or an agent.
+1. Open a pull request that raises `version` in `Cargo.toml` and in the two places `skill/SKILL.md` names it, and run `cargo build` so `Cargo.lock` follows. A test fails when they disagree. **Maintainer**, or an agent.
 2. After it merges, run the Release workflow from `main` with the matching tag, such as `v0.2.0`. A tag that doesn't match the version is refused. **Maintainer.**
 3. The builds, the GitHub release, the Homebrew formula and crates.io. **Automatic.**
+
+`npx skills add` takes the skill from `main`, which can be newer than the released command. So raise the version in the same change as anything the skill needs from a newer command.
 
 A version with a suffix, such as `0.2.0-rc.1`, is marked as a pre-release and goes to neither Homebrew nor crates.io.
 

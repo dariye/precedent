@@ -179,7 +179,7 @@ impl Target<'_> {
     fn link(&self, path: &Path) -> String {
         let target = fs::read_link(path).unwrap_or_default();
         format!(
-            "{} is a link to {}, so nothing was changed. Remove the link, {AGAIN} The files it points to stay as they are.",
+            "{} is a link to {}, so nothing was changed. Remove the link, {AGAIN} The files it points to stay as they are. If you installed it with npx skills add, run that again instead.",
             self.shown(path),
             target.display()
         )
@@ -447,7 +447,7 @@ impl Target<'_> {
                 Err(why)
             }
             Ok(_) if first => Ok(format!(
-                "Installed the precedent skill in {folder}.\nIn Claude Code, type /precedent to start. For another agent, see the README.\n"
+                "Installed the precedent skill in {folder}.\nClaude Code looks there, so type /precedent to start. For another agent, run npx skills add dariye/precedent.\n"
             )),
             Ok(true) => Ok(format!("Updated the precedent skill in {folder}.\n")),
             Ok(false) => {
@@ -469,13 +469,10 @@ pub fn home_folder(value: Option<OsString>) -> Result<PathBuf, String> {
 
 /// Installs `files`, each a path under the skill's folder and its text, under `home`.
 /// An `Err` says why nothing was installed, or why the install stopped partway.
-pub fn install(home: &Path, files: &[(&str, &str)], version: &str) -> Result<String, String> {
+pub fn install(home: &Path, files: &[(&str, &str)]) -> Result<String, String> {
     let wanted: Wanted = files
         .iter()
-        .map(|(path, text)| {
-            let text = text.replace("{{version}}", version);
-            (path.to_string(), text.into_bytes())
-        })
+        .map(|(path, text)| (path.to_string(), text.as_bytes().to_vec()))
         .collect();
     let target = Target {
         home,
@@ -494,7 +491,7 @@ pub fn install(home: &Path, files: &[(&str, &str)], version: &str) -> Result<Str
 /// `precedent skill install`: the bundled skill, into the home folder of whoever runs it.
 pub fn install_bundled() -> Result<String, String> {
     let home = home_folder(std::env::var_os("HOME"))?;
-    install(&home, FILES, env!("CARGO_PKG_VERSION"))
+    install(&home, FILES)
 }
 
 #[cfg(test)]

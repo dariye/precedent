@@ -117,17 +117,35 @@ fn the_skill_points_to_each_of_its_references() {
     }
 }
 
+// `npx skills add` copies the files as they are, so the version is written in them (§24).
 #[test]
-fn the_installed_skill_carries_the_binarys_version() {
-    let home = Temp::new("version");
-    skill::install(home.path(), skill::FILES, "9.8.7").unwrap();
-    let installed = home.path().join(".claude/skills/precedent");
-    for (name, _) in skill::FILES {
-        let text = fs::read_to_string(installed.join(name)).unwrap();
+fn the_skill_is_written_for_this_version() {
+    let start = file("SKILL.md");
+    let version = env!("CARGO_PKG_VERSION");
+    for sentence in [
+        format!("This skill is for precedent {version}."),
+        format!("If the version isn't {version},"),
+    ] {
+        assert!(
+            start.contains(&sentence),
+            "SKILL.md doesn't say: {sentence}"
+        );
+    }
+    for (name, text) in skill::FILES {
         assert!(!text.contains("{{"), "{name} has a blank left in it");
     }
-    let start = fs::read_to_string(installed.join("SKILL.md")).unwrap();
-    assert!(start.contains("precedent 9.8.7"));
+}
+
+// The other way to install copies the repo's files, so this one has to write the same (§24).
+#[test]
+fn skill_install_writes_the_files_as_they_are_in_the_repo() {
+    let home = Temp::new("same-files");
+    skill::install(home.path(), skill::FILES).unwrap();
+    let installed = home.path().join(".claude/skills/precedent");
+    for (name, _) in skill::FILES {
+        let written = fs::read(installed.join(name)).unwrap();
+        assert_eq!(written, fs::read(source().join(name)).unwrap(), "{name}");
+    }
 }
 
 // An agent that follows the Agent Skills standard rejects a longer description.
@@ -200,6 +218,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "`decide` writes nothing without a yes",
     ),
     ("SKILL.md", "Never skip a git hook.", "no hook is skipped"),
+    (
+        "SKILL.md",
+        "tell the user to update the older one: precedent itself, or the skill",
+        "a version mismatch can mean the command is the old one",
+    ),
     (
         "SKILL.md",
         "Stop. A draft isn't built, and you don't accept it in this session.",
