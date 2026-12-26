@@ -32,7 +32,7 @@ In CI, run precedent check. On pull requests, also run precedent impact, with fu
 CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
-When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks your files as they are on disk, new ones you haven't added included. When a tracked file has changes that aren't staged, it checks what is staged instead. CI should run `precedent check` too.
+When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks your files as they are on disk, not what you staged, and says so when a tracked file has changes that aren't staged. Run `precedent check` in CI too, which checks what was committed.
 
 precedent reads decisions from one file. When `init` writes a new one and finds what looks like a folder of decision records, such as `doc/adr`, it names the folder, so you can add the ones that still hold.
 

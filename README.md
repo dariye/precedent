@@ -103,7 +103,7 @@ If you add `PRODUCT.md`, or a code or test folder, later, add its line to `prece
 
 For tests beside the code, add a name pattern such as `*_test.go` to `tests`, where `*` is any characters. `init` adds the usual ones.
 
-If `init` added the hook, a commit now stops when `check` fails. When a tracked file has changes you haven't staged, the hook checks what is staged in place of your files. It needs `precedent` on your PATH, or it says so and lets the commit through. It is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
+If `init` added the hook, a commit now stops when `check` fails. The hook checks your files as they are on disk, and says so when a tracked file has changes that aren't staged. It needs `precedent` on your PATH, or it says so and lets the commit through. It is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
 
 To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it.
 
@@ -200,6 +200,7 @@ This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in
 - It follows decision numbers only. It can't tell that a sentence or a line of code is about a decision unless the number is there.
 - A wrong number that exists passes, and `§ 3` with a space isn't a citation.
 - `§3.5` cites decision 3 if there is one. If not, it is ignored, so a mistyped `§36.2` passes, as does `§4.2` after entry 4 is deleted.
+- The hook checks the files on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. Running `precedent check` in CI catches that.
 
 In a project of a few files, searching for `§1` may be all you need.
 

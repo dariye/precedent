@@ -10,13 +10,12 @@ mod coverage;
 pub mod files;
 mod git;
 mod impact;
-// Unix only. Left out elsewhere, so the sentence above is the one error.
+// `init` and `skill` are Unix only. Left out elsewhere, so the sentence above is the one error.
 #[cfg(unix)]
 pub mod init;
 pub mod records;
 pub mod repo;
 mod report;
-// Unix only. Left out elsewhere, so the sentence above is the one error.
 #[cfg(unix)]
 pub mod skill;
 mod status;
