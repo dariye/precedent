@@ -14,7 +14,7 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
         return Ok(repo);
     }
     let path = &repo.decisions_path;
-    // `check`'s own advice includes taking the file out of precedent.toml, which decisions can't be.
+    // Said as one sentence each, ending in what to do next.
     if let Some(problem) = repo.problems.iter().find(|p| p.file == *path) {
         let why = &problem.problem;
         return Err(if problem.kind == "unfinished-merge" {

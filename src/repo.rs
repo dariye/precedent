@@ -235,7 +235,11 @@ fn exists(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bo
             "missing-path",
             format!("The {key} path {} is listed but doesn't exist.", l.path),
             if !l.path.contains('*') {
-                "Create it, or take it out of precedent.toml."
+                if key == "decisions" {
+                    "Create it, or point decisions at your file of numbered entries."
+                } else {
+                    "Create it, or take it out of precedent.toml."
+                }
             } else if key == "tests" {
                 "For a pattern, write the file name alone, as in *_test.go. It covers every folder under code. For a folder, write its path without a *."
             } else {
@@ -250,7 +254,11 @@ fn exists(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bo
                 l.path,
                 e.kind()
             ),
-            "Fix the permissions on it and the folders above it, or take it out of precedent.toml.",
+            if key == "decisions" {
+                "Fix the permissions on it and the folders above it."
+            } else {
+                "Fix the permissions on it and the folders above it, or take it out of precedent.toml."
+            },
         )
     };
     problems.push(problem(kind, "precedent.toml", Some(l.line), text, fix));
@@ -315,7 +323,13 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
 
 /// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip,
 /// and so is one with an unfinished merge, because half of what it says would be wrong.
-fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String> {
+/// `required` is for the decisions file, which can't be taken out of `precedent.toml`.
+fn record(root: &Path, rel: &str, required: bool, problems: &mut Vec<Finding>) -> Option<String> {
+    let or_leave_out = if required {
+        ""
+    } else {
+        ", or take it out of precedent.toml"
+    };
     let why = match load_file(&root.join(rel)) {
         Decoded::Text(text) => {
             let Some(line) = records::unfinished_merge(&text) else {
@@ -336,7 +350,7 @@ fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String>
                 rel,
                 None,
                 format!("{rel} has a zero byte, so it isn't text and its citations can't be read."),
-                "Save it as plain text, or take it out of precedent.toml.",
+                &format!("Save it as plain text{or_leave_out}."),
             ));
             return None;
         }
@@ -348,7 +362,7 @@ fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String>
         rel,
         None,
         format!("The file can't be read: {why}."),
-        "Save it as UTF-8 text, or take it out of precedent.toml.",
+        &format!("Save it as UTF-8 text{or_leave_out}."),
     ));
     None
 }
@@ -426,7 +440,7 @@ fn read_rfcs(
     let index = if missing {
         Some(Vec::new())
     } else {
-        record(root, &index_file, problems).map(|t| records::index_rows(&t))
+        record(root, &index_file, false, problems).map(|t| records::index_rows(&t))
     };
     let index_readable = index.is_some();
     let index = index.unwrap_or_default();
@@ -438,7 +452,7 @@ fn read_rfcs(
             .filter(|r| r.number == number)
             .cloned()
             .collect();
-        let text = record(root, &path, problems);
+        let text = record(root, &path, false, problems);
         let header = text.as_deref().map(records::rfc_header);
         let title = text
             .as_deref()
@@ -679,12 +693,12 @@ impl Repo {
 
         let decisions_text = present
             .decisions
-            .and_then(|_| record(root, &decisions_path, &mut problems));
+            .and_then(|_| record(root, &decisions_path, true, &mut problems));
         let decisions = decisions_text.as_deref().map(records::decisions);
 
         let rules = present.rules.map(|l| {
             let path = shown(l);
-            let text = record(root, &path, &mut problems);
+            let text = record(root, &path, false, &mut problems);
             if let Some(text) = &text {
                 cite(
                     &mut citations,

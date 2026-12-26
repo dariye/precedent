@@ -1186,3 +1186,57 @@ fn a_folder_given_as_decisions_or_rules_says_it_is_a_folder() {
         assert_eq!(found[0].fix, fix);
     }
 }
+
+// `decisions` is required, so advice to take it out of precedent.toml would lead to exit 2 (§18).
+#[test]
+fn no_fix_for_the_decisions_file_says_to_take_it_out_of_the_config() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let mode = |path: &std::path::Path, mode: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let fix = |t: &Temp| {
+        let found = findings(t);
+        assert_eq!(found.len(), 1, "{found:#?}");
+        assert!(!found[0].fix.contains("take it out"), "{found:#?}");
+        found[0].fix.clone()
+    };
+    let missing = "Create it, or point decisions at your file of numbered entries.";
+
+    let t = repo(&[]);
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    assert_eq!(fix(&t), missing);
+    // A link to nothing.
+    symlink("nowhere.md", t.path().join("DECISIONS.md")).unwrap();
+    assert_eq!(fix(&t), missing);
+
+    let t = repo(&[]);
+    t.write("DECISIONS.md", b"a\0");
+    assert_eq!(fix(&t), "Save it as plain text.");
+    t.write("DECISIONS.md", b"# caf\xe9\n");
+    assert_eq!(fix(&t), "Save it as UTF-8 text.");
+    t.write(
+        "DECISIONS.md",
+        unfinished("## 1. A: **b**", "## 1. A: **c**"),
+    );
+    fix(&t);
+    t.write("doc/adr/0001-loans.md", "# Loans\n");
+    t.write("precedent.toml", "decisions = \"doc/adr\"\n");
+    fix(&t);
+
+    // Behind a folder that can't be entered, and then a file that can't be opened.
+    let t = repo(&[("docs/log.md", DECISIONS)]);
+    t.write("precedent.toml", "decisions = \"docs/log.md\"\n");
+    mode(&t.path().join("docs"), 0o000);
+    if std::fs::read(t.path().join("docs/log.md")).is_ok() {
+        mode(&t.path().join("docs"), 0o755);
+        return; // running as root
+    }
+    let behind = fix(&t);
+    mode(&t.path().join("docs"), 0o755);
+    assert_eq!(
+        behind,
+        "Fix the permissions on it and the folders above it."
+    );
+    mode(&t.path().join("docs/log.md"), 0o000);
+    fix(&t);
+}
