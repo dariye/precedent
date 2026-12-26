@@ -257,11 +257,36 @@ fn exists(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bo
     false
 }
 
+/// Whether the rules or decisions path, which exists, can be read as one file.
+fn not_a_folder(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bool {
+    if !root.join(files::normal(&l.path)).is_dir() {
+        return true;
+    }
+    let fix = if key == "decisions" {
+        "Point decisions at your file of numbered entries."
+    } else {
+        "Point rules at one file, or take it out of precedent.toml."
+    };
+    problems.push(problem(
+        "folder-path",
+        "precedent.toml",
+        Some(l.line),
+        format!("The {key} path {} is a folder, not a file.", l.path),
+        fix,
+    ));
+    false
+}
+
 fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> Present<'a> {
-    let mut one = |key: &str, l: Option<&'a Listed>| l.filter(|l| exists(root, key, l, problems));
-    let rules = one("rules", config.rules.as_ref());
-    let decisions = one("decisions", Some(&config.decisions));
-    let rfcs = one("rfcs", config.rfcs.as_ref());
+    let mut file = |key: &str, l: Option<&'a Listed>| {
+        l.filter(|l| exists(root, key, l, problems) && not_a_folder(root, key, l, problems))
+    };
+    let rules = file("rules", config.rules.as_ref());
+    let decisions = file("decisions", Some(&config.decisions));
+    let rfcs = config
+        .rfcs
+        .as_ref()
+        .filter(|l| exists(root, "rfcs", l, problems));
     let mut many = |key: &str, listed: &Option<Vec<Listed>>| -> Vec<PathBuf> {
         listed
             .iter()

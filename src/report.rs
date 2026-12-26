@@ -38,6 +38,11 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
         .iter()
         .find(|p| p.file == "precedent.toml" && p.line == Some(repo.config.decisions.line));
     Err(match listed {
+        Some(p) if p.kind == "folder-path" => format!(
+            "{} {}, then run this again.",
+            p.problem,
+            p.fix.trim_end_matches('.')
+        ),
         Some(p) if p.kind != "missing-path" => {
             // `check` ends its sentence with why the file couldn't be reached.
             let why = p

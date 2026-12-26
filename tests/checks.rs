@@ -1158,3 +1158,31 @@ fn what_only_looks_like_an_unfinished_merge_passes() {
         assert!(found.is_empty(), "{text:?}: {found:#?}");
     }
 }
+
+// One error for a folder where a file goes, and no advice about encodings (§18).
+#[test]
+fn a_folder_given_as_decisions_or_rules_says_it_is_a_folder() {
+    let cases = [
+        (
+            "decisions = \"doc/adr\"\ncode = [\"src\"]\n",
+            "The decisions path doc/adr is a folder, not a file.",
+            "Point decisions at your file of numbered entries.",
+            1,
+        ),
+        (
+            "decisions = \"DECISIONS.md\"\nrules = \"doc/adr\"\ncode = [\"src\"]\n",
+            "The rules path doc/adr is a folder, not a file.",
+            "Point rules at one file, or take it out of precedent.toml.",
+            2,
+        ),
+    ];
+    for (config, problem, fix, line) in cases {
+        let t = repo(&[("doc/adr/0001-loans.md", "# Loans\n")]);
+        t.write("precedent.toml", config);
+        let found = findings(&t);
+        one(&found, "folder-path", "precedent.toml");
+        assert_eq!(found[0].line, Some(line), "{config}");
+        assert_eq!(found[0].problem, problem);
+        assert_eq!(found[0].fix, fix);
+    }
+}

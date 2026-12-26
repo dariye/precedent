@@ -366,3 +366,16 @@ fn an_unfinished_merge_in_the_decisions_file_stops_status_impact_and_coverage() 
         );
     }
 }
+
+#[test]
+fn a_folder_given_as_decisions_stops_status_and_says_it_is_a_folder() {
+    let t = repo();
+    t.write("doc/adr/0001-loans.md", "# Loans\n");
+    t.write("precedent.toml", "decisions = \"doc/adr\"\n");
+    let out = run(t.path(), &["status"]);
+    assert_eq!((out.code, out.out.as_str()), (2, ""), "{}", out.err);
+    assert_eq!(
+        out.err,
+        "precedent: The decisions path doc/adr is a folder, not a file. Point decisions at your file of numbered entries, then run this again.\n"
+    );
+}
