@@ -1,0 +1,6 @@
+rules = "PRODUCT.md"
+decisions = "LOG.md"
+rfcs = "rfcs"
+code = ["src"]
+tests = ["tests"]
+ignore = ["src/vendor"]

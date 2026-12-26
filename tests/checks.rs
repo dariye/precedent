@@ -207,19 +207,60 @@ fn a_zero_byte_in_code_is_skipped_and_counted_not_an_error() {
     assert!(out.out.contains("1 file that isn't text"), "{}", out.out);
 }
 
-// Text that isn't UTF-8 is an error (§8).
+// A code or test file that isn't UTF-8 is skipped and counted, as a zero byte is (§8).
 #[test]
-fn text_that_is_not_utf8_is_an_error_wherever_it_sits() {
+fn text_that_is_not_utf8_is_skipped_in_code_and_tests() {
     let t = repo(&[]);
-    t.write("src/old.py", b"# caf\xe9 \xa7 1\n");
-    one(&findings(&t), "unreadable-file", "src/old.py");
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\ntests = [\"tests\"]\n",
+    );
+    t.write("src/old.py", b"# caf\xe9 \xa7999\n");
+    t.write("tests/key.der", b"\x30\x82\xff\xfe");
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+    assert!(out.out.contains("2 files that aren't text"), "{}", out.out);
+    assert!(out.out.contains("src (1 file, 0 citations)"), "{}", out.out);
+}
+
+// In a record it stays an error, because a record is always meant to be read (§8).
+#[test]
+fn text_that_is_not_utf8_is_an_error_in_a_record() {
     let t = repo(&[]);
     t.write("PRODUCT.md", b"# caf\xe9\n");
     t.write(
         "precedent.toml",
         "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\n",
     );
-    one(&findings(&t), "unreadable-file", "PRODUCT.md");
+    let found = findings(&t);
+    one(&found, "unreadable-file", "PRODUCT.md");
+    assert_eq!(
+        found[0].problem,
+        "The file can't be read: it isn't valid UTF-8, so a citation in it can't be read."
+    );
+    assert_eq!(
+        found[0].fix,
+        "Save it as UTF-8 text, or take it out of precedent.toml."
+    );
+}
+
+// A file that can't be opened says what to do about that, not about its encoding (§18).
+#[test]
+fn a_code_file_that_cannot_be_opened_says_to_fix_or_ignore_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = repo(&[("src/locked.py", "x = 1\n")]);
+    let locked = t.path().join("src/locked.py");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&locked).is_ok() {
+        return; // running as root
+    }
+    let found = findings(&t);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
+    one(&found, "unreadable-file", "src/locked.py");
+    assert_eq!(
+        found[0].fix,
+        "Fix its permissions or remove it, or add it to ignore in precedent.toml."
+    );
 }
 
 // Each file is read once (§8).
@@ -934,5 +975,104 @@ fn findings_on_one_line_keep_their_order() {
             (Some(3), "accepted-rfc-without-decision"),
             (Some(3), "unknown-rfc")
         ]
+    );
+}
+
+const NO_ENTRY: &str = "# Decisions\n\n### 1. Loan length: **two weeks**\n";
+
+const FIX_NO_ENTRY: &str = "Write each decision as ## 1. Title: **choice**, with the date under it, or point decisions in precedent.toml at the file that has them. For a law or a standard, put a space after the sign, as in § 5.";
+
+// One cause, one error: a file with no entry isn't reported again for each citation (§10).
+#[test]
+fn a_decisions_file_with_no_entry_is_one_error_that_names_the_first_citation() {
+    let t = repo(&[
+        ("DECISIONS.md", NO_ENTRY),
+        (
+            "PRODUCT.md",
+            &format!("# Rules\n\n- One ({}).\n", decision(2)),
+        ),
+        (
+            "src/b.py",
+            &format!("# {} and {}\n", decision(1), decision(3)),
+        ),
+    ]);
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    let found = findings(&t);
+    one(&found, "no-decisions", "DECISIONS.md");
+    assert_eq!(found[0].line, None);
+    assert_eq!(
+        found[0].problem,
+        "DECISIONS.md has no numbered entries, but 3 citations need one. The first is at PRODUCT.md:3."
+    );
+    assert_eq!(found[0].fix, FIX_NO_ENTRY);
+}
+
+#[test]
+fn one_citation_of_a_decisions_file_with_no_entry_is_said_in_the_singular() {
+    let t = repo(&[
+        ("DECISIONS.md", "# Decisions\n"),
+        ("src/a.py", &format!("\n# {}\n", decision(1))),
+    ]);
+    let found = findings(&t);
+    one(&found, "no-decisions", "DECISIONS.md");
+    assert_eq!(
+        found[0].problem,
+        "DECISIONS.md has no numbered entries, but 1 citation needs one. It is at src/a.py:2."
+    );
+}
+
+// A new project passes after `init`, and what doesn't count as a citation doesn't need an entry (§10).
+#[test]
+fn a_decisions_file_with_no_entry_passes_when_nothing_needs_one() {
+    let t = repo(&[
+        ("DECISIONS.md", "# Decisions\n"),
+        ("src/a.py", &format!("# {}.2\n", decision(5))),
+        (
+            "rfcs/0001-holds.md",
+            &format!("# Holds\n\n- **Status**: Draft\n\nSee {}.\n", decision(4)),
+        ),
+    ]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    t.write(
+        "rfcs/README.md",
+        "| RFC | Title |\n| --- | --- |\n| 0001 | Holds |\n",
+    );
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+}
+
+// A file that can't be read isn't an empty one, and keeps its own error (§10).
+#[test]
+fn a_missing_or_damaged_decisions_file_is_not_called_empty() {
+    let t = repo(&[("src/b.py", &format!("# {}\n", decision(1)))]);
+    t.write("DECISIONS.md", b"a\0");
+    one(&findings(&t), "unreadable-file", "DECISIONS.md");
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    one(&findings(&t), "missing-path", "precedent.toml");
+}
+
+// Only the missing decisions are folded into one. A missing RFC is its own cause (§10).
+#[test]
+fn a_decisions_file_with_no_entry_leaves_other_errors_alone() {
+    let t = repo(&[
+        ("DECISIONS.md", "# Decisions\n"),
+        (
+            "src/b.py",
+            &format!("# {} and {}\n", rfc("0009"), decision(1)),
+        ),
+    ]);
+    let found = findings(&t);
+    let kinds: Vec<&str> = found.iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, ["no-decisions", "unknown-rfc"]);
+    // The RFC isn't one of the citations that need an entry.
+    assert!(
+        found[0].problem.contains("1 citation needs one"),
+        "{found:#?}"
     );
 }

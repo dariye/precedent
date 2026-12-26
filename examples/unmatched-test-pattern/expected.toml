@@ -1,0 +1,10 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "unmatched-pattern"
+level = "error"
+file = "precedent.toml"
+line = 5
+problem = "No file that check reads under the code paths has a name like *_test.go."
+fix = "Correct the pattern, or take it out of precedent.toml."

@@ -75,6 +75,32 @@ fn places(root: &Path) -> Vec<String> {
     std::iter::once(String::new()).chain(docs).collect()
 }
 
+/// The usual names of tests kept beside the code, in Go, JavaScript, TypeScript and Python.
+const TEST_NAMES: [&str; 5] = [
+    "*_test.go",
+    "*.test.*",
+    "*.spec.*",
+    "test_*.py",
+    "*_test.py",
+];
+
+/// The patterns that match a file in the code folders that `check` would read and a clone would have,
+/// so its first run passes here and in CI.
+/// No record file is ever in one of them: records are looked for only at the root and in `docs`.
+fn patterns(root: &Path, code: &[String], listing: &BTreeSet<PathBuf>) -> Vec<String> {
+    let code: Vec<PathBuf> = code.iter().map(PathBuf::from).collect();
+    let files: Vec<PathBuf> = files::scan(root, &code, &[])
+        .files
+        .into_iter()
+        .filter(|f| listing.contains(f) && !files::is_folder_link(&root.join(f)))
+        .collect();
+    TEST_NAMES
+        .into_iter()
+        .filter(|pattern| files.iter().any(|f| files::name_matches(pattern, f)))
+        .map(str::to_string)
+        .collect()
+}
+
 /// A rules file, decisions file or RFC folder: the one to list, and one git ignores.
 struct Found {
     listed: Option<String>,
@@ -288,6 +314,9 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         );
     }
 
+    let mut test_items = folders.tests.clone();
+    test_items.extend(patterns(root, &folders.code, &listing));
+
     let mut toml = String::new();
     let some_list = |v: &[String]| (!v.is_empty()).then(|| list(v));
     key(
@@ -320,9 +349,9 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     );
     key(
         &mut toml,
-        "Folders with tests. Their citations show which decisions have a test.",
+        "Folders with tests, or test file names such as *_test.go. Their citations show which decisions have a test.",
         "tests",
-        some_list(&folders.tests),
+        some_list(&test_items),
         "[\"tests\"]",
     );
     key(
@@ -335,7 +364,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
 
     let mut report = vec!["Wrote precedent.toml:".to_string()];
     let code = folders.code.join(", ");
-    let tests = folders.tests.join(", ");
+    let tests = test_items.join(", ");
     for (name, value) in [
         ("rules", rules.listed.as_deref().unwrap_or_default()),
         ("decisions", decisions_path.as_str()),

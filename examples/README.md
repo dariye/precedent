@@ -67,6 +67,8 @@ A test matches both results, `kind`, `level`, `file` and `line` exactly, and all
 | `unknown-decision-in-bare-list` | a list in brackets after one `§` names a decision that doesn't exist | error |
 | `unknown-decisions-in-range` | a range `§1-9` covers decisions that don't exist | five errors |
 | `unknown-decision-inside-range` | a decision in the middle of a range doesn't exist | error |
+| `no-decisions` | `precedent.toml` points at a decisions file with no numbered entry, and decisions are cited | error |
+| `unmatched-test-pattern` | `tests` holds a file name pattern that matches no file | error |
 
 ## What `clean` keeps quiet about
 

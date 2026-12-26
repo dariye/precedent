@@ -1,0 +1,9 @@
+check = "fail"
+strict = "fail"
+
+[[finding]]
+kind = "no-decisions"
+level = "error"
+file = "LOG.md"
+problem = "LOG.md has no numbered entries, but citations need one. The first is at PRODUCT.md:7."
+fix = "Write each decision as a numbered entry, or point decisions in precedent.toml at the file that has them."

@@ -36,11 +36,13 @@ When it can't safely change your hook, for example one written in another langua
 
 `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git.
 
-If you add a rules file, an RFC folder, or a code or test folder later, add its line to `precedent.toml`. `check` doesn't read what isn't listed. An RFC is a written proposal to change the product.
+If you add a rules file, an RFC folder, or a code or test folder later, add its line to `precedent.toml`. `check` doesn't read what isn't listed.
+
+When tests sit beside the code, add a pattern for their names to `tests`, as in `tests = ["*_test.go"]`, also for the first one you write. `*` stands for any characters. `init` does this for the usual names in Go, JavaScript, TypeScript and Python. An RFC is a written proposal to change the product.
 
 ## check
 
-`precedent check` fails when something cites a decision or RFC that doesn't exist, or a record is broken. A record is the rules file, the decisions file or an RFC. A pass means the links and records hold up, not that the code follows a decision. Each count of citations is how many that path holds.
+`precedent check` fails when something cites a decision or RFC that doesn't exist, a record is broken, or a file name pattern in `tests` matches no file. A record is the rules file, the decisions file or an RFC. A pass means the links and records hold up, not that the code follows a decision. Each count of citations is how many that path or pattern holds. A number with a dot, such as `§4.2`, isn't counted when there is no decision 4.
 
 ```console
 $ precedent check

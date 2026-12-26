@@ -506,3 +506,128 @@ fn status_and_check_read_the_same_decisions_from_an_index_cell() {
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
 }
+
+/// Every decision number in the line, with a `.` behind those that count only when they exist.
+fn marked(line: &str) -> String {
+    let found: Vec<String> = find(&signed(line))
+        .into_iter()
+        .filter_map(|f| match f.cited {
+            Cited::Decision(n) if f.dotted => Some(format!("{n}.")),
+            Cited::Decision(n) => Some(n),
+            Cited::Rfc(_) => None,
+        })
+        .collect();
+    found.join(" ")
+}
+
+// A number with a dot and a digit is marked, and each number in a list is judged by itself (§9).
+#[test]
+fn a_number_followed_by_a_dot_and_a_digit_is_marked() {
+    let cases = [
+        ("~3.5", "3."),
+        ("~~3.5", "3."),
+        ("~4.1.3 and ~9", "4. 9"),
+        ("~3. 5 days", "3"),
+        ("~3.x", "3"),
+        ("~~1, 9.", "1 9"),
+        ("~3.1-~5.2", "3. 4. 5."),
+        ("~3-~5.2", "3 4. 5."),
+        ("~4-~6.2", "4 5. 6."),
+        ("~4.2-~6", "4. 5. 6"),
+        ("~63.2-~63.5", "63. 63."),
+    ];
+    let got: Vec<(&str, String)> = cases.iter().map(|&(l, _)| (l, marked(l))).collect();
+    let want: Vec<(&str, String)> = cases.iter().map(|&(l, n)| (l, n.to_string())).collect();
+    assert_eq!(got, want);
+}
+
+const ONE: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
+
+fn dotted_repo(code: &str) -> Temp {
+    let t = Temp::new("dotted");
+    t.write(
+        "precedent.toml",
+        "rules = \"PRODUCT.md\"\ndecisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    t.write(
+        "PRODUCT.md",
+        signed("# Rules\n\n- A standard says so (~99.4).\n"),
+    );
+    t.write("DECISIONS.md", ONE);
+    t.write("rfcs/README.md", "# RFCs\n");
+    t.write("src/a.py", signed(code));
+    t
+}
+
+// A dotted number whose decision doesn't exist is neither reported nor counted (§9).
+#[test]
+fn a_dotted_number_with_no_decision_is_neither_reported_nor_counted() {
+    let t = dotted_repo("# ~63.2 ~1.5 ~99.1-~99.3\n");
+    let out = run(t.path(), &["check", "--strict"]);
+    assert_eq!(out.code, 0, "{}", out.out);
+    assert!(out.out.contains("PRODUCT.md (0 citations)"), "{}", out.out);
+    assert!(out.out.contains("src (1 file, 1 citation)"), "{}", out.out);
+}
+
+#[test]
+fn a_plain_missing_number_beside_a_dotted_one_is_still_reported() {
+    let t = dotted_repo("# ~63.2 and ~9\n");
+    let found = check(t.path()).unwrap().findings;
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].problem.contains(&signed("~9 is cited")),
+        "{found:#?}"
+    );
+}
+
+/// The repo with one accepted RFC that names `header`, with `row` in its index row.
+fn naming(header: &str, row: &str) -> Temp {
+    let t = dotted_repo("x = 1\n");
+    t.write(
+        "rfcs/README.md",
+        signed(&format!(
+            "| RFC | Title | Status | Decision |\n| --- | --- | --- | --- |\n| 0001 | Holds | Accepted | {row} |\n"
+        )),
+    );
+    t.write(
+        "rfcs/0001-holds.md",
+        signed(&format!(
+            "# Holds\n\n- **Status**: Accepted\n- **Decision**: {header}\n"
+        )),
+    );
+    t
+}
+
+// An accepted RFC that names only a missing dotted decision names none (§9).
+#[test]
+fn an_rfc_that_names_only_a_missing_dotted_decision_names_none() {
+    for (header, row) in [("~99.2", ""), ("", "~99.2")] {
+        let t = naming(header, row);
+        let found = check(t.path()).unwrap().findings;
+        let kinds: Vec<&str> = found.iter().map(|f| f.kind).collect();
+        assert_eq!(kinds, ["accepted-rfc-without-decision"], "{header} {row}");
+        let status = run(t.path(), &["status"]);
+        assert!(!status.out.contains(&signed("~99")), "{}", status.out);
+    }
+    let t = naming("~1.2", "~99.2");
+    assert!(check(t.path()).unwrap().findings.is_empty());
+    let status = run(t.path(), &["status"]);
+    assert!(
+        status.out.contains(&signed("Accepted  ~1  Holds")),
+        "{}",
+        status.out
+    );
+}
+
+// With no decisions file to ask, nobody can say the number doesn't exist (§9).
+#[test]
+fn with_no_readable_decisions_file_a_dotted_number_still_counts() {
+    let t = naming("~99.2", "");
+    t.write("src/a.py", signed("# ~63.2\n"));
+    std::fs::remove_file(t.path().join("DECISIONS.md")).unwrap();
+    let report = check(t.path()).unwrap();
+    let kinds: Vec<&str> = report.findings.iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, ["missing-path"]);
+    let out = report.render(false);
+    assert!(out.contains("src (1 file, 1 citation)"), "{out}");
+}

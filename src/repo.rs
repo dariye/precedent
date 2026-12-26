@@ -38,6 +38,21 @@ pub struct Citation {
     pub cited: Cited,
     /// The range as written, for a number that was only inside one.
     pub range: Option<String>,
+    /// Written with a dot, so it counts only as `counts` says.
+    pub dotted: bool,
+}
+
+/// Whether a decision number counts. One written with a dot counts only when its decision exists, or
+/// when the decisions file couldn't be read, because a standard numbers its sections that way (§9).
+fn counts(number: &str, dotted: bool, decisions: Option<&[Decision]>) -> bool {
+    !dotted || decisions.is_none_or(|all| all.iter().any(|d| d.number == number))
+}
+
+fn counted(citation: &Citation, decisions: Option<&[Decision]>) -> bool {
+    match &citation.cited {
+        Cited::Decision(n) => counts(n, citation.dotted, decisions),
+        Cited::Rfc(_) => true,
+    }
 }
 
 #[derive(Debug)]
@@ -71,7 +86,7 @@ pub enum RfcFolder {
     },
 }
 
-/// A listed code or tests path and what was read under it.
+/// A listed code or tests path, or a pattern in `tests`, and what was read under it.
 #[derive(Debug)]
 pub struct Folder {
     pub path: String,
@@ -109,7 +124,7 @@ pub struct Repo {
     pub rfcs: RfcFolder,
     /// The `rfcs` path as shown, empty when there is no key.
     pub rfcs_path: String,
-    /// The `code` paths then the `tests` paths that exist.
+    /// The `code` paths that exist, then the `tests` items: paths that exist and patterns that matched.
     pub folders: Vec<Folder>,
     /// The `ignore` paths that exist.
     pub ignored: Vec<String>,
@@ -124,8 +139,13 @@ pub struct Repo {
 pub enum Decoded {
     Text(String),
     NotText,
+    /// Skipped in code and tests like any other file that isn't text, and an error in a record.
+    NotUtf8,
     Failed(String),
 }
+
+/// Why a record that isn't UTF-8 can't be read.
+pub const NOT_UTF8: &str = "it isn't valid UTF-8, so a citation in it can't be read";
 
 /// Reads bytes as text, the same way for a file on disk and for one from history.
 pub fn decode(bytes: Vec<u8>) -> Decoded {
@@ -138,9 +158,7 @@ pub fn decode(bytes: Vec<u8>) -> Decoded {
             Some(rest) => Decoded::Text(rest.to_string()),
             None => Decoded::Text(text),
         },
-        Err(_) => {
-            Decoded::Failed("it isn't valid UTF-8, so a citation in it can't be read".to_string())
-        }
+        Err(_) => Decoded::NotUtf8,
     }
 }
 
@@ -203,6 +221,8 @@ struct Present<'a> {
     rfcs: Option<&'a Listed>,
     code: Vec<PathBuf>,
     tests: Vec<PathBuf>,
+    /// The file name patterns in `tests`.
+    patterns: Vec<&'a Listed>,
     ignored: Vec<PathBuf>,
 }
 
@@ -214,7 +234,13 @@ fn exists(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>) -> bo
         (
             "missing-path",
             format!("The {key} path {} is listed but doesn't exist.", l.path),
-            "Create it, or take it out of precedent.toml.",
+            if !l.path.contains('*') {
+                "Create it, or take it out of precedent.toml."
+            } else if key == "tests" {
+                "For a pattern, write the file name alone, as in *_test.go. It covers every folder under code. For a folder, write its path without a *."
+            } else {
+                "Write the path without a *. Only tests takes a pattern."
+            },
         )
     } else {
         (
@@ -240,6 +266,8 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
         listed
             .iter()
             .flatten()
+            // A pattern is matched against the files that are read, not looked for on disk.
+            .filter(|l| !(key == "tests" && files::is_pattern(&l.path)))
             .filter(|l| exists(root, key, l, problems))
             .map(|l| files::normal(&l.path))
             .collect()
@@ -250,24 +278,40 @@ fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> 
         rfcs,
         code: many("code", &config.code),
         tests: many("tests", &config.tests),
+        patterns: config
+            .tests
+            .iter()
+            .flatten()
+            .filter(|l| files::is_pattern(&l.path))
+            .collect(),
         ignored: many("ignore", &config.ignore),
     }
 }
 
-/// Reads a rules, decisions or RFC file. A zero byte is an error here, not a skip.
+/// Reads a rules, decisions or RFC file. A file that isn't text is an error here, not a skip.
 fn record(root: &Path, rel: &str, problems: &mut Vec<Finding>) -> Option<String> {
-    let (text, fix) = match load_file(&root.join(rel)) {
+    let why = match load_file(&root.join(rel)) {
         Decoded::Text(text) => return Some(text),
-        Decoded::NotText => (
-            format!("{rel} has a zero byte, so it isn't text and its citations can't be read."),
-            "Save it as plain text, or take it out of precedent.toml.",
-        ),
-        Decoded::Failed(why) => (
-            format!("The file can't be read: {why}."),
-            "Save it as UTF-8 text, or take it out of precedent.toml.",
-        ),
+        Decoded::NotText => {
+            problems.push(problem(
+                "unreadable-file",
+                rel,
+                None,
+                format!("{rel} has a zero byte, so it isn't text and its citations can't be read."),
+                "Save it as plain text, or take it out of precedent.toml.",
+            ));
+            return None;
+        }
+        Decoded::NotUtf8 => NOT_UTF8.to_string(),
+        Decoded::Failed(why) => why,
     };
-    problems.push(problem("unreadable-file", rel, None, text, fix));
+    problems.push(problem(
+        "unreadable-file",
+        rel,
+        None,
+        format!("The file can't be read: {why}."),
+        "Save it as UTF-8 text, or take it out of precedent.toml.",
+    ));
     None
 }
 
@@ -279,6 +323,7 @@ fn cite(out: &mut Vec<Citation>, file: &str, kind: Kind, text: &str, first_line:
             kind,
             cited: found.cited,
             range: found.range,
+            dotted: found.dotted,
         });
     }
 }
@@ -330,6 +375,7 @@ fn read_rfcs(
     root: &Path,
     folder: &str,
     files: Vec<(String, String)>,
+    entries: Option<&[Decision]>,
     citations: &mut Vec<Citation>,
     problems: &mut Vec<Finding>,
 ) -> RfcFolder {
@@ -367,8 +413,8 @@ fn read_rfcs(
                 .decisions
                 .iter()
                 .chain(rows.iter().flat_map(|r| &r.decisions));
-            for n in named {
-                if !decisions.contains(n) {
+            for (n, dotted) in named {
+                if counts(n, *dotted, entries) && !decisions.contains(n) {
                     decisions.push(n.clone());
                 }
             }
@@ -398,11 +444,52 @@ fn read_rfcs(
     }
 }
 
+/// One error for a pattern that can't say which files are tests. Their citations would count as
+/// code, so it is an error like a missing path (§10). `quiet` when a code path already has an error.
+fn pattern_problem(
+    pattern: &Listed,
+    config: &Config,
+    quiet: bool,
+    matched: bool,
+) -> Option<Finding> {
+    let written = &pattern.path;
+    let (text, fix) = if written.chars().all(|c| c == '*') {
+        (
+            format!(
+                "The tests pattern {written} matches every file, so all code would count as tests."
+            ),
+            "Add part of the name, as in *_test.go. If a whole folder holds tests, list the folder.",
+        )
+    } else if config.code.as_ref().is_none_or(Vec::is_empty) {
+        (
+            format!(
+                "The tests pattern {written} looks in the code paths, and precedent.toml lists none."
+            ),
+            "Add the folder that holds these tests to code.",
+        )
+    } else if !matched && !quiet {
+        (
+            format!("No file that check reads under the code paths has a name like {written}."),
+            "Correct it, or take it out of precedent.toml. Only * is special, and it is compared with the file's name, not its folder.",
+        )
+    } else {
+        return None;
+    };
+    Some(problem(
+        "unmatched-pattern",
+        "precedent.toml",
+        Some(pattern.line),
+        text,
+        fix,
+    ))
+}
+
 /// Reads every code and test file once, and returns what each listed path holds.
 fn read_folders(
     root: &Path,
     config: &Config,
     present: &Present,
+    entries: Option<&[Decision]>,
     citations: &mut Vec<Citation>,
     problems: &mut Vec<Finding>,
 ) -> (Vec<Folder>, LeftOut) {
@@ -439,35 +526,51 @@ fn read_folders(
         by_gitignore: scan.left_out,
         ..LeftOut::default()
     };
-    // Each file read, with how many citations it holds.
+    // A pattern of only stars is no pattern, so the files stay code.
+    let patterns: Vec<&str> = present
+        .patterns
+        .iter()
+        .map(|l| l.path.as_str())
+        .filter(|p| p.chars().any(|c| c != '*'))
+        .collect();
+    // The files under the code paths whose names match each pattern, read or not.
+    let mut matched: BTreeMap<&str, BTreeSet<PathBuf>> = BTreeMap::new();
+    // Each file read, with how many citations it holds that count.
     let mut read: BTreeMap<PathBuf, usize> = BTreeMap::new();
     for path in &scan.files {
         let full = root.join(path);
-        // A link to a folder is not followed.
-        if fs::symlink_metadata(&full).is_ok_and(|m| m.is_symlink())
-            && fs::metadata(&full).is_ok_and(|m| m.is_dir())
-        {
+        if files::is_folder_link(&full) {
             left_out.folder_links += 1;
             continue;
         }
         let file = label(path);
+        let mut named_as_test = false;
+        if present.code.iter().any(|c| path.starts_with(c)) {
+            for &pattern in &patterns {
+                if files::name_matches(pattern, path) {
+                    matched.entry(pattern).or_default().insert(path.clone());
+                    named_as_test = true;
+                }
+            }
+        }
         match load_file(&full) {
             Decoded::Text(text) => {
-                let kind = if present.tests.iter().any(|t| path.starts_with(t)) {
+                let kind = if named_as_test || present.tests.iter().any(|t| path.starts_with(t)) {
                     Kind::Test
                 } else {
                     Kind::Code
                 };
                 let before = citations.len();
                 cite(citations, &file, kind, &text, 1);
-                read.insert(path.clone(), citations.len() - before);
+                let held = citations[before..].iter().filter(|c| counted(c, entries));
+                read.insert(path.clone(), held.count());
             }
-            Decoded::NotText => left_out.not_text += 1,
+            Decoded::NotText | Decoded::NotUtf8 => left_out.not_text += 1,
             Decoded::Failed(why) => {
                 let fix = if why.starts_with("it is a link") {
                     "Remove the link, or point it at a file that exists."
                 } else {
-                    "Save it as UTF-8 text, or add its folder to ignore in precedent.toml."
+                    "Fix its permissions or remove it, or add it to ignore in precedent.toml."
                 };
                 problems.push(problem(
                     "unreadable-file",
@@ -483,21 +586,45 @@ fn read_folders(
         let with_rfcs: BTreeSet<PathBuf> = files::scan(root, &all, &without_rfcs).files;
         left_out.in_rfcs = Some(with_rfcs.len() - scan.files.len());
     }
-    let folders = all
-        .iter()
-        .map(|p| {
-            let under = read.iter().filter(|(r, _)| r.starts_with(p));
-            Folder {
-                path: label(p),
-                files: under.clone().count(),
-                citations: under.map(|(_, n)| n).sum(),
+    let count = |path: String, under: Vec<usize>| Folder {
+        path,
+        files: under.len(),
+        citations: under.iter().sum(),
+    };
+    let under = |listed: &Path| {
+        let held = read.iter().filter(|(r, _)| r.starts_with(listed));
+        count(label(listed), held.map(|(_, n)| *n).collect())
+    };
+    let mut folders: Vec<Folder> = present.code.iter().map(|p| under(p)).collect();
+    // A code path that is missing, or a folder that can't be read, may hold the matches.
+    let quiet =
+        present.code.len() < config.code.iter().flatten().count() || !scan.errors.is_empty();
+    for item in config.tests.iter().flatten() {
+        if !files::is_pattern(&item.path) {
+            let path = files::normal(&item.path);
+            if present.tests.contains(&path) {
+                folders.push(under(&path));
             }
-        })
-        .collect();
+            continue;
+        }
+        let found = matched.get(item.path.as_str());
+        match pattern_problem(item, config, quiet, found.is_some()) {
+            Some(problem) => problems.push(problem),
+            None => {
+                let held = found.into_iter().flatten().filter_map(|f| read.get(f));
+                folders.push(count(item.path.clone(), held.copied().collect()));
+            }
+        }
+    }
     (folders, left_out)
 }
 
 impl Repo {
+    /// Whether a citation counts: every one does, except a dotted number with no decision (§9).
+    pub fn counts(&self, citation: &Citation) -> bool {
+        counted(citation, self.decisions.as_deref())
+    }
+
     /// Reads the repo at `root`. An `Err` means it couldn't be read at all, and says why.
     pub fn load(root: &Path) -> Result<Repo, String> {
         let config = config::load(root)?;
@@ -546,13 +673,26 @@ impl Repo {
         }
 
         let rfcs = match rfc_names {
-            Some(files) => read_rfcs(root, &rfcs_path, files, &mut citations, &mut problems),
+            Some(files) => read_rfcs(
+                root,
+                &rfcs_path,
+                files,
+                decisions.as_deref(),
+                &mut citations,
+                &mut problems,
+            ),
             None if config.rfcs.is_none() => RfcFolder::NotListed,
             None => RfcFolder::Unavailable,
         };
 
-        let (folders, left_out) =
-            read_folders(root, &config, &present, &mut citations, &mut problems);
+        let (folders, left_out) = read_folders(
+            root,
+            &config,
+            &present,
+            decisions.as_deref(),
+            &mut citations,
+            &mut problems,
+        );
         let ignored = present.ignored.iter().map(|p| label(p)).collect();
 
         Ok(Repo {

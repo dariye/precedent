@@ -159,6 +159,7 @@ fn before(root: &Path, base: &git::Base) -> Result<Before, String> {
                 });
             }
             Decoded::NotText => "it has a zero byte, so it isn't text".to_string(),
+            Decoded::NotUtf8 => repo::NOT_UTF8.to_string(),
             Decoded::Failed(why) => why,
         },
     };
