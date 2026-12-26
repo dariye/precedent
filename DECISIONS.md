@@ -18,7 +18,7 @@ Decided 2026-12-23. Reasoning: precedent-3j6. It has to work on the user's own r
 
 ## 4. Scope: **all of it, one decision at a time**
 
-Decided 2026-12-23. Reasoning: precedent-996. The whole plan in `docs/build-plan.md` gets built. The user settles each open decision in order, and the work runs through Paseo.
+Decided 2026-12-23. Reasoning: precedent-996. The whole first plan gets built. The commands and the skill are built. Releasing it and turning it on in the user's own repos are still to do. An agent removed the plan from the repo on 2026-12-26, from an outline the user had been shown, and git keeps it as `docs/build-plan.md`. What comes next follows the goal in `PRODUCT.md` (§20). The user settles each open decision in order, and the work runs through Paseo.
 
 ## 5. Name: **precedent, as a working name**
 
@@ -91,8 +91,8 @@ Decided 2026-12-23. Reasoning: precedent-6vi.11. A product constitution is the r
 
 ## 17. Sharing: **MIT or Apache-2.0, released with `dist`**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.12. It covers easy installs with the least to maintain. `dist` builds the Mac and Linux binaries, the install script and the Homebrew formula, and mise installs from the same GitHub release. Each release also goes to crates.io, for people who already use Rust. The Homebrew tap is created when the first public release is ready. The skill is called `precedent` and replaces `storyboard`, with no alias.
-**Refused:** a release workflow written by hand, crates.io as the only way to install, and keeping `/storyboard` as an alias.
+Decided 2026-12-23. Reasoning: precedent-6vi.12. It covers easy installs with the least to maintain. `dist` builds the Mac and Linux binaries, the install script and the Homebrew formula, and mise installs from the same GitHub release. Each release also goes to crates.io, for people who already use Rust. The install address holds the GitHub owner's name, because an address has to, and it is the one place precedent names a user. An agent wrote that exception down on 2026-12-26, after the user had merged the addresses. The address is hard to change once people have installed from it. The Homebrew tap is created when the first public release is ready. The skill is called `precedent` and replaces `storyboard`, with no alias.
+**Refused:** a release workflow written by hand, crates.io as the only way to install, and keeping `/storyboard` as an alias. The agent also passed over moving the repo to an organisation to keep the name out, which is still possible before the first release.
 
 ## 18. Finding text: **says where it is and how to fix it**
 
@@ -119,8 +119,8 @@ Decided 2026-12-23 by an agent the user asked to decide overnight. Reasoning: RF
 
 ## 23. What `init` writes: **only what is missing, from a guess it prints**
 
-Decided 2026-12-23 by an agent the user asked to decide overnight. Reasoning: RFC 0002. `init` asks no questions and takes no flag but `--beads` (§14, §21). It guesses the layout, writes `precedent.toml`, and prints what it wrote, what it left alone and what to do next, because the file is meant to be read and corrected (§8). It never replaces or deletes a file. The one file it adds to is a git hook that is already there, as a marked block. A hook it can't change safely is left alone and `init` says what to do, because a broken hook stops every commit. The skill's `precedent` and `storyboard` folders aren't listed as code, because they hold notes. With no decisions file it writes one with no entry, which is not writing a decision (§7). The hook lets a commit through when `precedent` isn't installed and says so, because CI still checks. The CI job is its own file and waits for the first release, because there is nothing to install before then.
-**Refused:** asking questions, which stops agents and scripts, stopping when there is no decisions file, replacing a hook, editing an existing workflow file, and reading the end of a folder's name, which takes `latest` for tests.
+Decided 2026-12-23 by an agent the user asked to decide overnight. Reasoning: RFC 0002. `init` asks no questions and takes no flag but `--beads` (§14, §21). It guesses the layout, writes `precedent.toml`, and prints what it wrote, what it left alone and what to do next, because the file is meant to be read and corrected (§8). It never replaces or deletes a file. The one file it adds to is a git hook that is already there, as a marked block. A hook it can't change safely is left alone and `init` says what to do, because a broken hook stops every commit. The skill's `precedent` and `storyboard` folders aren't listed as code, because they hold notes. With no decisions file it writes one with no entry, which is not writing a decision (§7). The hook lets a commit through when `precedent` isn't installed and says so, because CI still checks. The CI job is its own file and waits for a release after 0.1, because a job that installs precedent can't be tried until there is a release to install. An agent moved it there on 2026-12-26, when the user asked for 0.1 to be made ready overnight. Until then `init` prints the commands.
+**Refused:** asking questions, which stops agents and scripts, stopping when there is no decisions file, replacing a hook, editing an existing workflow file, and reading the end of a folder's name, which takes `latest` for tests. The agent also refused holding 0.1 back until the CI job is built.
 
 ## 24. The skill: **the old skill's jobs, installed in one place, settled by the user**
 

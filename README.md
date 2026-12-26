@@ -1,12 +1,41 @@
 # precedent
 
-A framework for keeping many agents building to one product constitution: the rules, decisions and RFCs you keep in markdown, and the code and tests that rely on them.
+precedent keeps your code and the decisions behind it in step. It tells you when code cites a decision that no longer exists, and what to reread when a decision changes.
 
-A product built by many agents has a big organisation's communication problem. Decisions and taste don't reach whoever is doing the work, and nothing notices when the code drifts from them. The more agents there are, the worse it gets.
+Here is `DECISIONS.md` from a made-up town library. Each decision has a number:
 
-precedent is a way of writing those decisions down, a command-line tool that checks them, and a skill for the judgement calls. The tool will find code and tests citing a decision that's gone, show what a changed decision touches, and list decisions no test cites.
+```markdown
+## 1. Loan length: **21 days**
 
-**Status:** not released yet. `init`, `check`, `status`, `impact`, `coverage` and `skill install` work from source: [build it from source](#build-from-source), then run `precedent` from the root of your repo. See the [build plan](docs/build-plan.md), the [rules](PRODUCT.md) and the [decisions](DECISIONS.md).
+Decided 2026-03-04. Most members need more than two weeks to finish a book.
+
+## 2. Renewals: **one, unless someone is waiting**
+
+Decided 2026-03-04. A waiting member comes first.
+```
+
+This line in `src/reminders.py` cites `§4`, meaning entry 4 in `DECISIONS.md`, which someone has since deleted:
+
+```python
+REMINDER_DAYS = 2  # §4: in time to renew, or to bring the book back
+```
+
+`precedent check` catches that:
+
+```console
+$ precedent check
+src/reminders.py:1: error: §4 is cited but DECISIONS.md has no entry 4.
+  fix: Cite an existing decision, or add entry 4 to DECISIONS.md.
+
+Scanned DECISIONS.md (2 decisions, 0 citations in the file), src (1 file, 1 citation).
+Ignored nothing. Left out 0 files named by .gitignore, 0 files that aren't text and 0 links to folders.
+Not listed in precedent.toml: rules, rfcs, tests, ignore.
+1 error, 0 warnings.
+```
+
+When many people and agents build one product, decisions often don't reach whoever is doing the work. precedent keeps them in markdown beside the code, and shows what to reread when one changes.
+
+**Status:** not released yet. For now, [build it from source](#build-from-source).
 
 ## Install
 
@@ -18,17 +47,20 @@ On Mac or Linux:
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh
 ```
 
-It goes in `~/.cargo/bin`, and you don't need Rust. Open a new terminal, then run `precedent --version`. If an agent or a script can't find it, add `~/.cargo/bin` to its PATH.
+It goes in `~/.cargo/bin`, and you don't need Rust. Open a new terminal and run `precedent --version`. If an agent or script can't find it, add that folder to its PATH.
 
 Or use one of these:
 
 - Homebrew: `brew install dariye/tap/precedent`
 - mise: `mise use -g github:dariye/precedent`
-- Rust: `cargo install precedent --locked`
+- Rust: `cargo install precedent --locked`, which needs a [C compiler](#build-from-source)
 
 ## Build from source
 
-This works today. You need Rust from [rustup.rs](https://rustup.rs), which picks up the version this repo pins by itself.
+You need two things:
+
+- Rust, from [rustup.rs](https://rustup.rs). It picks up the version this repo pins by itself.
+- A C compiler. On a Mac, run `xcode-select --install`. Install `build-essential` on Debian and Ubuntu, `gcc` on Fedora, or `build-base` on Alpine.
 
 ```
 git clone https://github.com/dariye/precedent
@@ -36,23 +68,21 @@ cd precedent
 cargo install --path . --locked
 ```
 
-That builds `precedent` and puts it in `~/.cargo/bin`. Run `precedent --version` to check.
+That puts it in `~/.cargo/bin`. Run `precedent --version` to check.
 
-## Start in a repo
+## Start in your repo
 
-Run `precedent init` at the top of your repo. It guesses where things are, writes `precedent.toml` and adds `precedent check` to your pre-commit hook. It asks no questions and never replaces a file.
+At the top of your repo, run `precedent init`. This made-up one has `PRODUCT.md`, `src` and `tests`.
 
-```
+```console
 $ precedent init
+Wrote DECISIONS.md, an empty file for your decisions.
 Wrote precedent.toml:
   rules      PRODUCT.md
   decisions  DECISIONS.md
-  rfcs       rfcs
-  code       scripts, src
+  code       src
   tests      tests
-Left out docs and examples, because their text often shows citations as examples.
-Left out .github, because hidden folders usually hold settings.
-Add any of these to precedent.toml if you want them checked.
+No rfcs folder was found, so there is no rfcs line.
 Added precedent check to .git/hooks/pre-commit. It runs before each commit.
 
 Next: read precedent.toml and correct anything it got wrong, then run precedent check.
@@ -60,89 +90,132 @@ In CI, run precedent check. On pull requests, also run precedent impact, with fu
 CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
-When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks the files as they are on disk, not only what you staged, so CI should run `precedent check` too.
+It never replaces a file. `precedent.toml` lists what gets checked, so fix what it got wrong. Then run `precedent check`.
 
-`precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), with its files kept out of git.
+If you add `PRODUCT.md`, or a code or test folder, later, add its line to `precedent.toml` too. `check` doesn't read what isn't listed.
 
-## The skill
+If `init` added the hook, a commit now stops when `check` fails. The hook needs `precedent` on your PATH, or it says so and lets the commit through. It is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
 
-The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, settling decisions and reviewing RFCs. With precedent [installed](#install), run `precedent skill install` to put it in `~/.claude/skills/precedent`, then type `/precedent` in Claude Code. Run it again after you update precedent. It never writes over a file you edited.
+To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it.
 
-For another agent, copy that folder to where the agent looks for skills, and copy it again after each update. To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
+## Write a decision and cite it
 
-## Commands
+A decision says what was chosen and why. Add one to `DECISIONS.md`:
 
-The examples are from a made-up library's repo.
+```markdown
+## 1. Loan length: **21 days**
 
-`precedent check` fails when something cites a decision or RFC that doesn't exist, or a record is broken. Exit code 0 is a pass, 1 a fail, and 2 means it couldn't run. A pass means the links and records hold up, not that the code follows a decision. Each count of citations is how many that path holds.
+Decided 2026-03-04. Most members need more than two weeks to finish a book.
+**Refused:** 14 days, and no limit.
+```
+
+It needs a number, a title, a choice in bold and a date.
+
+A rule in `PRODUCT.md` cites it:
+
+```markdown
+- A loan lasts 21 days (§1).
+```
+
+Code cites it, with the reason beside it, in `src/loans.py`:
+
+```python
+LOAN_DAYS = 21  # §1: two weeks is too short to finish most books
+```
+
+So does a test, in `tests/test_loans.py`:
+
+```python
+from src.loans import LOAN_DAYS
+
+
+def test_loan_length():
+    assert LOAN_DAYS == 21  # §1
+```
 
 ```console
 $ precedent check
-Scanned PRODUCT.md (2 citations), DECISIONS.md (4 decisions, 0 citations in the file), rfcs (3 RFCs, 3 citations), src (2 files, 3 citations), tests (1 file, 1 citation).
-Ignored src/vendor. Left out 0 files named by .gitignore, 0 files that aren't text, 0 links to folders and 0 files in the rfcs folder.
+Scanned PRODUCT.md (1 citation), DECISIONS.md (1 decision, 0 citations in the file), src (1 file, 1 citation), tests (1 file, 1 citation).
+Ignored nothing. Left out 0 files named by .gitignore, 0 files that aren't text and 0 links to folders.
+Not listed in precedent.toml: rfcs, ignore.
 0 errors, 0 warnings.
 The links and records hold up.
 ```
 
-`precedent status` shows what is in the repo. `precedent status --json` prints [the same facts for a program](docs/json.md).
+Cite a decision only where someone might undo it by mistake. Most code cites nothing. To type `§` on a Mac with the US or ABC layout, press Option+6. Otherwise copy it from here.
 
-```console
-$ precedent status
-Rules      PRODUCT.md
-Decisions  DECISIONS.md, 4 decisions
-RFCs       rfcs, 3 RFCs
-Code       src
-Tests      tests
-Ignored    src/vendor
-
-RFC 0012  Accepted  §3  Reminders  not marked built
-RFC 0013  Draft     -   Ladders
-RFC 0014  Refused   -   Fines
-
-Accepted, not marked built: RFC 0012.
-Check: 0 errors, 0 warnings.
-```
-
-`precedent impact` lists what to reread before you merge. First, every place citing a decision your branch changed, so you can check that each still holds. Then the decisions cited by what else your branch changed, so you can check that each change still does what they say: a code or test file counts whole, and the rules file and accepted RFCs by their changed lines. A file that a filter stores in another form, such as with Git LFS, is always listed. So is a file in a submodule or a nested repository, a rules file or RFC under a linked folder, and a link that goes through a linked folder, to another link, to a file git doesn't track, or out of the repository. It compares your files with the commit where the branch left main. `precedent impact 1` lists the places citing decision 1, changed or not, and needs no git.
+When a decision changes, rewrite its entry. Here, with the work committed on main, a branch changes the loan to 28 days:
 
 ```console
 $ precedent impact
-Compared with 11c3f42, where this branch left main.
+Compared with 751bbaa, where this branch left main.
 
 §1 changed: Loan length
   code
-    src/loans.py:3
+    src/loans.py:1
   tests
     tests/test_loans.py:5
   records
-    PRODUCT.md:7
+    PRODUCT.md:3
 
 1 decision changed, cited in 3 places. Check that each place still holds.
 
-This branch changed places that cite this decision, and the decision stayed as it was:
-
-§4: Reminders: two days before the due date
-  code
-    src/reminders.py
-  records
-    PRODUCT.md:9
-
-1 decision to reread. Check that each change still does what it says.
+What this branch changed cites no other decision.
 ```
 
-`precedent coverage` lists the decisions no test cites. A decision that needs no test says why in its entry, on a line starting `**No test:**`.
+`check` still passes. The places `impact` lists still say 21. If you change a code file, `impact` also lists every other decision that file cites. The places for §1 stay listed after you fix them.
 
-```console
-$ precedent coverage
-Gaps: no test cites these.
-  §2  Renewals
-  §5  Opening hours
-No test, on purpose:
-  §3  Late returns: this is a policy, there is nothing to run.
-1 of 4 decisions is cited by a test.
+## With coding agents
+
+A skill helps with judgement calls, such as writing rules. Run `precedent skill install`, then type `/precedent` in Claude Code. For another agent, copy `~/.claude/skills/precedent` to where it looks for skills.
+
+With the skill, you can name a guide, a person or a model, to answer open questions until a goal is reached. Changing the goal or who decides, reversing your decisions, and anything public, costly or hard to undo still come to you, unless your project's docs let agents take that public step. You review the guide's decisions before the goal counts as reached.
+
+Paste this into your project's `AGENTS.md` or `CLAUDE.md`, with your own file names:
+
+```markdown
+## Decisions
+
+This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in `DECISIONS.md`.
+
+- Before you change code that cites a decision, such as `§7`, read that entry in `DECISIONS.md`.
+- Cite a decision in code only where someone might undo it by mistake, with the reason beside it.
+- Before you hand over, run `precedent check`. Then run `precedent impact` and reread what it lists. If you work on main, run both before you commit.
+- Never add a decision without a yes from the user, or from the guide the rules file names, if it names one. Only the user can change a decision the user made.
+- When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
 ```
+
+## What it can't tell you
+
+- A pass means the citations point at real entries and nothing is broken. It doesn't mean the code does what the decision says.
+- It follows decision numbers only. It can't tell that a sentence or a line of code is about a decision unless the number is there.
+- A wrong number that exists passes, and `§ 3` with a space isn't a citation.
+- The hook checks the files on disk, not what is staged.
+
+In a project of a few files, searching for `§1` may be all you need.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `precedent init` | Sets up a repo |
+| `precedent check` | Fails when something cites a missing decision or RFC (a written proposal), or a listed file is missing or can't be read |
+| `precedent status` | Shows what is in the repo |
+| `precedent impact` | Lists what to reread before you merge |
+| `precedent coverage` | Lists the decisions no test cites |
+| `precedent skill install` | Installs the skill |
+
+`check` exits with 0 on a pass, 1 on a fail and 2 when it couldn't run. [Commands](docs/commands.md) has each one with an example.
 
 ## Similar tools
 
 - [LLP](https://github.com/ccheever/llp) is a fuller way of writing linked docs, with its own format and a reference checker. precedent reads the markdown files you already have.
 - [statute](https://github.com/Luolc/agent-constitution) manages rules for how coding agents behave and compiles them into `AGENTS.md`. precedent is about what the product should do.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), whichever you prefer.

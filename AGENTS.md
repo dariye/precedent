@@ -6,8 +6,8 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 
 - `PRODUCT.md`: the rules. Never build from a line marked **Proposed**.
 - `DECISIONS.md`: what is settled. It wins where anything disagrees.
-- `docs/build-plan.md`: the order of work and why.
-- `bd ready`: what can start now. Run `bd prime` for the workflow. Beads is local to the main checkout and isn't in git.
+- The order of work follows the **Goal** and **Done when** lines in `PRODUCT.md`.
+- `bd ready`: what can start now. Run `bd prime` for the workflow. Beads is local to the main checkout and isn't in git, because its exports carry the author's email.
 
 ## Decisions
 
@@ -22,6 +22,7 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 - Never pass by weakening a rule, a check or an example. If one can't be met, say which and why.
 - A new check starts with an example that breaks the rule. After it passes, break the check on purpose and confirm a test fails.
 - Examples are made up. Never copy text from a real project.
+- A checker can pass itself while being wrong. The broken examples and real repos are the proof, not its own green build.
 - Write "the user", never a name. No em dashes, except the example headings that show §6 accepts them and the example RFC status line that shows §13 does.
 - Never skip git hooks. `scripts/leak-check` must pass.
 
