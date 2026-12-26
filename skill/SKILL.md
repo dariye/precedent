@@ -18,7 +18,7 @@ The `precedent` command gives the facts and you supply the judgement. Don't coun
 ## Start here
 
 1. Look for `precedent.toml` in this folder, then in each folder above it up to the top of the git repo. Work from the first folder that has one.
-2. Run `precedent --version`. If precedent isn't installed, stop and say that the Install section of precedent's README tells how to get it. If the version isn't 0.1.0, tell the user to update the older one: precedent itself, or the skill, with `precedent skill install` or the way they installed it.
+2. Run `precedent --version`. If precedent isn't installed, stop and say that the Install section of precedent's README tells how to get it. If the version isn't 0.1.0, tell the user to update the older one: precedent itself, or the skill, with `precedent skill install` or the way they installed it. If the skill is the newer one and no newer precedent is out yet, say so and go on.
 3. If none of those folders has one, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. It writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`. It never replaces a file. Read what it prints.
 4. Run `precedent status --json`. If it fails, show its message and fix that first. Don't run `precedent init` to get past it.
 5. If there is a `storyboard/` folder, or a `TODO(decide)` mark in the rules file, ask once whether to carry them over: `git mv` its logs to `precedent/`, `git rm` its `README.md`, which `handoff` replaces, and turn each mark into a `**Proposed**` line. An old review counts only as any review does.
@@ -146,5 +146,5 @@ When every open question is one the user put off, say so and offer pause or buil
 - "What did we decide about X?": read the decisions file and answer.
 - "Does the code still match?": `continuity`.
 - Building, from a tracker issue or not: check each choice as it lands. Is it decided already, by a decision or a rule? Then does it still hold? If it does, build what it says, and if the change contradicts it: `rfc`. If it no longer holds: `decide`, which rewrites the entry and the rules that rely on it. If it isn't decided, does it matter: would the user want a say in it? Then `decide`. If not, it's how the code does it: build.
-- Building or reviewing a change: run `precedent impact`. Read every place in the first list, and every decision in the second. Compare each decision with the change: does the code still do what it says? A builder does this before handing over. The change that finishes an RFC's work adds its `Built:` line.
+- Building or reviewing a change: run `precedent impact`. Read every place in the first list, and every decision in the second. Compare each decision with the change: does the code still do what it says? A builder does this before handing over. The change that finishes an RFC's work, or a part of it, adds or updates its `Built:` line, and the reviewer checks that it is true.
 - Bug fixes: stay out.

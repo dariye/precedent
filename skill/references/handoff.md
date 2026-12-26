@@ -13,7 +13,7 @@ Read these in order, then build.
 
 1. `PRODUCT.md`: the rules. Don't build from a line marked **Proposed**.
 2. `DECISIONS.md`: why. Where anything disagrees, this file wins.
-3. `rfcs/`: only those marked Accepted. Stop at any other.
+3. `rfcs/`: only those marked Accepted. Stop at any other. Where one disagrees with the rules or decisions, they win.
 
 Look at these before you build, to see how it should look and sound:
 
@@ -30,7 +30,7 @@ Rules for the builder:
 - Cite a decision in the code only where someone might otherwise undo it by mistake, with the reason beside it. Code that cites nothing is normal.
 - A test that shows a decision cites it, so `precedent coverage` can count it.
 - Before you hand over, run `precedent impact`. Check every place in the first list, and compare your change with every decision in the second. The reviewer does the same.
-- The change that finishes an RFC's work adds its `Built:` line.
+- The change that finishes an RFC's work, or a part of it, adds or updates its `Built:` line. The reviewer checks that it is true.
 - When the work is done, ask the user to compare the result with the examples. Don't say yourself that it feels right.
 - Run `precedent check` before you commit.
 - If the code and the rules disagree, say so and ask. Don't quietly change either.
