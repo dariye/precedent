@@ -6,12 +6,10 @@ Nothing here has been run yet. Steps marked **maintainer** are done by hand, by 
 
 ## Settle these first
 
-- **What history goes public.** Some commits on `main` carry a personal email address, and some files name other repos of the maintainer's. Both stay in the history when the files are edited. Going public also shows the pull requests, the pushed branches and the Actions logs. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
-- **The owner's name in install addresses.** The rules say precedent names no user in its code or output, and an install address has to. Allow that in the rule, or move the repo to an organisation before the first release. The address is hard to change later.
-- **The CI job `init` writes.** The rules say that after the first release `init` writes `.github/workflows/precedent.yml`. It isn't built. Build it before the first release, or change the rule. The first release can't go out until one of the two is done.
+- **What history goes public.** Some commits on `main` carry a personal email address, and older versions of some files name other repos of the maintainer's. Both stay in the history. Going public also shows the pull requests, the pushed branches and the Actions logs. Either publish a cleaned copy from a new repo and keep this one private as the record, or publish this one as it is. Publishing can't be taken back.
 - **The name on crates.io.** It isn't reserved. `curl -sS -A precedent-release -o /dev/null -w '%{http_code}\n' https://index.crates.io/pr/ec/precedent` prints 404 while it is free. If someone has taken it, stop and choose another name. The only way to hold a name is to publish the first version by hand sooner than step 11 does. That can't be undone and makes the code in the crate public, so whether to do it is the maintainer's choice.
 
-The first two questions can change the repo's address. If it changes, update `repository` in `Cargo.toml`, `tap` in `dist-workspace.toml`, the links in the README, and run `dist generate`.
+The history question can change the repo's address. If it changes, update `repository` in `Cargo.toml`, `tap` in `dist-workspace.toml`, the links in the README, and run `dist generate`.
 
 ## Once, before the first release
 
@@ -37,11 +35,12 @@ About step 6: the token must be for the tap only. dist passes every secret of th
 
 It makes the files say that precedent is released:
 
-- Change the Status line at the top of the README.
+- Change the Status line in the README.
 - Take out both sentences above the install commands: "These work from the first release." and "Until then, build it from source."
 - Take out `publish = false` in `Cargo.toml`, with the comment above it.
 - Take out the test `crates_io_is_locked_until_the_first_release` in `tests/release.rs`, which guards that line.
-- Check that `grep -rn "released yet" src README.md` finds nothing.
+- In `CHANGELOG.md`, replace "Not released yet." under 0.1.0 with the release date.
+- Check that `grep -rn "released yet" src README.md CHANGELOG.md` finds nothing.
 
 ## The first release
 
