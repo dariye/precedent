@@ -445,12 +445,9 @@ fn a_long_hook_path_does_not_widen_the_other_rows() {
     let ran = w.precedent_in(&w.root.join("tree"), &["init"]);
     assert_eq!(ran.code, 0, "{}", ran.both());
     assert!(hook(&w).display().to_string().len() > 30);
-    let row = ran.out.lines().find(|l| l.contains("✓ DECISIONS.md"));
-    assert!(
-        row.is_some_and(|r| r.starts_with("  ✓ DECISIONS.md    ") && r.chars().count() <= 80),
-        "{}",
-        ran.both()
-    );
+    // The whole row: a padded one is longer however short the path is.
+    let row = "  ✓ DECISIONS.md    empty, for your decisions";
+    assert!(ran.out.lines().any(|l| l == row), "{}", ran.both());
 }
 
 #[test]
