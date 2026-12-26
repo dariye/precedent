@@ -867,3 +867,46 @@ fn a_submodule_is_read_from_disk_and_does_not_stop_every_commit() {
     went_through(&commit_staged(&w, &[]));
     assert_eq!(copies(&w), 1);
 }
+
+// This repo's own hook, run as git runs it, with a stand-in for the leak check.
+#[test]
+fn this_repos_hook_runs_the_leak_check_and_then_precedent() {
+    let ours = include_str!("../.githooks/pre-commit");
+    assert!(ours.contains(BLOCK), "not the block init writes");
+
+    let w = repo("ourhook");
+    w.write("precedent.toml", CONFIG);
+    write_hook(&hook(&w), ours, 0o755);
+    let leak_check = |code: u8| {
+        write_hook(
+            &w.repo().join("scripts/leak-check"),
+            format!("#!/bin/sh\necho leak-check \"$@\"\nexit {code}\n"),
+            0o755,
+        );
+    };
+
+    leak_check(0);
+    let clean = commit(&w);
+    assert_eq!(clean.code, 0, "{}", clean.both());
+    assert_eq!(clean.both(), "leak-check --staged\n");
+
+    w.write("src/a.py", broken());
+    let stopped = commit(&w);
+    assert_ne!(stopped.code, 0, "{}", stopped.both());
+    assert!(
+        stopped.both().starts_with("leak-check --staged\n"),
+        "{}",
+        stopped.both()
+    );
+    assert!(
+        stopped.err.contains("src/a.py:1: error:"),
+        "{}",
+        stopped.both()
+    );
+
+    // A failed leak check stops the commit, with nothing more to run.
+    leak_check(1);
+    let leaked = commit(&w);
+    assert_ne!(leaked.code, 0, "{}", leaked.both());
+    assert_eq!(leaked.both(), "leak-check --staged\n");
+}
