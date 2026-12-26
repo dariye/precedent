@@ -9,3 +9,4 @@ Proposals that change `PRODUCT.md` or `DECISIONS.md`. A draft is a proposal, not
 | [0003](0003-skill.md) | The skill and skill install | Accepted 2026-12-23 | §24 |
 | [0004](0004-impact-from-changed-files.md) | impact, starting from the code | Accepted 2026-12-25 | §11 |
 | [0005](0005-a-guide-and-a-goal.md) | a guide and a goal | Accepted 2026-12-25 | §24, §26 |
+| [0006](0006-adopt-an-existing-project.md) | precedent in a project that already exists | Draft | |
