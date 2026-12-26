@@ -59,8 +59,8 @@ The user may name a guide, a person or a model, for one goal. Restate it in one 
 
 Say in a few lines where things stand: decisions, RFCs, open questions, what `precedent check` finds, and the last review and comparison (the last line of `precedent/review.log` and `precedent/continuity.log`). Write nothing. Suggest one next job, the first that applies:
 
-1. `precedent check` finds errors: fix them.
-2. Code, and few or no decisions: `adopt`. Go by `paths.code` and `decisions`. If the user has nothing to keep, go on down.
+1. `precedent check` finds errors: fix them. If the only errors are citations with no entry behind them, ask what they refer to first.
+2. Code, and no decisions: `adopt`. Go by `decisions`, and `paths.code` or code you can see. If the user has nothing to keep, go on down.
 3. No rules file: `product`.
 4. Open questions: `decide`. A guide skips those marked `for the user`.
 5. No review that found nothing serious and still counts (`references/review.md`): `review`.
@@ -74,7 +74,7 @@ An open question is a line of the rules file marked `**Proposed**` (the sentence
 
 ### product [idea]
 
-Interview for a new product, or fill what is missing: `references/product.md`. Write as `references/formats.md` shows. For a project that already has code and few or no decisions, use `adopt` instead.
+Interview for a new product, or fill what is missing: `references/product.md`. Write as `references/formats.md` shows. For a project that already has code and few or no decisions, offer `adopt` first, once. If the user has done it or says no, go on here.
 
 ### adopt
 
