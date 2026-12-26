@@ -122,7 +122,7 @@ Then ask:
 | "Members can renew twice now" | restates it. When you say yes, it rewrites the decision and the rules that rely on it |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
 | "Does the code still match?" | compares code with the rules |
-| "You decide until v0 is done" | asks who decides until then, a person or a model. You look through their choices before v0 counts as done |
+| "You decide until v0 is done" | asks who your guide is until then, a person or a model. You look through their choices before v0 counts as done |
 
 These always come to you:
 
@@ -176,7 +176,7 @@ In a small project, searching for `§1` does the same job.
 | [statute](https://github.com/Luolc/agent-constitution) | how coding agents work | a constitution and a library of rules, compiled into `AGENTS.md` |
 | [LLP](https://github.com/ccheever/llp) | your taste and decisions | numbered documents in `llp/`, linked from code |
 
-precedent reads the markdown files you already have, lists what cites a decision you change, and lists the decisions no test cites.
+precedent reads the markdown files you already have, lists what cites a decision you change, and lists the decisions no test cites. Neither statute nor LLP works from those files as they are, or has a command for either list.
 
 precedent checks its own [rules](PRODUCT.md) and [decisions](DECISIONS.md).
 
