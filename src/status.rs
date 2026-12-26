@@ -4,6 +4,7 @@ use crate::config::Listed;
 use crate::records;
 use crate::repo::{self, Repo, RfcFolder};
 use crate::report::{self, count};
+use crate::style::{BAD, COMMAND, GOOD, HEADING, WARNING, paint};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -156,16 +157,17 @@ fn render(repo: &Repo, facts: &Facts) -> String {
         (_, None) => path(&p.rfcs),
     };
     let mut lines = vec![
-        format!("Rules      {}", path(&p.rules)),
+        paint(HEADING, "Layout"),
+        format!("  Rules      {}", path(&p.rules)),
         format!(
-            "Decisions  {}, {}",
+            "  Decisions  {}, {}",
             p.decisions,
             count(facts.decisions, "decision")
         ),
-        format!("RFCs       {rfc_folder}"),
-        format!("Code       {}", paths(&p.code)),
-        format!("Tests      {}", paths(&p.tests)),
-        format!("Ignored    {}", paths(&p.ignore)),
+        format!("  RFCs       {rfc_folder}"),
+        format!("  Code       {}", paths(&p.code)),
+        format!("  Tests      {}", paths(&p.tests)),
+        format!("  Ignored    {}", paths(&p.ignore)),
         String::new(),
     ];
     if facts.decisions == 0 {
@@ -173,7 +175,8 @@ fn render(repo: &Repo, facts: &Facts) -> String {
         lines.push(String::new());
     }
     if !facts.rfcs.is_empty() {
-        lines.extend(table(&facts.rfcs));
+        lines.push(paint(HEADING, "RFCs"));
+        lines.extend(table(&facts.rfcs).iter().map(|row| format!("  {row}")));
         lines.push(String::new());
     }
     if !facts.accepted_not_built.is_empty() {
@@ -190,16 +193,23 @@ fn render(repo: &Repo, facts: &Facts) -> String {
         lines.push("Every accepted RFC is marked built.".to_string());
     }
     let Check { errors, warnings } = facts.check;
+    let style = match (errors, warnings) {
+        (0, 0) => GOOD,
+        (0, _) => WARNING,
+        _ => BAD,
+    };
     let found = format!(
         "Check: {}, {}",
         count(errors, "error"),
         count(warnings, "warning")
     );
+    let found = paint(style, found);
+    let check = paint(COMMAND, "precedent check");
     lines.push(match (errors, warnings) {
         (0, 0) => format!("{found}."),
-        (0, 1) => format!("{found}. Run precedent check to see it."),
-        (0, _) => format!("{found}. Run precedent check to see them."),
-        _ => format!("{found}, so this may be incomplete. Run precedent check."),
+        (0, 1) => format!("{found}. Run {check} to see it."),
+        (0, _) => format!("{found}. Run {check} to see them."),
+        _ => format!("{found}, so this may be incomplete. Run {check}."),
     });
     lines.join("\n") + "\n"
 }

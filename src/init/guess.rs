@@ -14,8 +14,12 @@ pub struct Guess {
     pub write_decisions: bool,
     /// The text of `precedent.toml`.
     pub toml: String,
-    /// What was found and what was left out, one line each.
-    pub report: Vec<String>,
+    /// Each key `precedent.toml` has a value for, and the value.
+    pub layout: Vec<(&'static str, String)>,
+    /// What was looked for and isn't there, and what to do about it.
+    pub missing: Vec<(&'static str, &'static str)>,
+    /// What was left out and anything else to know, one line each.
+    pub notes: Vec<String>,
 }
 
 /// The files that a clone would have, or close to it: everything git doesn't ignore.
@@ -302,6 +306,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     let has_file = |path: &str| listing.iter().any(|p| p.starts_with(path));
     let is_file = |path: &Path| fs::metadata(path).is_ok_and(|m| m.is_file());
     let mut notes = Vec::new();
+    let mut missing = Vec::new();
 
     let rules = find(root, "PRODUCT.md", is_file, in_git, &mut notes);
     let decisions = find(root, "DECISIONS.md", is_file, in_git, &mut notes);
@@ -330,13 +335,18 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         notes.push("git ignores precedent.toml, so others and CI won't have it.".to_string());
     }
     if rules.listed.is_none() {
-        notes.push(match &rules.ignored {
-            Some(path) => format!("git ignores {path}, so it was left out of precedent.toml."),
-            None => "No PRODUCT.md was found, so there is no rules line.".to_string(),
-        });
+        match &rules.ignored {
+            Some(path) => notes.push(format!(
+                "git ignores {path}, so it was left out of precedent.toml."
+            )),
+            None => missing.push((
+                "PRODUCT.md",
+                "add a rules line to precedent.toml when you have one",
+            )),
+        }
     }
     if rfcs.is_none() {
-        notes.push("No rfcs folder was found, so there is no rfcs line.".to_string());
+        missing.push(("an rfcs folder", "add one later if you want proposals"));
     }
     if write_decisions {
         notes.extend(record_folders(root, &listing).into_iter().map(|folder| {
@@ -345,9 +355,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     }
     let folders = folders(root, &listing, rfcs.as_deref(), &mut notes);
     if folders.code.is_empty() {
-        notes.push(
-            "No code folder was found. Add one to precedent.toml when you have it.".to_string(),
-        );
+        missing.push(("a code folder", "add it to precedent.toml when you have it"));
     }
 
     let mut test_items = folders.tests.clone();
@@ -398,25 +406,22 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         "[\"src/vendor\"]",
     );
 
-    let mut report = vec!["Wrote precedent.toml:".to_string()];
     let code = folders.code.join(", ");
     let tests = test_items.join(", ");
-    for (name, value) in [
-        ("rules", rules.listed.as_deref().unwrap_or_default()),
-        ("decisions", decisions_path.as_str()),
-        ("rfcs", rfcs.as_deref().unwrap_or_default()),
-        ("code", code.as_str()),
-        ("tests", tests.as_str()),
-    ] {
-        if !value.is_empty() {
-            report.push(format!("  {name:<11}{value}"));
-        }
-    }
-    report.extend(notes);
+    let layout = [
+        ("rules", rules.listed.unwrap_or_default()),
+        ("decisions", decisions_path),
+        ("rfcs", rfcs.unwrap_or_default()),
+        ("code", code),
+        ("tests", tests),
+    ]
+    .into_iter()
+    .filter(|(_, value)| !value.is_empty())
+    .collect();
     let (texts, skill, hidden) = (&folders.texts, &folders.skill, &folders.hidden);
     if !texts.is_empty() {
         let their = if texts.len() == 1 { "its" } else { "their" };
-        report.push(format!(
+        notes.push(format!(
             "Left out {}, because {their} text often shows citations as examples.",
             and(texts)
         ));
@@ -427,23 +432,21 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         } else {
             "they hold"
         };
-        report.push(format!(
+        notes.push(format!(
             "Left out {}, because {they} precedent's own notes, not code.",
             and(skill)
         ));
     }
     if !hidden.is_empty() {
-        report.push(format!(
+        notes.push(format!(
             "Left out {}, because hidden folders usually hold settings.",
             and(hidden)
         ));
     }
     match texts.len() + skill.len() + hidden.len() {
         0 => {}
-        1 => report.push("Add it to precedent.toml if you want it checked.".to_string()),
-        _ => {
-            report.push("Add any of these to precedent.toml if you want them checked.".to_string())
-        }
+        1 => notes.push("Add it to precedent.toml if you want it checked.".to_string()),
+        _ => notes.push("Add any of these to precedent.toml if you want them checked.".to_string()),
     }
     // Said last: `check` wouldn't read these if they were listed.
     let (links, repos) = others(root, git, &listing);
@@ -461,12 +464,14 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     ] {
         if !names.is_empty() {
             let why = if names.len() == 1 { one } else { many };
-            report.push(format!("Left out {}, because {why}.", and(names)));
+            notes.push(format!("Left out {}, because {why}.", and(names)));
         }
     }
     Ok(Guess {
         write_decisions,
         toml,
-        report,
+        layout,
+        missing,
+        notes,
     })
 }

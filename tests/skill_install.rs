@@ -28,10 +28,11 @@ const SECOND: Files = &[
 /// Drops the whole `references` folder.
 const THIRD: Files = &[("SKILL.md", "Version 3.\n")];
 
-const INSTALLED: &str = "Installed the precedent skill in ~/.claude/skills/precedent.\n\
-Claude Code looks there, so type /precedent to start. For another agent, run npx skills add dariye/precedent.\n";
-const UPDATED: &str = "Updated the precedent skill in ~/.claude/skills/precedent.\n";
-const CURRENT: &str = "The precedent skill is already installed and up to date.\n";
+const INSTALLED: &str = "✓ Installed the precedent skill in ~/.claude/skills/precedent.\n\n\
+Next\n  Claude Code looks there, so type /precedent to start.\n  \
+For another agent, run npx skills add dariye/precedent.\n";
+const UPDATED: &str = "✓ Updated the precedent skill in ~/.claude/skills/precedent.\n";
+const CURRENT: &str = "✓ The precedent skill is already installed and up to date.\n";
 const EDITED_END: &str = "To keep your changes, move the files somewhere else. If you don't need them, delete them. Then run precedent skill install again.";
 const OLD_SKILL: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove the old one.";
 /// The folder has no list it can use and may hold someone's edits.
@@ -52,7 +53,8 @@ fn put(home: &Temp, rel: &str, text: &str) {
 }
 
 fn install(home: &Temp, files: Files) -> Result<String, String> {
-    skill::install(home.path(), files)
+    // The library's text holds its colours, which only the command line takes out.
+    skill::install(home.path(), files).map(|said| anstream::adapter::strip_str(&said).to_string())
 }
 
 /// Every folder, file and link under `dir`, with what each holds. Links aren't followed.

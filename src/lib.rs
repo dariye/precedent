@@ -18,7 +18,9 @@ pub mod repo;
 mod report;
 #[cfg(unix)]
 pub mod skill;
+pub mod start;
 mod status;
+pub mod style;
 
 pub use check::{Finding, Level, Report, check};
 pub use coverage::coverage;

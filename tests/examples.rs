@@ -154,7 +154,7 @@ fn every_example_gives_the_same_result_through_the_binary() {
                     });
                 let fix = lines.get(at + 1).unwrap_or(&"");
                 assert!(
-                    fix.starts_with("  fix: ") && fix.len() > "  fix: ".len(),
+                    fix.starts_with("  fix  ") && fix.len() > "  fix  ".len(),
                     "{ctx}: no fix under {place:?}"
                 );
             }
@@ -167,6 +167,12 @@ fn every_example_gives_the_same_result_through_the_binary() {
                 warnings,
                 if warnings == 1 { "warning" } else { "warnings" }
             );
+            // The last line says which way it went, and then the counts.
+            let summary = if result == "pass" {
+                format!("✓ The links and records hold up. {summary}")
+            } else {
+                format!("✗ {summary}")
+            };
             assert!(
                 lines.contains(&summary.as_str()),
                 "{ctx}: no line {summary:?} in\n{}",

@@ -60,10 +60,13 @@ fn coverage_splits_untested_decisions_into_gaps_and_deliberate() {
   {three}   Late fees
   {six}   Cards
   {ten}  Branches
+
 No test, on purpose:
   {one}   Language: only one is used here
+
 Out of date: a test cites these, so remove their No test line.
   {five}   Renewals
+
 2 of 7 decisions are cited by a test.
 ",
         one = decision(1),
@@ -94,8 +97,10 @@ fn coverage_says_when_there_are_no_gaps_but_some_have_no_test_on_purpose() {
     let entries = [entry(1, "A", ""), entry(2, "B", "**No test:** a name")];
     let want = format!(
         "No gaps: every decision is cited by a test or says why it has none.
+
 No test, on purpose:
   {two}  B: a name
+
 1 of 2 decisions is cited by a test.
 ",
         two = decision(2)
@@ -109,10 +114,13 @@ fn coverage_says_when_precedent_toml_lists_no_tests() {
     let entries = [entry(1, "A", ""), entry(2, "B", "**No test:** a name")];
     let want = format!(
         "precedent.toml lists no tests, so no decision counts as tested.
+
 Gaps: no test cites these.
   {one}  A
+
 No test, on purpose:
   {two}  B: a name
+
 0 of 2 decisions are cited by a test.
 ",
         one = decision(1),
@@ -134,8 +142,10 @@ fn coverage_lists_a_repeated_number_once() {
     let entries = [entry(1, "A", ""), entry(1, "Again", "**No test:** a copy")];
     let want = format!(
         "No gaps: every decision is cited by a test or says why it has none.
+
 No test, on purpose:
   {one}  A: a copy
+
 0 of 1 decision is cited by a test.
 check finds 1 error, so this list may be incomplete. Run precedent check.
 ",

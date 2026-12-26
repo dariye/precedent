@@ -480,13 +480,19 @@ fn every_example_passes_check_strict() {
     let run = run_with_home(repo.path(), &["check", "--strict"], repo.path());
     assert_eq!(run.code, 0, "{}{}", run.out, run.err);
     // The rules file and the RFC folder are listed, so what the examples cite was read.
-    assert!(run.out.contains("Scanned PRODUCT.md ("), "{}", run.out);
+    let rows = common::scanned_rows(&run.out);
+    let rules = rows.iter().find(|r| r.starts_with("PRODUCT.md "));
     assert!(
-        !run.out.contains("Scanned PRODUCT.md (0 citations)"),
+        rules.is_some_and(|r| r != "PRODUCT.md 0 citations"),
         "{}",
         run.out
     );
-    assert!(run.out.contains("rfcs (2 RFCs, "), "{}", run.out);
+    assert!(
+        rows.iter()
+            .any(|r| r.starts_with("rfcs ") && r.ends_with(" 2 RFCs")),
+        "{}",
+        run.out
+    );
 
     let run = run_with_home(repo.path(), &["status", "--json"], repo.path());
     let facts: serde_json::Value = serde_json::from_str(&run.out).unwrap();

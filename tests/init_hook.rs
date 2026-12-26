@@ -2,6 +2,8 @@
 
 mod common;
 
+use common::under;
+
 use common::world::{Ran, World};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -108,17 +110,17 @@ fn hook_checks_commits(w: &World, cwd: &Path) {
     fs::remove_file(cwd.join("src/bad.py")).unwrap();
 }
 
+/// Whether it says the hook now runs the check.
+fn added(ran: &Ran, hook: &str) -> bool {
+    let line = format!("✓ {hook} runs precedent check before each commit");
+    under(&ran.out, "Wrote").contains(&line)
+}
+
 #[test]
 fn a_repo_with_no_hook_gets_one() {
     let w = repo("nohook");
     let ran = init(&w);
-    assert!(
-        ran.out.contains(
-            "\nAdded precedent check to .git/hooks/pre-commit. It runs before each commit.\n"
-        ),
-        "{}",
-        ran.both()
-    );
+    assert!(added(&ran, ".git/hooks/pre-commit"), "{}", ran.both());
     assert_eq!(
         fs::read_to_string(hook(&w)).unwrap(),
         format!("#!/bin/sh\n{BLOCK}")
@@ -162,12 +164,7 @@ fn hooks_that_beads_manages_keep_their_section() {
     write_hook(&dir.join("pre-commit"), BEADS_HOOK, 0o755);
     w.git(&["config", "core.hooksPath", &dir.display().to_string()]);
     let ran = init(&w);
-    assert!(
-        ran.out
-            .contains("Added precedent check to .beads/hooks/pre-commit."),
-        "{}",
-        ran.both()
-    );
+    assert!(added(&ran, ".beads/hooks/pre-commit"), "{}", ran.both());
     let (first, rest) = BEADS_HOOK.split_once('\n').unwrap();
     assert_eq!(
         fs::read_to_string(dir.join("pre-commit")).unwrap(),
@@ -183,15 +180,10 @@ fn a_tracked_hooks_folder_is_worth_committing() {
     let w = repo("tracked");
     w.git(&["config", "core.hooksPath", ".githooks"]);
     let ran = init(&w);
+    assert!(added(&ran, ".githooks/pre-commit"), "{}", ran.both());
     assert!(
         ran.out
-            .contains("Added precedent check to .githooks/pre-commit."),
-        "{}",
-        ran.both()
-    );
-    assert!(
-        ran.out
-            .contains("Commit .githooks/pre-commit so others get it too.\n"),
+            .contains(". Commit .githooks/pre-commit so others get it too.\n"),
         "{}",
         ran.both()
     );
@@ -322,7 +314,13 @@ fn a_hook_that_is_not_executable_keeps_its_mode_and_is_told_so() {
     let w = repo("noexec");
     write_hook(&hook(&w), "#!/bin/sh\necho old >> ran\n", 0o644);
     let ran = init(&w);
-    let told = "Added precedent check to .git/hooks/pre-commit, but git skips that hook because it isn't executable. To turn it on, run chmod +x .git/hooks/pre-commit.\n";
+    let wrote = "✓ .git/hooks/pre-commit has precedent check now, but git skips it";
+    assert!(
+        under(&ran.out, "Wrote").contains(&wrote.to_string()),
+        "{}",
+        ran.both()
+    );
+    let told = "git skips .git/hooks/pre-commit because it isn't executable. To turn it on, run chmod +x .git/hooks/pre-commit.\n";
     assert!(ran.out.contains(told), "{}", ran.both());
     assert_eq!(mode(&hook(&w)), 0o644);
     let ran = again_changes_nothing(&w);
@@ -431,8 +429,8 @@ fn a_worktree_gets_the_hook_its_commits_run() {
     let tree = w.root.join("tree");
     let ran = w.precedent_in(&tree, &["init"]);
     assert_eq!(ran.code, 0, "{}", ran.both());
-    let shown = format!("Added precedent check to {}.", hook(&w).display());
-    assert!(ran.out.contains(&shown), "{}", ran.both());
+    let shown = hook(&w).display().to_string();
+    assert!(added(&ran, &shown), "{}", ran.both());
     hook_checks_commits(&w, &tree);
 }
 

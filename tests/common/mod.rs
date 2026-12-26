@@ -57,6 +57,22 @@ pub fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
+/// The indented lines under a heading, with each run of spaces as one, so a test states the
+/// facts and not the column widths.
+pub fn under(out: &str, heading: &str) -> Vec<String> {
+    out.lines()
+        .skip_while(|l| *l != heading)
+        .skip(1)
+        .take_while(|l| l.starts_with("  "))
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+/// What `check` scanned, one row for each path.
+pub fn scanned_rows(out: &str) -> Vec<String> {
+    under(out, "Scanned")
+}
+
 pub struct Run {
     pub code: i32,
     pub out: String,

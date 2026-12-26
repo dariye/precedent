@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Temp, run};
+use common::{Temp, run, scanned_rows};
 use precedent::citations::Cited;
 use precedent::records::Status;
 use precedent::repo::{Kind, Repo, Rfc, RfcFolder};
@@ -53,13 +53,11 @@ fn repo() -> Temp {
     t
 }
 
-fn scanned(t: &Temp) -> String {
+fn scanned(t: &Temp) -> Vec<String> {
     let out = run(t.path(), &["check"]);
-    out.out
-        .lines()
-        .find(|l| l.starts_with("Scanned "))
-        .unwrap_or_else(|| panic!("no Scanned line in\n{}{}", out.out, out.err))
-        .to_string()
+    let rows = scanned_rows(&out.out);
+    assert!(!rows.is_empty(), "nothing scanned\n{}{}", out.out, out.err);
+    rows
 }
 
 fn rfcs(model: &Repo) -> &[Rfc] {
@@ -76,7 +74,13 @@ fn check_shows_the_citations_found_under_each_path() {
     let t = repo();
     assert_eq!(
         scanned(&t),
-        "Scanned PRODUCT.md (1 citation), DECISIONS.md (2 decisions, 1 citation in the file), rfcs (2 RFCs, 3 citations), src (1 file, 0 citations), tests (1 file, 3 citations)."
+        [
+            "PRODUCT.md 1 citation",
+            "DECISIONS.md 1 citation 2 decisions",
+            "rfcs 3 citations 2 RFCs",
+            "src 0 citations 1 file",
+            "tests 3 citations 1 file",
+        ]
     );
 }
 
@@ -85,11 +89,9 @@ fn check_shows_the_citations_found_under_each_path() {
 fn a_rules_file_that_cannot_be_read_has_no_citation_count() {
     let t = repo();
     t.write("PRODUCT.md", b"# caf\xe9\n");
-    assert!(
-        scanned(&t).starts_with("Scanned PRODUCT.md, DECISIONS.md (2 decisions, "),
-        "{}",
-        scanned(&t)
-    );
+    let rows = scanned(&t);
+    assert_eq!(rows[0], "PRODUCT.md", "{rows:?}");
+    assert!(rows[1].ends_with(" 2 decisions"), "{rows:?}");
 }
 
 #[test]

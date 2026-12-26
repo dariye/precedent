@@ -85,8 +85,13 @@ enum Change {
 pub struct Plan {
     path: PathBuf,
     change: Option<Change>,
-    /// What to say once the change, if there is one, is made.
-    pub says: Vec<String>,
+    /// The hook and what it now does, once the change is made.
+    pub added: Option<(String, String)>,
+    /// What was left as it is and why, one item each.
+    pub left: Vec<String>,
+    pub notes: Vec<String>,
+    /// What is still to do.
+    pub next: Vec<String>,
 }
 
 #[derive(PartialEq)]
@@ -235,11 +240,20 @@ fn found(path: &Path) -> Found {
     }
 }
 
-/// The lines for someone to paste, under `intro`.
-fn to_paste(why: String, intro: String, block: &Block) -> Vec<String> {
-    let mut says = vec![why, intro];
-    says.extend(block.text.lines().map(|line| format!("  {line}")));
+/// The lines for someone to paste, under why and `intro`.
+fn to_paste(why: String, intro: String, block: &Block) -> String {
+    let mut says = format!("{why}\n{intro}");
+    for line in block.text.lines() {
+        says.push_str("\n  ");
+        says.push_str(line);
+    }
     says
+}
+
+/// What to do about a hook that has none of the block: the change to make, or what to say.
+enum Without {
+    Write(Change),
+    Leave(String),
 }
 
 /// What to do about a hook that has none of the block.
@@ -249,7 +263,7 @@ fn without_block(
     path: &Path,
     content: Option<&[u8]>,
     block: &Block,
-) -> (Option<Change>, Vec<String>) {
+) -> Without {
     let name = shown(root, path);
     let husky = is_husky(repo);
     let folder = repo.folder();
@@ -259,18 +273,15 @@ fn without_block(
             "create {name} with #!/bin/sh as its first line, make it executable, and add these lines:"
         ),
     };
-    let leave = |why: String, intro: String| (None, to_paste(why, intro, block));
+    let leave = |why: String, intro: String| Without::Leave(to_paste(why, intro, block));
 
     // Husky's own file needs no first line, because husky runs it with sh.
     let what = folder.map(|f| format!(" in {f}")).unwrap_or_default();
     let script = content.filter(|_| !husky);
     if script.is_some_and(|c| !is_shell(c)) {
-        return (
-            None,
-            vec![format!(
-                "{name} isn't a shell script, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
-            )],
-        );
+        return Without::Leave(format!(
+            "{name} isn't a shell script, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
+        ));
     }
     if script.is_some_and(zero::may_pass_itself_on) {
         return leave(
@@ -316,12 +327,7 @@ fn without_block(
         );
     }
     let Some(before) = content else {
-        return (
-            Some(Change::New(with_block(b"#!/bin/sh\n", block))),
-            vec![format!(
-                "Added precedent check to {name}. It runs before each commit."
-            )],
-        );
+        return Without::Write(Change::New(with_block(b"#!/bin/sh\n", block)));
     };
     if before.split(|&b| b == b'\n').any(|l| l.ends_with(b"\r")) {
         return leave(
@@ -330,19 +336,10 @@ fn without_block(
                 .to_string(),
         );
     }
-    let says = if runs(path) {
-        format!("Added precedent check to {name}. It runs before each commit.")
-    } else {
-        format!(
-            "Added precedent check to {name}, but git skips that hook because it {}",
-            switch_on(&name)
-        )
-    };
-    let change = Change::Add {
+    Without::Write(Change::Add {
         after: with_block(before, block),
         before: before.to_vec(),
-    };
-    (Some(change), vec![says])
+    })
 }
 
 /// `.husky/_` by name, since it isn't in git and may be cleaned away, or any folder `_` with
@@ -378,10 +375,13 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
     let mut plan = Plan {
         path: repo.hooks.join("pre-commit"),
         change: None,
-        says: Vec::new(),
+        added: None,
+        left: Vec::new(),
+        notes: Vec::new(),
+        next: Vec::new(),
     };
     if fs::metadata(&repo.hooks).is_ok_and(|m| !m.is_dir()) {
-        plan.says.push(format!(
+        plan.left.push(format!(
             "{} isn't a folder, so git runs no hooks from it. No hook was added.",
             repo.hooks.display()
         ));
@@ -398,7 +398,7 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
         Found::Nothing => None,
         Found::File(content) => Some(content),
         Found::Other(why) => {
-            plan.says
+            plan.left
                 .push(format!("{name} {why}, so it was left alone."));
             return plan;
         }
@@ -412,39 +412,49 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
     let fix = "Delete the line that says \">>> precedent\" or \"<<< precedent\" and what belongs to it, then run precedent init again.";
     let hook = content.as_deref().unwrap_or_default();
     match marks {
-        Marks::Whole if !as_written(hook, &block) => plan.says.push(format!(
+        Marks::Whole if !as_written(hook, &block) => plan.left.push(format!(
             "{name} has the precedent marks, but not the lines precedent writes between them, so it may not run. Delete them, marks included, then run precedent init again."
         )),
-        Marks::Whole if !comes_first(hook, &block) => plan.says.push(format!(
+        Marks::Whole if !comes_first(hook, &block) => plan.left.push(format!(
             "{name} has the precedent block, but not right after the first line, so it may never run. Move it there."
         )),
         Marks::Whole if husky || runs(&plan.path) => {
-            plan.says.push(format!("{name} already runs precedent check."));
+            plan.left.push(format!("{name} already runs precedent check."));
         }
-        Marks::Whole => plan.says.push(format!(
+        Marks::Whole => plan.left.push(format!(
             "{name} has the check, but git skips it because it {}",
             switch_on(&name)
         )),
-        Marks::Part => plan.says.push(format!(
+        Marks::Part => plan.left.push(format!(
             "{name} has only part of the precedent block, so it was left alone. {fix}"
         )),
-        Marks::Muddled => plan.says.push(format!(
+        Marks::Muddled => plan.left.push(format!(
             "{name} has the precedent marks more than once or in the wrong order, so it was left alone. {fix}"
         )),
         Marks::Neither => {
-            let (change, says) =
-                without_block(root, repo, &plan.path, content.as_deref(), &block);
-            plan.change = change;
-            plan.says = says;
-            if plan.change.is_some() && is_shared(repo, &plan.path) {
-                let name = shown(root, &plan.path);
-                plan.says
-                    .push(format!("Commit {name} so others get it too."));
+            match without_block(root, repo, &plan.path, content.as_deref(), &block) {
+                Without::Leave(says) => plan.left.push(says),
+                Without::Write(change) => {
+                    let name = shown(root, &plan.path);
+                    let what = if matches!(change, Change::New(_)) || runs(&plan.path) {
+                        "runs precedent check before each commit"
+                    } else {
+                        plan.next
+                            .push(format!("git skips {name} because it {}", switch_on(&name)));
+                        "has precedent check now, but git skips it"
+                    };
+                    if is_shared(repo, &plan.path) {
+                        plan.next
+                            .push(format!("Commit {name} so others get it too."));
+                    }
+                    plan.added = Some((name, what.to_string()));
+                    plan.change = Some(change);
+                }
             }
         }
     }
     if (plan.change.is_some() || marks == Marks::Whole) && husky_to_come(repo) {
-        plan.says.push("This repo has a .husky folder. Once husky is set up, git stops using this hook. Run precedent init again then.".to_string());
+        plan.notes.push("This repo has a .husky folder. Once husky is set up, git stops using this hook. Run precedent init again then.".to_string());
     }
     plan
 }

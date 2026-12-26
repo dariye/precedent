@@ -4,6 +4,7 @@
 use crate::check::Report;
 use crate::records::Decision;
 use crate::repo::Repo;
+use crate::style::{COMMAND, paint};
 use std::path::Path;
 
 /// Reads the repo for a command that reports on decisions. Unlike `check`, it stops when the
@@ -95,8 +96,9 @@ pub(crate) fn incomplete(check: &Report) -> Option<String> {
     let errors = check.errors();
     (errors > 0).then(|| {
         format!(
-            "check finds {}, so this list may be incomplete. Run precedent check.",
-            count(errors, "error")
+            "check finds {}, so this list may be incomplete. Run {}.",
+            count(errors, "error"),
+            paint(COMMAND, "precedent check")
         )
     })
 }

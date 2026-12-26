@@ -1,5 +1,6 @@
 //! `skill install`: puts the bundled skill in the home folder, without writing over anything (§24).
 
+use crate::style::{COMMAND, GOOD, HEADING, paint};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -443,12 +444,20 @@ impl Target<'_> {
                 Err(why)
             }
             Ok(_) if first => Ok(format!(
-                "Installed the precedent skill in {folder}.\nClaude Code looks there, so type /precedent to start. For another agent, run npx skills add dariye/precedent.\n"
+                "{} Installed the precedent skill in {folder}.\n\n{}\n  Claude Code looks there, so type {} to start.\n  For another agent, run {}.\n",
+                paint(GOOD, "✓"),
+                paint(HEADING, "Next"),
+                paint(COMMAND, "/precedent"),
+                paint(COMMAND, "npx skills add dariye/precedent")
             )),
-            Ok(true) => Ok(format!("Updated the precedent skill in {folder}.\n")),
-            Ok(false) => {
-                Ok("The precedent skill is already installed and up to date.\n".to_string())
-            }
+            Ok(true) => Ok(format!(
+                "{} Updated the precedent skill in {folder}.\n",
+                paint(GOOD, "✓")
+            )),
+            Ok(false) => Ok(format!(
+                "{} The precedent skill is already installed and up to date.\n",
+                paint(GOOD, "✓")
+            )),
         }
     }
 }

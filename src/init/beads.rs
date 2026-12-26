@@ -23,7 +23,7 @@ pub enum Beads {
     },
 }
 
-const ALREADY: &str = "Beads is already set up, so it was left as it is.";
+pub const ALREADY: &str = "Beads is already set up, so it was left as it is.";
 const MISSING: &str = "Beads isn't installed. Install it with brew install beads, then run precedent init --beads again. See https://github.com/gastownhall/beads";
 
 fn has_beads(folder: &Path) -> bool {

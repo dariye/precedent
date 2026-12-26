@@ -4,6 +4,7 @@ use crate::citations::Cited;
 use crate::records::{Decision, Status};
 use crate::repo::{Kind, Repo, Rfc, RfcFolder};
 use crate::report::count;
+use crate::style::{BAD, COMMAND, GOOD, HEADING, QUIET, WARNING, paint};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -51,16 +52,23 @@ impl Report {
     pub fn render(&self, strict: bool) -> String {
         let mut out = String::new();
         for f in &self.findings {
-            let level = if f.level == Level::Error {
-                "error"
+            let (style, level) = if f.level == Level::Error {
+                (BAD, "error:")
             } else {
-                "warning"
+                (WARNING, "warning:")
             };
-            match f.line {
-                Some(line) => out.push_str(&format!("{}:{line}: {level}: {}\n", f.file, f.problem)),
-                None => out.push_str(&format!("{}: {level}: {}\n", f.file, f.problem)),
-            }
-            out.push_str(&format!("  fix: {}\n", f.fix));
+            let at = match f.line {
+                Some(line) => format!("{}:{line}:", f.file),
+                None => format!("{}:", f.file),
+            };
+            out.push_str(&format!(
+                "{} {} {}\n  {}  {}\n",
+                paint(HEADING, at),
+                paint(style, level),
+                f.problem,
+                paint(COMMAND, "fix"),
+                f.fix
+            ));
         }
         if !self.findings.is_empty() {
             out.push('\n');
@@ -69,18 +77,24 @@ impl Report {
             out.push_str(line);
             out.push('\n');
         }
-        let (e, w) = (self.errors(), self.warnings());
-        out.push_str(&format!(
-            "{e} {}, {w} {}.\n",
-            if e == 1 { "error" } else { "errors" },
-            if w == 1 { "warning" } else { "warnings" }
-        ));
+        out.push('\n');
+        let errors = count(self.errors(), "error");
+        let warnings = count(self.warnings(), "warning");
         if !self.failed(strict) {
-            out.push_str("The links and records hold up.\n");
-        } else if strict && e == 0 {
-            out.push_str(
-                "Failed only because of --strict, which fails on warnings. Without it, this passes.\n",
-            );
+            out.push_str(&format!(
+                "{} {errors}, {warnings}.\n",
+                paint(GOOD, "✓ The links and records hold up.")
+            ));
+        } else if self.errors() > 0 {
+            out.push_str(&format!(
+                "{}, {warnings}.\n",
+                paint(BAD, format!("✗ {errors}"))
+            ));
+        } else {
+            out.push_str(&format!(
+                "{}.\nFailed only because of --strict, which fails on warnings. Without it, this passes.\n",
+                paint(BAD, format!("✗ {errors}, {warnings}"))
+            ));
         }
         out
     }
@@ -323,84 +337,127 @@ fn citation_findings(repo: &Repo, out: &mut Vec<Finding>) {
     }
 }
 
-/// What was scanned, with the citations found under each path.
-fn scanned(repo: &Repo) -> String {
-    let cited = |kind| {
-        count(
-            repo.citations
-                .iter()
-                .filter(|c| c.kind == kind && repo.counts(c))
-                .count(),
-            "citation",
-        )
-    };
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(rules) = &repo.rules {
-        // A file that wasn't read has no count, because 0 would say it was.
-        if rules.read {
-            parts.push(format!("{} ({})", rules.path, cited(Kind::Rules)));
-        } else {
-            parts.push(rules.path.clone());
-        }
-    }
-    if let Some(entries) = &repo.decisions {
-        // "in the file", so the count isn't taken for how many decisions are cited.
-        parts.push(format!(
-            "{} ({}, {} in the file)",
-            repo.decisions_path,
-            count(entries.len(), "decision"),
-            cited(Kind::Decisions)
-        ));
-    }
-    if let RfcFolder::Read { rfcs, .. } = &repo.rfcs {
-        parts.push(format!(
-            "{} ({}, {})",
-            repo.rfcs_path,
-            count(rfcs.len(), "RFC"),
-            cited(Kind::Rfc)
-        ));
-    }
-    for folder in &repo.folders {
-        parts.push(format!(
-            "{} ({}, {})",
-            folder.path,
-            count(folder.files, "file"),
-            count(folder.citations, "citation")
-        ));
-    }
-    format!("Scanned {}.", parts.join(", "))
+/// One path that was scanned. A file that wasn't read has no count, because 0 would say it was.
+struct Scanned {
+    path: String,
+    citations: Option<usize>,
+    /// What else there is at the path, such as its decisions.
+    holds: Option<String>,
 }
 
+/// What was scanned, one path to a line, with the citations found under each.
+fn scanned(repo: &Repo) -> Vec<String> {
+    let cited = |kind| {
+        repo.citations
+            .iter()
+            .filter(|c| c.kind == kind && repo.counts(c))
+            .count()
+    };
+    let mut rows = Vec::new();
+    let mut row = |path: &str, citations, holds| {
+        rows.push(Scanned {
+            path: path.to_string(),
+            citations,
+            holds,
+        });
+    };
+    if let Some(rules) = &repo.rules {
+        row(&rules.path, rules.read.then(|| cited(Kind::Rules)), None);
+    }
+    if let Some(entries) = &repo.decisions {
+        row(
+            &repo.decisions_path,
+            Some(cited(Kind::Decisions)),
+            Some(count(entries.len(), "decision")),
+        );
+    }
+    if let RfcFolder::Read { rfcs, .. } = &repo.rfcs {
+        row(
+            &repo.rfcs_path,
+            Some(cited(Kind::Rfc)),
+            Some(count(rfcs.len(), "RFC")),
+        );
+    }
+    for folder in &repo.folders {
+        row(
+            &folder.path,
+            Some(folder.citations),
+            Some(count(folder.files, "file")),
+        );
+    }
+
+    let width = rows
+        .iter()
+        .map(|r| r.path.chars().count())
+        .max()
+        .unwrap_or(0);
+    let digits = rows
+        .iter()
+        .filter_map(|r| r.citations)
+        .map(|n| n.to_string().len())
+        .max()
+        .unwrap_or(0)
+        .max(3);
+    let mut lines = vec![paint(HEADING, "Scanned")];
+    lines.extend(rows.iter().map(|r| {
+        let mut line = format!("  {:width$}", r.path);
+        if let Some(n) = r.citations {
+            let word = if n == 1 { "citation" } else { "citations" };
+            line.push_str(&format!("  {n:>digits$} {word:9}"));
+        }
+        if let Some(holds) = &r.holds {
+            line.push_str(&format!("   {holds}"));
+        }
+        line.trim_end().to_string()
+    }));
+    if rows.is_empty() {
+        lines.push("  nothing".to_string());
+    }
+    lines
+}
+
+/// What was ignored, and what was left out: nothing, or each kind there is some of.
 fn left_out(repo: &Repo) -> String {
     let out = &repo.left_out;
-    let are = if out.not_text == 1 { "isn't" } else { "aren't" };
-    let mut parts = vec![
-        format!("{} named by .gitignore", count(out.by_gitignore, "file")),
-        format!("{} that {are} text", count(out.not_text, "file")),
-        if out.folder_links == 1 {
-            "1 link to a folder".to_string()
-        } else {
-            format!("{} links to folders", out.folder_links)
-        },
-    ];
-    if let Some(n) = out.in_rfcs {
+    let mut parts = Vec::new();
+    if out.by_gitignore > 0 {
+        parts.push(format!(
+            "{} named by .gitignore",
+            count(out.by_gitignore, "file")
+        ));
+    }
+    if out.not_text > 0 {
+        let are = if out.not_text == 1 { "isn't" } else { "aren't" };
+        parts.push(format!("{} that {are} text", count(out.not_text, "file")));
+    }
+    match out.folder_links {
+        0 => {}
+        1 => parts.push("1 link to a folder".to_string()),
+        n => parts.push(format!("{n} links to folders")),
+    }
+    if let Some(n) = out.in_rfcs.filter(|&n| n > 0) {
         parts.push(format!(
             "{} in the {} folder",
             count(n, "file"),
             repo.rfcs_path
         ));
     }
-    let last = parts.pop().unwrap_or_default();
+    let left = match parts.pop() {
+        None => "nothing".to_string(),
+        Some(last) if parts.is_empty() => last,
+        Some(last) => format!("{} and {last}", parts.join(", ")),
+    };
     let ignored = if repo.ignored.is_empty() {
         "Ignored nothing.".to_string()
     } else {
         format!("Ignored {}.", repo.ignored.join(", "))
     };
-    format!("{ignored} Left out {} and {last}.", parts.join(", "))
+    format!("{ignored} Left out {left}.")
 }
 
 fn summary(repo: &Repo) -> Vec<String> {
-    let mut summary = vec![scanned(repo), left_out(repo)];
+    let mut summary = scanned(repo);
+    let mut unread = left_out(repo);
     let config = &repo.config;
     let missing: Vec<&str> = [
         ("rules", config.rules.is_none()),
@@ -414,11 +471,12 @@ fn summary(repo: &Repo) -> Vec<String> {
     .map(|(key, _)| key)
     .collect();
     if !missing.is_empty() {
-        summary.push(format!(
-            "Not listed in precedent.toml: {}.",
+        unread.push_str(&format!(
+            " Not listed in precedent.toml: {}.",
             missing.join(", ")
         ));
     }
+    summary.push(paint(QUIET, unread));
     summary
 }
 

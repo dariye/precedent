@@ -3,6 +3,8 @@
 
 mod common;
 
+use common::under;
+
 use common::world::{Ran, World};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -96,7 +98,9 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     let ran = World::finish(command);
     assert_eq!(ran.code, 0, "{}", ran.both());
     assert!(
-        ran.out.contains("\nSet up beads in .beads. It also told git to ignore some files on this machine, such as *.db. See .git/info/exclude.\n"),
+        under(&ran.out, "Wrote")
+            .contains(&"✓ .beads sets up beads, for your tasks".to_string())
+            && ran.out.contains("  - Setting up beads also told git to ignore some files on this machine, such as *.db. See .git/info/exclude.\n"),
         "{}",
         ran.both()
     );
@@ -370,7 +374,12 @@ fn a_hook_that_cannot_be_written_exits_2_and_still_says_what_happened_to_beads()
         let ran = beads(&w);
         fs::set_permissions(&hooks, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(ran.code, 2, "{}", ran.both());
-        assert!(ran.out.contains("Wrote precedent.toml:"), "{}", ran.both());
+        assert!(
+            under(&ran.out, "Wrote")
+                .contains(&"✓ precedent.toml says what gets checked".to_string()),
+            "{}",
+            ran.both()
+        );
         assert!(ran.err.contains("couldn't write"), "{}", ran.both());
         assert!(
             ran.both().contains("eads"),
