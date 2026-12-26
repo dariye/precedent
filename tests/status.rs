@@ -59,17 +59,19 @@ fn parsed(t: &Temp) -> Value {
 #[test]
 fn status_shows_the_layout_the_rfcs_and_what_check_finds() {
     let want = format!(
-        "Rules      PRODUCT.md
-Decisions  DECISIONS.md, 2 decisions
-RFCs       rfcs, 4 RFCs
-Code       src
-Tests      tests
-Ignored    not listed
+        "Layout
+  Rules      PRODUCT.md
+  Decisions  DECISIONS.md, 2 decisions
+  RFCs       rfcs, 4 RFCs
+  Code       src
+  Tests      tests
+  Ignored    not listed
 
-{r} 0001  Accepted  {one}      Reminders      not marked built
-{r} 0002  Accepted  {one}, {two}  Holds by post  built 2025-02-01, part A
-{r} 0003  Draft     -       Ladders
-{r} 0004  Unknown   -       Fines
+RFCs
+  {r} 0001  Accepted  {one}      Reminders      not marked built
+  {r} 0002  Accepted  {one}, {two}  Holds by post  built 2025-02-01, part A
+  {r} 0003  Draft     -       Ladders
+  {r} 0004  Unknown   -       Fines
 
 Accepted, not marked built: {r} 0001.
 Check: 0 errors, 1 warning. Run precedent check to see it.
@@ -91,12 +93,13 @@ fn status_says_which_keys_are_not_listed() {
     );
     assert_eq!(
         text(&t),
-        "Rules      not listed
-Decisions  DECISIONS.md, 2 decisions
-RFCs       not listed
-Code       nothing
-Tests      not listed
-Ignored    not listed
+        "Layout
+  Rules      not listed
+  Decisions  DECISIONS.md, 2 decisions
+  RFCs       not listed
+  Code       nothing
+  Tests      not listed
+  Ignored    not listed
 
 Check: 0 errors, 0 warnings.
 "
@@ -283,7 +286,7 @@ fn status_says_when_the_listed_rfc_folder_is_not_there() {
     t.write("DECISIONS.md", "# Decisions\n");
     let out = text(&t);
     assert!(
-        out.contains("\nRFCs       gone, missing or can't be read\n"),
+        out.contains("\n  RFCs       gone, missing or can't be read\n"),
         "{out}"
     );
 }

@@ -3,6 +3,7 @@
 use crate::citations::Cited;
 use crate::repo::Kind;
 use crate::report::{self, Numbered};
+use crate::style::{HEADING, paint};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -14,12 +15,16 @@ fn reason<'a>(decision: &Numbered<'a>) -> Option<&'a str> {
         .or_else(|| reasons().next())
 }
 
-/// A heading and one line per decision under it, or nothing without a decision.
+/// A heading and one line per decision under it, or nothing without a decision. A blank line
+/// sets it apart from what is above.
 fn section(out: &mut Vec<String>, width: usize, heading: &str, lines: Vec<(&str, String)>) {
     if lines.is_empty() {
         return;
     }
-    out.push(heading.to_string());
+    if !out.is_empty() {
+        out.push(String::new());
+    }
+    out.push(paint(HEADING, heading));
     for (number, text) in lines {
         out.push(format!("  §{number:width$}  {text}"));
     }
@@ -88,6 +93,9 @@ pub fn coverage(root: &Path) -> Result<String, String> {
             "Out of date: a test cites these, so remove their No test line.",
             outdated,
         );
+        if !out.is_empty() {
+            out.push(String::new());
+        }
         out.push(match (all_tested, total) {
             (true, 1) => "The only decision is cited by a test.".to_string(),
             (true, _) => format!("All {total} decisions are cited by a test."),

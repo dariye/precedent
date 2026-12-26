@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Temp, run};
+use common::{Temp, run, scanned_rows};
 use precedent::{Finding, check};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -37,7 +37,8 @@ const SRC: &str = "code = [\"src\"]\ntests = [\"*_test.go\"]\n";
 fn scanned(t: &Temp) -> String {
     let out = run(t.path(), &["check", "--strict"]);
     assert_eq!(out.code, 0, "{}{}", out.out, out.err);
-    out.out
+    // Each row on its own line, after and before a line end, so a path is matched whole.
+    format!("\n{}\n", scanned_rows(&out.out).join("\n"))
 }
 
 fn coverage(t: &Temp) -> String {
@@ -61,7 +62,7 @@ fn a_file_whose_name_matches_is_a_test() {
     );
     let out = scanned(&t);
     assert!(
-        out.contains("src (3 files, 3 citations), *_test.go (2 files, 2 citations)."),
+        out.contains("\nsrc 3 citations 3 files\n*_test.go 2 citations 2 files\n"),
         "{out}"
     );
     assert!(coverage(&t).contains("1 of 2 decisions is cited by a test."));
@@ -81,7 +82,7 @@ fn a_folder_name_and_a_file_outside_the_code_paths_do_not_match() {
     let out = scanned(&t);
     assert!(
         out.contains(
-            "src (2 files, 2 citations), t (1 file, 1 citation), *_test.go (1 file, 1 citation)."
+            "\nsrc 2 citations 2 files\nt 1 citation 1 file\n*_test.go 1 citation 1 file\n"
         ),
         "{out}"
     );
@@ -96,7 +97,7 @@ fn a_file_under_code_and_a_listed_test_folder_counts_under_all_three() {
     let out = scanned(&t);
     assert!(
         out.contains(
-            "src (1 file, 1 citation), *_test.go (1 file, 1 citation), src/t (1 file, 1 citation)."
+            "\nsrc 1 citation 1 file\n*_test.go 1 citation 1 file\nsrc/t 1 citation 1 file\n"
         ),
         "{out}"
     );
@@ -116,7 +117,7 @@ fn files_left_out_by_ignore_or_gitignore_are_not_matched() {
 #[test]
 fn code_that_covers_the_root_matches_files_there() {
     let t = repo("code = [\".\"]\ntests = [\"*_test.go\"]\n", &["a_test.go"]);
-    assert!(scanned(&t).contains("*_test.go (1 file, 1 citation)"));
+    assert!(scanned(&t).contains("\n*_test.go 1 citation 1 file\n"));
     let t = repo(SRC, &["a_test.go", "src/a.go"]);
     assert_eq!(only(&t).kind, "unmatched-pattern");
 }
@@ -127,7 +128,7 @@ fn a_code_path_that_is_a_file_has_its_name_compared() {
         "code = [\"a_test.go\"]\ntests = [\"*_test.go\"]\n",
         &["a_test.go"],
     );
-    assert!(scanned(&t).contains("*_test.go (1 file, 1 citation)"));
+    assert!(scanned(&t).contains("\n*_test.go 1 citation 1 file\n"));
 }
 
 // The count is of files read, so these match without adding to it.
@@ -135,7 +136,7 @@ fn a_code_path_that_is_a_file_has_its_name_compared() {
 fn a_broken_link_or_a_file_that_is_not_text_still_counts_as_a_match() {
     let t = repo(SRC, &["src/a.go"]);
     t.write("src/b_test.go", b"a\0");
-    assert!(scanned(&t).contains("*_test.go (0 files, 0 citations)"));
+    assert!(scanned(&t).contains("\n*_test.go 0 citations 0 files\n"));
     fs::remove_file(t.path().join("src/b_test.go")).unwrap();
     symlink("gone", t.path().join("src/c_test.go")).unwrap();
     assert_eq!(only(&t).kind, "unreadable-file");
@@ -145,7 +146,7 @@ fn a_broken_link_or_a_file_that_is_not_text_still_counts_as_a_match() {
 fn a_link_is_matched_by_its_own_name_and_a_link_to_a_folder_is_not_followed() {
     let t = repo(SRC, &["src/a.go", "other/x_test.go"]);
     symlink("a.go", t.path().join("src/a_test.go")).unwrap();
-    assert!(scanned(&t).contains("*_test.go (1 file, 1 citation)"));
+    assert!(scanned(&t).contains("\n*_test.go 1 citation 1 file\n"));
     fs::remove_file(t.path().join("src/a_test.go")).unwrap();
     symlink("../other", t.path().join("src/d_test.go")).unwrap();
     assert_eq!(only(&t).kind, "unmatched-pattern");
@@ -172,7 +173,9 @@ fn a_pattern_that_matches_nothing_is_an_error_at_its_line() {
         "Correct it, or take it out of precedent.toml. Only * is special, and it is compared with the file's name, not its folder."
     );
     let out = run(t.path(), &["check"]);
-    assert!(!out.out.contains("*_tset.go ("), "{}", out.out);
+    let rows = scanned_rows(&out.out);
+    assert!(!rows.is_empty(), "{}", out.out);
+    assert!(!rows.iter().any(|r| r.starts_with("*_tset.go")), "{rows:?}");
 }
 
 #[test]
@@ -262,7 +265,7 @@ fn a_missing_path_with_a_star_says_how_to_write_a_pattern() {
 #[test]
 fn a_real_folder_with_a_star_in_its_name_stays_a_path() {
     let t = repo("code = [\"src\"]\ntests = [\"src/v*\"]\n", &["src/v*/a.go"]);
-    assert!(scanned(&t).contains("src/v* (1 file, 1 citation)"));
+    assert!(scanned(&t).contains("\nsrc/v* 1 citation 1 file\n"));
 }
 
 #[test]

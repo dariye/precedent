@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Temp, copy_dir, examples_dir, run, run_with_home};
+use common::{Temp, copy_dir, examples_dir, run, run_with_home, scanned_rows};
 use precedent::{Finding, Level, check};
 
 const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n";
@@ -220,7 +220,11 @@ fn text_that_is_not_utf8_is_skipped_in_code_and_tests() {
     let out = run(t.path(), &["check", "--strict"]);
     assert_eq!(out.code, 0, "{}", out.out);
     assert!(out.out.contains("2 files that aren't text"), "{}", out.out);
-    assert!(out.out.contains("src (1 file, 0 citations)"), "{}", out.out);
+    assert!(
+        scanned_rows(&out.out).contains(&"src 0 citations 1 file".to_string()),
+        "{}",
+        out.out
+    );
 }
 
 // In a record it stays an error, because a record is always meant to be read (§8).
@@ -424,11 +428,9 @@ fn the_git_folder_and_a_git_file_are_never_read() {
     t.write(".git/hooks/sample", format!("# {}\n", decision(99)));
     assert!(findings(&t).is_empty());
     // The whole repo is listed, and the summary names it as a dot.
-    assert!(
-        run(t.path(), &["check"])
-            .out
-            .contains("Scanned DECISIONS.md (1 decision, 0 citations in the file), . (")
-    );
+    let rows = scanned_rows(&run(t.path(), &["check"]).out);
+    assert_eq!(rows[0], "DECISIONS.md 0 citations 1 decision", "{rows:?}");
+    assert!(rows[1].starts_with(". "), "{rows:?}");
     let t = repo(&[(".git", &format!("gitdir: {}\n", decision(99)))]);
     t.write(
         "precedent.toml",
@@ -624,10 +626,10 @@ fn one_leading_byte_order_mark_is_ignored_in_every_kind_of_file() {
     );
     t.write("src/a.py", format!("{bom}# {}\n", decision(1)));
     assert!(findings(&t).is_empty(), "{:#?}", findings(&t));
+    let rows = scanned_rows(&run(t.path(), &["check"]).out);
     assert!(
-        run(t.path(), &["check"])
-            .out
-            .contains("DECISIONS.md (1 decision, 0 citations in the file)")
+        rows.contains(&"DECISIONS.md 0 citations 1 decision".to_string()),
+        "{rows:?}"
     );
 }
 

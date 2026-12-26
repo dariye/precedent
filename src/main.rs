@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use std::io::Write;
+use precedent::{start, style};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -68,12 +68,34 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
     })
 }
 
+/// The command, or what to show and the exit code when there is none to run. clap would pick its
+/// own colours for help and for mistakes, so they are printed here instead (§27).
+fn parse() -> Result<Command, ExitCode> {
+    // With no arguments, the start screen. It goes where clap's help for a missing command went.
+    if std::env::args_os().len() <= 1 {
+        let _ = style::write(std::io::stderr().lock(), &start::screen());
+        return Err(ExitCode::from(2));
+    }
+    Cli::try_parse().map(|cli| cli.command).map_err(|e| {
+        let text = e.render().ansi().to_string();
+        let _ = if e.use_stderr() {
+            style::write(std::io::stderr().lock(), &text)
+        } else {
+            style::write(std::io::stdout().lock(), &text)
+        };
+        ExitCode::from(u8::try_from(e.exit_code()).unwrap_or(2))
+    })
+}
+
 fn main() -> ExitCode {
-    // init writes its own output and picks its own exit code.
-    let command = match Cli::parse().command {
-        Command::Init { beads } => return precedent::init::run(beads),
-        other => other,
+    let command = match parse() {
+        // init writes its own output and picks its own exit code.
+        Ok(Command::Init { beads }) => return precedent::init::run(beads),
+        Ok(other) => other,
+        Err(code) => return code,
     };
+    // JSON is for a program, so it is written as it is.
+    let json = matches!(command, Command::Status { json: true });
     let ran = match command {
         // The skill goes in the home folder, so it doesn't matter where this is run from.
         Command::Skill {
@@ -84,14 +106,22 @@ fn main() -> ExitCode {
             .and_then(|root| run(other, &root)),
     };
     match ran {
-        // A reader that stops early (such as `head`) is not a reason to change the result.
-        Ok((text, code)) => match std::io::stdout().lock().write_all(text.as_bytes()) {
-            Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
-                eprintln!("precedent: can't write the report: {e}");
-                ExitCode::from(2)
+        Ok((text, code)) => {
+            let out = std::io::stdout().lock();
+            let written = if json {
+                std::io::Write::write_all(&mut { out }, text.as_bytes())
+            } else {
+                style::write(out, &text)
+            };
+            // A reader that stops early (such as `head`) is not a reason to change the result.
+            match written {
+                Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
+                    eprintln!("precedent: can't write the report: {e}");
+                    ExitCode::from(2)
+                }
+                _ => ExitCode::from(code),
             }
-            _ => ExitCode::from(code),
-        },
+        }
         Err(why) => {
             eprintln!("precedent: {why}");
             ExitCode::from(2)

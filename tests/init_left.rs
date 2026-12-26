@@ -61,11 +61,18 @@ fn left_alone(w: &World, says: &str) -> Ran {
 
 /// The lines it printed to paste, without their indent.
 fn pasted(ran: &Ran) -> String {
+    let first = |l: &&str| l.trim_start().starts_with("# >>> precedent");
+    let indent = ran
+        .out
+        .lines()
+        .find(first)
+        .map(|l| " ".repeat(l.len() - l.trim_start().len()))
+        .unwrap_or_default();
     ran.out
         .lines()
-        .skip_while(|l| !l.starts_with("  # >>> precedent"))
-        .take_while(|l| l.starts_with("  "))
-        .map(|l| format!("{}\n", &l[2..]))
+        .skip_while(|l| !first(l))
+        .map_while(|l| l.strip_prefix(indent.as_str()))
+        .map(|l| format!("{l}\n"))
         .collect()
 }
 
@@ -136,7 +143,7 @@ fn a_hook_that_passes_itself_to_another_program_is_left_alone() {
         );
         let ran = left_alone(
             &w,
-            ".git/hooks/pre-commit uses $0 in a way that could pass it to another program, so it was left alone. If another program reads the file, make that program run precedent check and stop the commit if it fails.\nIf only the shell reads it, paste these lines after the first line of .git/hooks/pre-commit:\n  # >>> precedent\n",
+            ".git/hooks/pre-commit uses $0 in a way that could pass it to another program, so it was left alone. If another program reads the file, make that program run precedent check and stop the commit if it fails.\n    If only the shell reads it, paste these lines after the first line of .git/hooks/pre-commit:\n      # >>> precedent\n",
         );
         assert!(pasted(&ran).ends_with("# <<< precedent\n"), "{rest}");
     }
@@ -234,7 +241,7 @@ fn a_hook_that_is_a_link_is_left_alone_with_the_file_it_points_at() {
     symlink(&shared, w.repo().join(".git/hooks/pre-commit")).unwrap();
     let ran = left_alone(
         &w,
-        ".git/hooks/pre-commit is a link to another file, so it was left alone.\nPaste these lines after its first line:\n",
+        ".git/hooks/pre-commit is a link to another file, so it was left alone.\n    Paste these lines after its first line:\n",
     );
 
     // Once the lines are pasted as told, it isn't asked for them again.
@@ -279,7 +286,7 @@ fn husky_hooks_are_left_alone_and_its_own_file_is_named() {
     w.git(&["config", "core.hooksPath", ".husky/_"]);
     let ran = left_alone(
         &w,
-        "Husky rewrites its hooks on every install, so the hook was left alone.\nPaste these lines at the top of .husky/pre-commit, or create that file with them:\n",
+        "Husky rewrites its hooks on every install, so the hook was left alone.\n    Paste these lines at the top of .husky/pre-commit, or create that file with them:\n",
     );
     w.write(".husky/pre-commit", format!("{}npm test\n", pasted(&ran)));
     left_alone(&w, ".husky/pre-commit already runs precedent check.\n");
@@ -295,7 +302,7 @@ fn a_husky_repo_that_is_not_set_up_yet_is_told_that_the_hook_will_stop_running()
     let ran = w.init();
     assert!(
         ran.out
-            .contains("Added precedent check to .git/hooks/pre-commit."),
+            .contains("✓ .git/hooks/pre-commit  runs precedent check before each commit\n"),
         "{}",
         ran.both()
     );
@@ -319,7 +326,7 @@ fn husky_is_known_by_its_folder_even_when_its_files_are_gone() {
     w.git(&["config", "core.hooksPath", ".husky/_"]);
     let ran = left_alone(
         &w,
-        "Husky rewrites its hooks on every install, so the hook was left alone.\nPaste these lines at the top of .husky/pre-commit, or create that file with them:\n",
+        "Husky rewrites its hooks on every install, so the hook was left alone.\n    Paste these lines at the top of .husky/pre-commit, or create that file with them:\n",
     );
     assert!(!w.has(".husky"), "{}", ran.both());
 }
@@ -487,7 +494,7 @@ fn a_broken_repo_is_not_called_no_repo() {
     let git = w.run_in(&w.repo(), "git", &["rev-parse", "--is-inside-work-tree"]);
     assert!(!git.err.trim().is_empty(), "{}", git.both());
     let expected = format!(
-        "The hook was left alone because git couldn't read this repo.\nGit said: {}\n",
+        "The hook was left alone because git couldn't read this repo.\n    Git said: {}\n",
         git.err.trim()
     );
     assert!(ran.out.contains(&expected), "{}", ran.both());
@@ -586,7 +593,7 @@ fn the_top_of_the_repo_is_not_fooled_by_a_subfolders_lines() {
     );
     let ran = w.init();
     assert!(
-        ran.out.contains("Added precedent check to"),
+        ran.out.contains("runs precedent check before each commit"),
         "{}",
         ran.both()
     );

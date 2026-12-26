@@ -8,6 +8,7 @@ use crate::git::{self, Then};
 use crate::records::{self, Decision};
 use crate::repo::{self, Decoded, Kind, Repo, RfcFolder};
 use crate::report::{self, Numbered};
+use crate::style::{COMMAND, HEADING, QUIET, paint};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,7 +54,7 @@ fn listed(places: &BTreeSet<Place>) -> Vec<String> {
     for group in GROUPS {
         let mut under = places.iter().filter(|p| p.0 == group).peekable();
         if under.peek().is_some() {
-            out.push(format!("  {group}"));
+            out.push(paint(QUIET, format!("  {group}")));
         }
         out.extend(under.map(|&(_, file, line)| match line {
             0 => format!("    {file}"),
@@ -86,7 +87,8 @@ fn one(repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Vec<String>, St
         });
     };
     let places = places(repo, number, entries);
-    let mut out = vec![format!("§{number}: {}", decision.title)];
+    let heading = format!("§{number}: {}", decision.title);
+    let mut out = vec![paint(HEADING, heading)];
     if places.is_empty() {
         out.push("  Nothing cites it yet.".to_string());
     }
@@ -340,7 +342,8 @@ fn reread(
     for (decision, places) in &found {
         let choice = decision.entries[0].choice.as_ref();
         let choice = choice.map_or_else(String::new, |c| format!(": {c}"));
-        out.push(format!("§{}: {}{choice}", decision.number, decision.title));
+        let heading = format!("§{}: {}{choice}", decision.number, decision.title);
+        out.push(paint(HEADING, heading));
         out.extend(listed(places));
     }
     out.push(String::new());
@@ -410,8 +413,8 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
     {
         out.push(String::new());
         out.push(format!(
-            "Nothing to compare: none of the files precedent reads has changed since that commit. To see what cites a decision, run precedent impact {}.",
-            first.number
+            "Nothing to compare: none of the files precedent reads has changed since that commit. To see what cites a decision, run {}.",
+            paint(COMMAND, format!("precedent impact {}", first.number))
         ));
         return Ok(out);
     }
@@ -425,7 +428,8 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
             Change::Gone => " is gone:",
         };
         out.push(String::new());
-        out.push(format!("§{number}{what} {}", decision.title));
+        let heading = format!("§{number}{what} {}", decision.title);
+        out.push(paint(HEADING, heading));
         let places = places(repo, number, entries);
         out.extend(listed(&places));
         if places.is_empty() {

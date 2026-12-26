@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Temp, run};
+use common::{Temp, run, scanned_rows};
 use precedent::check;
 use precedent::citations::{Cited, find};
 
@@ -565,8 +565,15 @@ fn a_dotted_number_with_no_decision_is_neither_reported_nor_counted() {
     let t = dotted_repo("# ~63.2 ~1.5 ~99.1-~99.3\n");
     let out = run(t.path(), &["check", "--strict"]);
     assert_eq!(out.code, 0, "{}", out.out);
-    assert!(out.out.contains("PRODUCT.md (0 citations)"), "{}", out.out);
-    assert!(out.out.contains("src (1 file, 1 citation)"), "{}", out.out);
+    let rows = scanned_rows(&out.out);
+    assert!(
+        rows.contains(&"PRODUCT.md 0 citations".to_string()),
+        "{rows:?}"
+    );
+    assert!(
+        rows.contains(&"src 1 citation 1 file".to_string()),
+        "{rows:?}"
+    );
 }
 
 #[test]
@@ -628,6 +635,10 @@ fn with_no_readable_decisions_file_a_dotted_number_still_counts() {
     let report = check(t.path()).unwrap();
     let kinds: Vec<&str> = report.findings.iter().map(|f| f.kind).collect();
     assert_eq!(kinds, ["missing-path"]);
-    let out = report.render(false);
-    assert!(out.contains("src (1 file, 1 citation)"), "{out}");
+    // The library's text holds its colours, which only the command line takes out.
+    let out = anstream::adapter::strip_str(&report.render(false)).to_string();
+    assert!(
+        scanned_rows(&out).contains(&"src 1 citation 1 file".to_string()),
+        "{out}"
+    );
 }

@@ -7,38 +7,19 @@ mod beads;
 mod git;
 mod guess;
 mod hook;
+mod said;
 mod write;
 mod zero;
 
 use crate::config;
+use crate::style::{self, COMMAND, paint};
 use beads::Beads;
 use git::Git;
+use said::Said;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 use std::process::ExitCode;
-
-/// What a run says, and how it ends.
-#[derive(Default)]
-struct Said {
-    out: String,
-    err: String,
-    code: u8,
-}
-
-impl Said {
-    fn line(&mut self, line: impl AsRef<str>) {
-        self.out.push_str(line.as_ref());
-        self.out.push('\n');
-    }
-
-    fn fail(&mut self, code: u8, why: impl AsRef<str>) {
-        self.err.push_str(why.as_ref());
-        self.err.push('\n');
-        // Not being able to write matters more than a failing `bd`.
-        self.code = self.code.max(code);
-    }
-}
 
 pub fn run(with_beads: bool) -> ExitCode {
     let mut said = Said::default();
@@ -50,8 +31,8 @@ pub fn run(with_beads: bool) -> ExitCode {
         ),
     }
     // A reader that stops early is not a reason to change the result.
-    let _ = io::stdout().lock().write_all(said.out.as_bytes());
-    let _ = io::stderr().lock().write_all(said.err.as_bytes());
+    let _ = style::write(io::stdout().lock(), &said.render());
+    let _ = style::write(io::stderr().lock(), &said.err);
     ExitCode::from(said.code)
 }
 
@@ -81,11 +62,13 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     let mut unusable = false;
     match &guess {
         None => {
-            said.line("precedent.toml is already here, so it was left as it is.");
+            let mut left = "precedent.toml is already here, so it was left as it is.".to_string();
             if let Err(why) = config::load(root) {
-                said.line(why);
+                left.push('\n');
+                left.push_str(&why);
                 unusable = true;
             }
+            said.left.push(left);
         }
         Some(guess) => {
             if guess.write_decisions {
@@ -94,52 +77,53 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
                     cannot_write(said, "DECISIONS.md", &e);
                     return say_beads(said, beads.as_ref(), false);
                 }
-                said.line("Wrote DECISIONS.md, an empty file for your decisions.");
+                said.wrote("DECISIONS.md", "empty, for your decisions");
             }
             let path = root.join("precedent.toml");
             if let Err(e) = write::create(&path, guess.toml.as_bytes(), 0o666) {
                 cannot_write(said, "precedent.toml", &e);
                 return say_beads(said, beads.as_ref(), false);
             }
-            for line in &guess.report {
-                said.line(line);
+            said.wrote("precedent.toml", "says what gets checked");
+            for (key, value) in &guess.layout {
+                said.under(format!("{key:<11}{value}"));
             }
+            said.missing.extend(guess.missing.iter().copied());
+            said.notes.extend(guess.notes.iter().cloned());
         }
     }
 
+    // Steps the hook asks for, which go after the usual ones.
+    let mut after = Vec::new();
     match (&git, &hook) {
         (_, Some(hook)) => {
             if let Err(e) = hook.apply() {
                 cannot_write(said, &hook.path().display().to_string(), &e);
                 return say_beads(said, beads.as_ref(), false);
             }
-            for line in &hook.says {
-                said.line(line);
+            if let Some((name, what)) = &hook.added {
+                said.wrote(name, what);
             }
+            said.left.extend(hook.left.iter().cloned());
+            said.notes.extend(hook.notes.iter().cloned());
+            after = hook.next.clone();
         }
-        (Git::Failed(why), _) => {
-            said.line("The hook was left alone because git couldn't read this repo.");
-            said.line(why);
-        }
-        _ => said.line("This isn't a git repo, so no hook was added."),
+        (Git::Failed(why), _) => said.left.push(format!(
+            "The hook was left alone because git couldn't read this repo.\n{why}"
+        )),
+        _ => said
+            .notes
+            .push("This isn't a git repo, so no hook was added.".to_string()),
     }
 
     let wrote = guess.is_some() || hook.as_ref().is_some_and(hook::Plan::writes);
     say_beads(said, beads.as_ref(), wrote);
 
+    let check = paint(COMMAND, "precedent check");
     if guess.is_some() {
-        said.line("");
-        said.line(
-            "Next: read precedent.toml and correct anything it got wrong, then run precedent check.",
-        );
-    } else if hook.as_ref().is_some_and(hook::Plan::writes) {
-        said.line("");
-        said.line(if unusable {
-            "Next: fix precedent.toml, then run precedent check."
-        } else {
-            "Next: run precedent check."
-        });
-    } else {
+        said.next
+            .push("Read precedent.toml and correct anything it got wrong.".to_string());
+    } else if !wrote {
         let changed = matches!(
             beads,
             Some(
@@ -150,27 +134,32 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
                     }
             )
         );
-        if !changed {
-            said.line("Nothing changed.");
-        }
+        said.unchanged = !changed;
         return;
+    } else if unusable {
+        said.next.push("Fix precedent.toml.".to_string());
     }
-    said.line(
-        "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.",
-    );
-    said.line(
-        "CI needs precedent installed first. The Install part of precedent's README says how.",
-    );
+    said.next.push(format!("Run {check}, here and in CI."));
+    said.next.push(format!(
+        "On pull requests in CI, also run {}, with full git history.\nCI needs precedent installed first. The Install part of precedent's README says how.",
+        paint(COMMAND, "precedent impact")
+    ));
+    said.next.append(&mut after);
 }
 
 /// `wrote` is whether this run wrote anything else.
 fn say_beads(said: &mut Said, beads: Option<&Beads>, wrote: bool) {
     match beads {
         None => {}
-        Some(Beads::Left(why)) => said.line(why),
-        Some(Beads::SetUp) => said.line(
-            "Set up beads in .beads. It also told git to ignore some files on this machine, such as *.db. See .git/info/exclude.",
-        ),
+        Some(Beads::Left(why)) if why == beads::ALREADY => said.left.push(why.clone()),
+        Some(Beads::Left(why)) => said.notes.push(why.clone()),
+        Some(Beads::SetUp) => {
+            said.wrote(".beads", "sets up beads, for your tasks");
+            said.notes.push(
+                "Setting up beads also told git to ignore some files on this machine, such as *.db. See .git/info/exclude."
+                    .to_string(),
+            );
+        }
         Some(Beads::Failed {
             said: why,
             unfinished,

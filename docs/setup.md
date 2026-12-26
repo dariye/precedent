@@ -21,18 +21,23 @@ After installing, open a new terminal and run `precedent --version` to check tha
 
 ```console
 $ precedent init
-Wrote DECISIONS.md, an empty file for your decisions.
-Wrote precedent.toml:
-  rules      PRODUCT.md
-  decisions  DECISIONS.md
-  code       src
-  tests      tests
-No rfcs folder was found, so there is no rfcs line.
-Added precedent check to .git/hooks/pre-commit. It runs before each commit.
+Wrote
+  ✓ DECISIONS.md           empty, for your decisions
+  ✓ precedent.toml         says what gets checked
+      rules      PRODUCT.md
+      decisions  DECISIONS.md
+      code       src
+      tests      tests
+  ✓ .git/hooks/pre-commit  runs precedent check before each commit
 
-Next: read precedent.toml and correct anything it got wrong, then run precedent check.
-In CI, run precedent check. On pull requests, also run precedent impact, with full git history.
-CI needs precedent installed first. The Install part of precedent's README says how.
+Not found
+  - an rfcs folder         if you add one, list it in precedent.toml
+
+Next
+  1. Read precedent.toml and correct anything it got wrong.
+  2. Run precedent check, here and in CI.
+  3. On pull requests in CI, also run precedent impact, with full git history.
+     CI needs precedent installed first. The Install part of precedent's README says how.
 ```
 
 `precedent.toml` lists what gets checked. Fix what `init` guessed wrong. Then run `precedent check`. [Commands](commands.md#init) has more.
@@ -102,11 +107,16 @@ def test_loan_length():
 
 ```console
 $ precedent check
-Scanned PRODUCT.md (1 citation), DECISIONS.md (1 decision, 0 citations in the file), src (1 file, 1 citation), tests (1 file, 1 citation).
-Ignored nothing. Left out 0 files named by .gitignore, 0 files that aren't text and 0 links to folders.
+Scanned
+  PRODUCT.md      1 citation
+  DECISIONS.md    0 citations   1 decision
+  src             1 citation    1 file
+  tests           1 citation    1 file
+Ignored nothing.
+Left out nothing.
 Not listed in precedent.toml: rfcs, ignore.
-0 errors, 0 warnings.
-The links and records hold up.
+
+✓ The links and records hold up. 0 errors, 0 warnings.
 ```
 
 Cite a decision only where someone might undo it by mistake. Most code cites nothing. To type `§` on a Mac with the US or ABC layout, press Option+6. Otherwise copy it from here.

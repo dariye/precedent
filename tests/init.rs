@@ -63,28 +63,32 @@ fn a_first_run_writes_the_config_from_what_is_there() {
     let ran = w.init();
     ok(&ran);
     let expected = "\
-Wrote precedent.toml:
-  rules      PRODUCT.md
-  decisions  DECISIONS.md
-  rfcs       rfcs
-  code       latest, scripts, src
-  tests      Tests
-Left out docs and examples, because their text often shows citations as examples.
-Left out .github, because hidden folders usually hold settings.
-Add any of these to precedent.toml if you want them checked.
+Wrote
+  ✓ precedent.toml         says what gets checked
+      rules      PRODUCT.md
+      decisions  DECISIONS.md
+      rfcs       rfcs
+      code       latest, scripts, src
+      tests      Tests
+  ✓ .git/hooks/pre-commit  runs precedent check before each commit
+
+Note
+  - Left out docs and examples, because their text often shows citations as examples.
+  - Left out .github, because hidden folders usually hold settings.
+  - Add any of these to precedent.toml if you want them checked.
 ";
     assert!(ran.out.starts_with(expected), "{}", ran.both());
     says(
         &ran,
-        "Next: read precedent.toml and correct anything it got wrong, then run precedent check.\n",
+        "\nNext\n  1. Read precedent.toml and correct anything it got wrong.\n  2. Run precedent check, here and in CI.\n",
     );
     says(
         &ran,
-        "In CI, run precedent check. On pull requests, also run precedent impact, with full git history.\n",
+        "  3. On pull requests in CI, also run precedent impact, with full git history.\n",
     );
     says(
         &ran,
-        "CI needs precedent installed first. The Install part of precedent's README says how.\n",
+        "     CI needs precedent installed first. The Install part of precedent's README says how.\n",
     );
     let toml = w.read("precedent.toml");
     for line in [
@@ -105,6 +109,22 @@ Add any of these to precedent.toml if you want them checked.
         );
     }
     check_passes(&w);
+}
+
+// With one folder left out, what to do about it belongs to that item (§27).
+#[test]
+fn one_folder_left_out_keeps_its_instruction_on_the_same_item() {
+    let w = World::new("onefolder");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w.write(".github/ci.yml", "on: push\n");
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        "  - Left out .github, because hidden folders usually hold settings.\n    Add it to precedent.toml if you want it checked.\n",
+    );
 }
 
 // The skill keeps its logs and hand-over page in these, so they aren't code.
@@ -140,13 +160,18 @@ fn a_new_folder_gets_an_empty_decisions_file_and_is_told_what_is_missing() {
     let ran = w.init();
     ok(&ran);
     let expected = "\
-Wrote DECISIONS.md, an empty file for your decisions.
-Wrote precedent.toml:
-  decisions  DECISIONS.md
-No PRODUCT.md was found, so there is no rules line.
-No rfcs folder was found, so there is no rfcs line.
-No code folder was found. Add one to precedent.toml when you have it.
-This isn't a git repo, so no hook was added.
+Wrote
+  ✓ DECISIONS.md    empty, for your decisions
+  ✓ precedent.toml  says what gets checked
+      decisions  DECISIONS.md
+
+Not found
+  - PRODUCT.md      add a rules line to precedent.toml when you have one
+  - an rfcs folder  if you add one, list it in precedent.toml
+  - a code folder   add it to precedent.toml when you have it
+
+Note
+  - This isn't a git repo, so no hook was added.
 ";
     assert!(ran.out.starts_with(expected), "{}", ran.both());
     assert!(w.read("DECISIONS.md").starts_with("# Decisions\n"));
@@ -280,7 +305,7 @@ fn a_config_that_cannot_be_used_is_reported_and_left() {
     says(&ran, "precedent.toml can't be used");
     says(
         &ran,
-        "Next: fix precedent.toml, then run precedent check.\n",
+        "\nNext\n  1. Fix precedent.toml.\n  2. Run precedent check, here and in CI.\n",
     );
     assert_eq!(w.read("precedent.toml"), "decisions = \n");
     assert!(!w.has("DECISIONS.md"));
@@ -347,7 +372,7 @@ fn links_to_folders_and_other_git_repos_are_left_out_and_named() {
     // `lib` is a submodule to git, `vendor` a repo it doesn't track.
     w.git(&["add", "lib"]);
     let ran = w.init();
-    assert!(ran.out.contains("  code       src\n"), "{}", ran.both());
+    assert!(ran.out.contains("      code       src\n"), "{}", ran.both());
     for says in [
         "Left out linked, because it is a link to a folder.\n",
         "Left out lib and vendor, because they are git repos of their own.\n",
