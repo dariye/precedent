@@ -19,8 +19,9 @@ struct Block {
 /// The block, for the top of a repo or, printed only, for a folder inside one.
 ///
 /// It checks the files on disk, so on a pass it says when a tracked file differs from what is
-/// staged, and is quiet otherwise. `diff-files` never writes the index. `-e` and `-L` rather than `-f`, so that a `precedent.toml` that is a
-/// folder or a broken link reaches `check` and stops the commit.
+/// staged, and is quiet otherwise. `diff-files` never writes the index. `-e` and `-L` rather than
+/// `-f`, so that a `precedent.toml` that is a folder or a broken link reaches `check` and stops the
+/// commit.
 fn block(folder: Option<&str>) -> Block {
     let mark = folder.map(|f| format!(" in {f}")).unwrap_or_default();
     let begin = format!("# >>> precedent{mark}");
