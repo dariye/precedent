@@ -2,6 +2,7 @@
 
 - **Status**: Accepted 2026-12-26, by the user
 - **Decision**: §24
+- **Built**: 2026-12-26, the skill's `adopt` job. It hasn't been tried on a project yet.
 
 **How it fits:** it adds a rule. §24 says the skill does the eight jobs the old skill did, and this is a ninth, so accepting it rewrites §24 and the rules that rely on it. The earlier choice still holds for the eight: this one is new, for projects the old skill never served. Nothing changes in the command-line tool. It keeps to §25: the code says how things work now, and a decision says what was chosen and why.
 
