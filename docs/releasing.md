@@ -2,7 +2,7 @@
 
 A release starts from a form on GitHub's Actions page. Pushing a tag does nothing. The form builds precedent for Mac and Linux, makes the GitHub release, updates the Homebrew formula and, once it is set up, publishes to crates.io.
 
-The dry run has been run, from `main` on 2026-12-26: all four builds passed and nothing was published. A real release, with Homebrew and crates.io, has not been run yet.
+The first release, 0.1.0, went out on 2026-12-26, so start from "Later releases" below. The steps before it are kept as the record.
 
 Steps marked **maintainer** are done by hand, by the person who owns the repo. Steps marked **automatic** happen on their own. Steps 1, 2, 4, 5, 6, 10 and 11 need the maintainer's own GitHub or crates.io account: they change account or repo settings, make a repo or a token, or publish to crates.io. Step 7 publishes, so it needs the maintainer's yes, whoever starts it.
 
@@ -61,8 +61,6 @@ git switch main
 Revoke the token on crates.io. Then, on a clean machine, run `cargo install precedent --locked` and `precedent --version`, and check that the README on crates.io shows its pictures and that its links open.
 
 For step 11, give crates.io the owner, the repo `precedent`, the workflow file `release.yml` and no environment. It has to be `release.yml`, not `publish-crates.yml`, because crates.io checks the workflow that started the run. From then on crates.io needs no long-lived secret: each run gets a token that stops working when the job ends.
-
-Then, in a pull request, replace the second paragraph of this page with the date of the first release.
 
 ## The skills.sh badge
 
