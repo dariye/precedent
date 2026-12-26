@@ -1,0 +1,187 @@
+# Set up
+
+Run these at the top of your repo. The examples are from a made-up town library.
+
+- [What init does](#what-init-does)
+- [Add folders later](#add-folders-later)
+- [Tests beside the code](#tests-beside-the-code)
+- [The hook](#the-hook)
+- [Write a decision and cite it](#write-a-decision-and-cite-it)
+- [When a decision changes](#when-a-decision-changes)
+- [Run it in CI](#run-it-in-ci)
+- [Undo it](#undo-it)
+- [Two optional tips](#two-optional-tips)
+
+## What init does
+
+After installing, open a new terminal and run `precedent --version` to check that it is found.
+
+`precedent init` guesses where things are, writes `precedent.toml` and adds `precedent check` to your pre-commit hook. It asks no questions and never replaces a file. This made-up repo has `PRODUCT.md`, `src` and `tests`.
+
+```console
+$ precedent init
+Wrote DECISIONS.md, an empty file for your decisions.
+Wrote precedent.toml:
+  rules      PRODUCT.md
+  decisions  DECISIONS.md
+  code       src
+  tests      tests
+No rfcs folder was found, so there is no rfcs line.
+Added precedent check to .git/hooks/pre-commit. It runs before each commit.
+
+Next: read precedent.toml and correct anything it got wrong, then run precedent check.
+In CI, run precedent check. On pull requests, also run precedent impact, with full git history.
+CI needs precedent installed first. The Install part of precedent's README says how.
+```
+
+`precedent.toml` lists what gets checked, so fix what it got wrong. Then run `precedent check`. [Commands](commands.md#init) has more.
+
+## Add folders later
+
+If you add `PRODUCT.md`, an RFC folder, or a code or test folder later, add its line to `precedent.toml` too. `check` doesn't read what isn't listed.
+
+## Tests beside the code
+
+For tests beside the code, add a name pattern such as `*_test.go` to `tests`, where `*` is any characters. `init` adds the usual ones. [Reading files](reading-files.md#tests-beside-the-code) has the detail.
+
+## The hook
+
+If `init` added the hook, a commit now stops when `check` fails. When it can't change your hook safely, it leaves it alone and says what to do.
+
+The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It says so when a tracked file has changes that aren't staged. Running `precedent check` in CI catches that.
+
+It needs `precedent` on your PATH. Without it, or on a branch with no `precedent.toml`, it says nothing was checked and lets the commit through.
+
+The hook is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
+
+## Write a decision and cite it
+
+A decision says what was chosen and why. Add one to `DECISIONS.md`:
+
+```markdown
+## 1. Loan length: **21 days**
+
+Decided 2026-03-04. Most members need more than two weeks to finish a book.
+**Refused:** 14 days, and no limit.
+```
+
+It needs a number, a title, a choice in bold and a date.
+
+A rule in `PRODUCT.md` cites it:
+
+```markdown
+- A loan lasts 21 days (§1).
+```
+
+Code cites it, with the reason beside it, in `src/loans.py`:
+
+```python
+LOAN_DAYS = 21  # §1: two weeks is too short to finish most books
+```
+
+So does a test, in `tests/test_loans.py`:
+
+```python
+from src.loans import LOAN_DAYS
+
+
+def test_loan_length():
+    assert LOAN_DAYS == 21  # §1
+```
+
+```console
+$ precedent check
+Scanned PRODUCT.md (1 citation), DECISIONS.md (1 decision, 0 citations in the file), src (1 file, 1 citation), tests (1 file, 1 citation).
+Ignored nothing. Left out 0 files named by .gitignore, 0 files that aren't text and 0 links to folders.
+Not listed in precedent.toml: rfcs, ignore.
+0 errors, 0 warnings.
+The links and records hold up.
+```
+
+Cite a decision only where someone might undo it by mistake. Most code cites nothing. To type `§` on a Mac with the US or ABC layout, press Option+6. Otherwise copy it from here.
+
+## When a decision changes
+
+Rewrite its entry. Here, with the work committed on main, a branch changes the loan to 28 days:
+
+```console
+$ precedent impact
+Compared with d536451, where this branch left main.
+
+§1 changed: Loan length
+  code
+    src/loans.py:1
+  tests
+    tests/test_loans.py:5
+  records
+    PRODUCT.md:3
+
+1 decision changed, cited in 3 places. Check that each place still holds.
+
+What this branch changed cites no other decision.
+```
+
+`check` still passes. The places `impact` lists still say 21. If you change a code file, `impact` also lists every other decision that file cites. The places for §1 stay listed after you fix them.
+
+## Run it in CI
+
+This works from the first release, because the job has to install precedent. Save it as `.github/workflows/precedent.yml`. It runs `precedent check`, and on pull requests prints `precedent impact` in the log and on the summary page. That step never fails the job.
+
+```yaml
+name: precedent
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # actions/checkout v7.0.1, pinned to its commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          # impact compares with where the branch left main, so it needs the history.
+          fetch-depth: 0
+      - name: Install precedent
+        run: |
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: List what to reread
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        run: |
+          {
+            echo '```text'
+            precedent impact 2>&1 || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check
+        run: precedent check
+```
+
+If your main branch has another name, change `branches`.
+
+To show a badge, add this to your README, with your own owner and repo:
+
+```markdown
+[![precedent](https://github.com/OWNER/REPO/actions/workflows/precedent.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/precedent.yml)
+```
+
+## Undo it
+
+To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and the CI workflow if you added it.
+
+## Two optional tips
+
+`init` installs neither of these.
+
+**Pin precedent for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.0` writes the version to the project's `mise.toml`, so everyone runs the same one. This works from the first release. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
+
+**Keep tasks in the repo.** `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git. If `bd` is missing, it prints the command that installs it.
