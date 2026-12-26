@@ -19,3 +19,7 @@ Once it is accepted, rewrite the decision in place and update `PRODUCT.md` in th
 ## Examples
 
 Every example is made up. Never copy text from a real project. A new check starts with an example that breaks the rule, in [examples/](examples/README.md).
+
+## Drawings
+
+The sources of the drawings are in [docs/diagrams/](docs/diagrams/), and the exports in `assets/`. Round a new export's coordinates to two decimals and keep its `seed` and `versionNonce` numbers small, or `scripts/leak-check` stops the commit.

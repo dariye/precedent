@@ -107,3 +107,10 @@ Every command prints the same words and layout in a terminal, a pipe and CI. Col
 
 - Licensed under MIT or Apache-2.0, whichever the person using it prefers (§17).
 - Installs on Mac and Linux from Homebrew, mise or an install script, without needing Rust. `cargo install precedent` works too (§17).
+
+## Examples
+
+- `assets/logo-light.svg` and `assets/logo-dark.svg`: the logo.
+- `assets/how-light.svg`, `assets/think-light.svg` and `assets/cli-light.svg`: how a picture looks, each with a dark twin.
+- `README.md`: how precedent writes to a reader.
+- The console blocks in `docs/commands.md`: how output looks.
