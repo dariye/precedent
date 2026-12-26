@@ -171,7 +171,7 @@ Not found
   - a code folder   add it to precedent.toml when you have it
 
 Note
-  - This isn't a git repo, so no hook was added.
+  - This isn't a git repo, so no hook was added. Run git init, then precedent init again, which adds the hook.
 ";
     assert!(ran.out.starts_with(expected), "{}", ran.both());
     assert!(w.read("DECISIONS.md").starts_with("# Decisions\n"));
@@ -179,6 +179,20 @@ Note
     assert!(toml.contains("\n# rules = \"PRODUCT.md\"\n"), "{toml}");
     assert!(toml.contains("\n# code = [\"src\"]\n"), "{toml}");
     check_passes(&w);
+}
+
+// §23: what the note above says to do.
+#[test]
+fn git_init_and_a_second_init_add_the_hook() {
+    let w = World::new("later");
+    ok(&w.init());
+    assert!(!w.repo().join(".git").exists());
+    w.git_init();
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, ".git/hooks/pre-commit");
+    let hook = w.read(".git/hooks/pre-commit");
+    assert!(hook.contains("precedent check"), "{hook}");
 }
 
 #[test]
