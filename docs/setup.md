@@ -10,11 +10,11 @@ Run these at the top of your repo. The examples are from a made-up town library.
 - [When a decision changes](#when-a-decision-changes)
 - [Run it in CI](#run-it-in-ci)
 - [Undo it](#undo-it)
-- [Two optional tips](#two-optional-tips)
+- [Optional](#optional)
 
 ## What init does
 
-After installing, open a new terminal and run `precedent --version` to check that it is found.
+After installing, open a new terminal and run `precedent --version` to check that your shell finds it.
 
 `precedent init` guesses where things are, writes `precedent.toml` and adds `precedent check` to your pre-commit hook. It asks no questions and never replaces a file. This made-up repo has `PRODUCT.md`, `src` and `tests`.
 
@@ -46,11 +46,11 @@ For tests beside the code, add a name pattern such as `*_test.go` to `tests`, wh
 
 ## The hook
 
-If `init` added the hook, a commit now stops when `check` fails. When it can't change your hook safely, it leaves it alone and says what to do.
+If `init` added the hook, a commit now stops when `check` fails. If `init` can't change your hook safely, it leaves the hook alone and says what to do.
 
 The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It says so when a tracked file has changes that aren't staged. Running `precedent check` in CI catches that.
 
-It needs `precedent` on your PATH. Without it, or on a branch with no `precedent.toml`, it says nothing was checked and lets the commit through.
+The hook needs `precedent` on your PATH. If it isn't there, or the branch has no `precedent.toml`, the hook says nothing was checked and lets the commit through.
 
 The hook is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
 
@@ -125,7 +125,7 @@ What this branch changed cites no other decision.
 
 ## Run it in CI
 
-This works from the first release, because the job has to install precedent. Save it as `.github/workflows/precedent.yml`. It runs `precedent check`, and on pull requests prints `precedent impact` in the log and on the summary page. That step never fails the job.
+The job installs precedent, so this works from the first release. Save it as `.github/workflows/precedent.yml`. It runs `precedent check`, and on pull requests prints `precedent impact` in the log and on the summary page. That step never fails the job.
 
 ```yaml
 name: precedent
@@ -166,7 +166,7 @@ jobs:
         run: precedent check
 ```
 
-If your main branch has another name, change `branches`.
+If your main branch has another name, change `branches`, and add `git remote set-head origin <branch>` as a step before the list.
 
 To show a badge, add this to your README, with your own owner and repo:
 
@@ -178,10 +178,10 @@ To show a badge, add this to your README, with your own owner and repo:
 
 To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and the CI workflow if you added it.
 
-## Two optional tips
+## Optional
 
 `init` installs neither of these.
 
-**Pin precedent for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.0` writes the version to the project's `mise.toml`, so everyone runs the same one. This works from the first release. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
+**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.0` writes the version to the project's `mise.toml`, so everyone runs the same one. This works from the first release. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
 
-**Keep tasks in the repo.** `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git. If `bd` is missing, it prints the command that installs it.
+**Track tasks.** `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git. If `bd` is missing, it prints the command that installs it.

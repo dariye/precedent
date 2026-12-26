@@ -4,13 +4,13 @@
 
 [![CI](https://github.com/dariye/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/ci.yml) [![precedent](https://github.com/dariye/precedent/actions/workflows/precedent.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/precedent.yml) [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#licence)
 
-Agents write code fast. What you decided, and why, doesn't always reach them. precedent keeps those decisions in your repo, links them to the code and tests, and shows what to reread when one changes.
+precedent links your code to the decisions behind it. Change a decision, and it lists every place that cites it. Delete one that is still in use, and your next commit stops. It is for projects where agents write much of the code, and what you decided doesn't always reach them.
 
-**Status:** not released yet. For now, [build it from source](#install).
+**Status:** not released yet. [Build it from source](#install).
 
 ## See it
 
-A town library changes its loan from 21 to 28 days. The tests still pass. Three places still say 21:
+A town library lends books for 21 days and moves to 28. The code still says 21, and so does its test, so the tests pass. `impact` lists the three places:
 
 ```console
 $ precedent impact
@@ -27,7 +27,7 @@ $ precedent impact
 ...
 ```
 
-Someone deletes a decision that code still relies on. The commit stops:
+Delete a cited decision, and the commit stops:
 
 ```console
 $ git commit
@@ -49,16 +49,16 @@ DECISIONS.md    what you chose, and why   "## 1. Loan length: **21 days**"
 code and tests  where it matters          LOAN_DAYS = 21  # §1: two weeks is too short
 ```
 
-- **Plain markdown.** It reads the files you have. Each decision needs a number, a title, a choice in bold and a date.
-- **`§1` means decision 1.** On a Mac, press Option+6 (US or ABC layout), or copy it from here.
-- **Cite only what someone might undo by mistake.** Most code cites nothing.
-- **The command uses no model, no network and no telemetry.** The same files always give the same answer.
+- A decision needs a number, a title, a choice in bold and a date.
+- `§1` means decision 1. On a Mac, Option+6 types `§`.
+- Most code cites nothing. Cite only what someone might undo by mistake.
+- The command has no AI in it, never goes online and collects nothing. The same files always give the same answer.
 
 ## Install
 
 Cargo, Homebrew, mise, the script and `npx skills add` work from the first release.
 
-precedent runs on Mac and Linux only for now. With Rust 1.88 or newer and a C compiler:
+precedent runs on Mac and Linux only for now. It doesn't run on Windows itself, and WSL is untested. With Rust 1.88 or newer and a C compiler:
 
 ```sh
 cargo install precedent --locked
@@ -79,13 +79,11 @@ From source:
 git clone https://github.com/dariye/precedent && cd precedent && cargo install --path . --locked
 ```
 
-Rust comes from [rustup.rs](https://rustup.rs). C compiler: `xcode-select --install` on a Mac, `build-essential` on Debian and Ubuntu, `gcc` on Fedora, `build-base` on Alpine.
+Get Rust from [rustup.rs](https://rustup.rs), and a C compiler with `xcode-select --install` (Mac), `build-essential` (Debian, Ubuntu), `gcc` (Fedora) or `build-base` (Alpine).
 
-Cargo and the script put it in `~/.cargo/bin`. If an agent or script can't find `precedent`, add that folder to its PATH.
+Cargo and the script put it in `~/.cargo/bin`. Open a new terminal before you go on. If an agent or script can't find `precedent`, add that folder to its PATH.
 
 ## Start
-
-Set up your repo:
 
 ```sh
 cd your-project
@@ -93,21 +91,23 @@ precedent init     # finds your files, adds a check before each commit
 precedent check
 ```
 
-`init` never replaces a file. Read the `precedent.toml` it writes, because `check` only reads what is listed there.
+`init` never replaces a file. `check` reads only what `precedent.toml` lists, so read it.
 
-Then give your agent the skill:
+Give your agent the skill:
 
 ```sh
 npx skills add dariye/precedent
 ```
 
-Works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and [many more](https://skills.sh/docs). It needs Node.js 22.20 or newer, and is a separate tool with its own telemetry, which `DISABLE_TELEMETRY=1` turns off. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
+This adds it to the current project. Use `-g` for all your projects. It works with Claude Code, Codex, Cursor and [other agents](https://skills.sh/docs).
 
-Then ask it:
+It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
+
+Then ask:
 
 > Record a decision: a loan lasts 21 days.
 
-## What your agent does with it
+## What your agent does
 
 | You say | The skill |
 | --- | --- |
@@ -115,9 +115,9 @@ Then ask it:
 | "Members can renew twice now" | restates it, and on your yes rewrites the decision and the rules that relied on it |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
 | "Does the code still match?" | compares the code with the rules |
-| "You decide until v0 is done" | asks you to name a guide for that goal, who records the choices that could have gone another way for you to look through |
+| "You decide until v0 is done" | asks you to name a guide for that goal. The guide records choices that could have gone another way, for you to look through |
 
-**Still yours, always:**
+These always come to you:
 
 - the goal, and who may decide
 - changing a decision you made
@@ -151,25 +151,25 @@ This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in
 | `precedent status` | show what is in the repo |
 | `precedent skill install` | install the skill for Claude Code |
 
-[Every command, with examples](docs/commands.md) · [Set up in detail, CI and undo](docs/setup.md)
+[Every command](docs/commands.md) · [Set up, CI and undo](docs/setup.md)
 
 ## What it can't tell you
 
-- **That the code is right.** A pass means the links hold, not that the code does what the decision says.
-- **That you cited the right one.** `§2` where you meant `§1` passes.
-- **What nobody cited.** It follows numbers, not meaning. [Reading files](docs/reading-files.md#citations-and-lists) says which forms count.
+- Whether the code is right. A pass only means the links hold.
+- Whether you cited the right decision. `§2` where you meant `§1` passes.
+- What nobody cited. It follows numbers. [Which forms count](docs/reading-files.md#citations-and-lists).
 
-In a project of a few files, searching for `§1` does the same job.
+In a small project, searching for `§1` does the same job.
 
 ## How it differs
 
-| | Keeps in line | Starts from |
+| | It is about | It starts from |
 | --- | --- | --- |
-| **precedent** | what the product does | the rules and decisions you already keep |
-| [statute](https://github.com/Luolc/agent-constitution) | how agents behave | a library of rules, compiled into `AGENTS.md` |
-| [LLP](https://github.com/ccheever/llp) | the design behind each piece of code | linked design docs in a folder of their own |
+| **precedent** | what the product does | the rules and decisions in your repo |
+| [statute](https://github.com/Luolc/agent-constitution) | how coding agents work | a constitution and a library of rules, compiled into `AGENTS.md` |
+| [LLP](https://github.com/ccheever/llp) | your taste and decisions | numbered documents in `llp/`, linked from code |
 
-We built precedent with precedent. Read our [rules](PRODUCT.md) and [decisions](DECISIONS.md).
+precedent checks its own [rules](PRODUCT.md) and [decisions](DECISIONS.md).
 
 ## Contributing
 
