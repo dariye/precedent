@@ -26,14 +26,16 @@ fn block(text: &str, header: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every file in `.github/workflows`, by name, so a new one is checked too.
+/// Every workflow in `.github/workflows`, by name, so a new one is checked too. GitHub runs
+/// only `.yml` and `.yaml` files there, so other files, such as a Mac's `.DS_Store`, are left.
 fn workflows() -> Vec<(String, String)> {
     let folder = ".github/workflows";
     let mut all: Vec<(String, String)> =
         fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(folder))
             .unwrap()
-            .map(|entry| {
-                let name = entry.unwrap().file_name().into_string().unwrap();
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.ends_with(".yml") || name.ends_with(".yaml"))
+            .map(|name| {
                 let text = repo_file(&format!("{folder}/{name}"));
                 (name, text)
             })
@@ -155,13 +157,6 @@ fn the_install_part_leads_with_cargo() {
     for other in ["precedent-installer.sh", "brew install", "mise use"] {
         assert!(cargo < at(other), "{other} comes before cargo install");
     }
-}
-
-/// The release pull request takes this test out with the line it guards.
-#[test]
-fn crates_io_is_locked_until_the_first_release() {
-    let manifest: toml::Table = repo_file("Cargo.toml").parse().unwrap();
-    assert_eq!(manifest["package"]["publish"].as_bool(), Some(false));
 }
 
 /// With this setting, `dist generate --check` passes on an edited release.yml.

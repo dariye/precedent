@@ -11,8 +11,6 @@ keywords = ["decisions", "rfc", "specification", "agents", "cli"]
 categories = ["command-line-utilities", "development-tools"]
 # What goes in the package. The skill's files are built into the binary.
 include = ["/src/**", "/skill/**", "/README.md", "/LICENSE-*", "/Cargo.lock"]
-# The lock on crates.io until the first release. See docs/releasing.md.
-publish = false
 autoexamples = false
 
 [dependencies]

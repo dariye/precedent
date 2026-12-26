@@ -9,11 +9,11 @@
 
 **A product constitution for software built by agents.**
 
-[![CI](https://github.com/dariye/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/ci.yml) [![precedent](https://github.com/dariye/precedent/actions/workflows/precedent.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/precedent.yml) [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#licence)
+[![CI](https://github.com/dariye/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/ci.yml) [![precedent](https://github.com/dariye/precedent/actions/workflows/precedent.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/precedent.yml) [![crates.io](https://img.shields.io/crates/v/precedent)](https://crates.io/crates/precedent) [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#licence)
 
 precedent links your code to the decisions behind it. Change a decision, and it lists every place that cites it. Delete one that is still in use, and your next commit stops. It is for projects where agents write much of the code, and what you decided doesn't always reach them.
 
-**Status:** not released yet. [Build it from source](#install).
+**Status:** released, at version 0.1.0. [Install it](#install).
 
 ## See it
 
@@ -50,8 +50,6 @@ precedent: the commit was stopped. Fix what is listed above and commit again.
 
 ## Install
 
-Cargo, Homebrew, mise, the script and `npx skills add` work from the first release.
-
 precedent runs on Mac and Linux only, not Windows. WSL is untested. With Rust 1.88 or newer and a C compiler:
 
 ```sh
@@ -59,19 +57,19 @@ cargo install precedent --locked
 ```
 
 <details>
-<summary>Without Rust</summary>
+<summary>Without Rust, or from source</summary>
 
 - Script: `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh`
 - Homebrew: `brew install dariye/tap/precedent`
 - mise: `mise use -g github:dariye/precedent`
-
-</details>
 
 From source:
 
 ```sh
 git clone https://github.com/dariye/precedent && cd precedent && cargo install --path . --locked
 ```
+
+</details>
 
 Get Rust from [rustup.rs](https://rustup.rs), and a C compiler with `xcode-select --install` (Mac), `build-essential` (Debian, Ubuntu), `gcc` (Fedora) or `build-base` (Alpine).
 
