@@ -6,6 +6,8 @@ Don't write rules from the code: it shows what happens, not what anyone decided.
 
 ## Look
 
+Run `precedent check` first. If old code already uses `§` for something else, such as a contract, show the user the places. On a yes, put a space after the sign, as in `§ 4`. A space doesn't do it for `§§`, so write "sections" there. Never add an entry to make the error go away.
+
 Read these before you ask anything:
 
 - the README and the docs

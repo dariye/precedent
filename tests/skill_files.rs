@@ -535,6 +535,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "The entry says what holds today, that the migration changes it, and to what, if the user has decided.",
         "an entry on its way out says so",
     ),
+    (
+        "references/adopt.md",
+        "Never add an entry to make the error go away.",
+        "no decision is made up to get past `check`",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
