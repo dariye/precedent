@@ -7,6 +7,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 const BLOCK: &str = r#"# >>> precedent
 # Added by precedent init. Checks the decisions and what cites them before each commit.
@@ -795,6 +796,20 @@ fn a_copy_that_cannot_be_made_stops_the_commit_and_says_so() {
     failed(commit_staged(&w, &[]));
 }
 
+/// Tests run as a background job start out ignoring `SIGINT`, and so would the hook.
+fn heed_interrupts(command: &mut Command) {
+    unsafe extern "C" {
+        fn signal(number: i32, action: usize) -> usize;
+    }
+    // Safe: `signal` may be called between fork and exec. 2 is SIGINT, and 0 the default action.
+    unsafe {
+        command.pre_exec(|| {
+            signal(2, 0);
+            Ok(())
+        });
+    }
+}
+
 #[test]
 fn a_hook_that_is_interrupted_removes_its_folder() {
     let w = started("killed");
@@ -811,9 +826,10 @@ fn a_hook_that_is_interrupted_removes_its_folder() {
             println!("skipped {shell}, which isn't on this machine");
             continue;
         }
-        // Ctrl-C reaches the whole process group, so the hook gets one of its own.
+        // A signal to the whole process group, as Ctrl-C is, so the hook gets a group of its own.
         let mut command = w.command(shell, &w.repo());
         command.arg(".git/hooks/pre-commit").process_group(0);
+        heed_interrupts(&mut command);
         let ran = World::finish(command);
         assert_ne!(ran.code, 0, "{shell}: {}", ran.both());
         ran_in += 1;
