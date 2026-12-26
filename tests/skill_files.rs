@@ -507,12 +507,12 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "Where they disagree, show both with where you found them, and ask which holds.",
+        "Where they disagree, show both with where you found them, and ask which holds when you reach it in the list.",
         "the user settles sources that disagree",
     ),
     (
         "references/adopt.md",
-        "Nothing records what was dropped. If there was an earlier round, say so and ask what to leave out.",
+        "Nothing records what was dropped. If there was an earlier round, say so and ask what to leave out before you show the list.",
         "dropped ones aren't silently listed again",
     ),
     (
@@ -539,6 +539,21 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/adopt.md",
         "Never add an entry to make the error go away.",
         "no decision is made up to get past `check`",
+    ),
+    (
+        "references/adopt.md",
+        "show the user the places before you write any entry, because a new entry with the same number would match them.",
+        "old section signs are shown before an entry can match them",
+    ),
+    (
+        "references/adopt.md",
+        "On a yes, put a space after the sign, as in `§ 4`, and write \"sections\" for `§§`.",
+        "old code is edited only on a yes",
+    ),
+    (
+        "references/adopt.md",
+        "On a no, offer to list those paths under `ignore` in `precedent.toml`, which stops `check` reading them at all.",
+        "a user who says no still has a way on",
     ),
 ];
 
