@@ -58,6 +58,8 @@ Do steps 8 to 11 on the same day. Until step 11, someone else can take the name 
 
 crates.io comes last because it is the one step that can't be taken back. The release run skips it with a notice, since crates.io can only be told to trust this repo after the first version exists.
 
+About step 11: the README on crates.io can never be changed for a version, and its links to `docs/` work only while the repo is public.
+
 For step 11, make a token on crates.io that lasts one day and can only publish new crates. Then, from the released code:
 
 ```

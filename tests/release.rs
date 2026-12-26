@@ -135,6 +135,19 @@ fn the_readme_names_the_oldest_rust_and_the_systems() {
     assert!(lib.contains("compile_error!(\"precedent runs on Mac and Linux only for now.\");"));
 }
 
+/// The user wants Cargo first. The others are for people without Rust.
+#[test]
+fn the_install_part_leads_with_cargo() {
+    let readme = repo_file("README.md");
+    let install = readme.split("\n## Install\n").nth(1).unwrap();
+    let install = install.split("\n## ").next().unwrap();
+    let at = |what: &str| install.find(what).unwrap_or_else(|| panic!("no {what}"));
+    let cargo = at("cargo install precedent --locked");
+    for other in ["precedent-installer.sh", "brew install", "mise use"] {
+        assert!(cargo < at(other), "{other} comes before cargo install");
+    }
+}
+
 /// The release pull request takes this test out with the line it guards.
 #[test]
 fn crates_io_is_locked_until_the_first_release() {

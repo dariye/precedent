@@ -41,21 +41,26 @@ When many people and agents build one product, decisions often don't reach whoev
 
 These work from the first release. Until then, [build it from source](#build-from-source).
 
-precedent runs on Mac and Linux only for now. Building it needs Rust 1.88 or newer.
+precedent runs on Mac and Linux only for now.
 
-On Mac or Linux:
+With Rust 1.88 or newer and a [C compiler](#build-from-source):
+
+```
+cargo install precedent --locked
+```
+
+Without Rust:
 
 ```
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh
 ```
 
-It goes in `~/.cargo/bin`, and you don't need Rust. Open a new terminal and run `precedent --version`. If an agent or script can't find it, add that folder to its PATH.
+The script puts it in `~/.cargo/bin`, and so does Cargo. Open a new terminal and run `precedent --version`. If an agent or script can't find it, add that folder to its PATH.
 
-Or use one of these:
+Or use one of these, which need no Rust either:
 
 - Homebrew: `brew install dariye/tap/precedent`
 - mise: `mise use -g github:dariye/precedent`
-- Rust: `cargo install precedent --locked`, which needs a [C compiler](#build-from-source)
 
 ## Build from source
 
