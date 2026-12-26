@@ -517,12 +517,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "Restate a changed one, and write it on a yes.",
-        "a changed one needs its yes",
-    ),
-    (
-        "references/adopt.md",
-        "Before you write, show the user the rule, and anything in the entry that says more than the restated line.",
+        "Before you write, show the user the rule, and anything in the entry that says more than the restated line. Write them on a yes.",
         "the user sees each rule line, and any text that says more",
     ),
     (
@@ -532,7 +527,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "The entry says what holds today, that the migration changes it, and to what, if the user has decided.",
+        "The entry says what holds today, that the migration changes it, and to what.",
         "an entry on its way out says so",
     ),
     (
@@ -647,12 +642,12 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "Cite a test that is already there only if it would fail were the decision undone.",
+        "Cite a test that is already there only if it would fail when someone undoes the decision.",
         "a test is cited only when it holds the decision",
     ),
     (
         "references/adopt.md",
-        "Once the user has decided the new way, the rule says it.",
+        "The rule says the new way. If the user hasn't decided that, it is a line marked `**Proposed**` instead.",
         "a change on purpose has its rule say the new way",
     ),
     (
@@ -672,8 +667,13 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/continuity.md",
-        "Old code that a migration is still changing, as its decision says, isn't this: that rule isn't built yet.",
-        "a migration in progress isn't reported as broken",
+        "The one exception is old code its decision says a migration still has to change, and only for the rule that changes. It still has to do what the entry says holds today. New code written the old way is serious, and so is old code left when `Done when:` is met.",
+        "only old code still to change is excused, and only for that rule",
+    ),
+    (
+        "references/continuity.md",
+        "List code a migration still has to change here, as not built yet.",
+        "code still to change isn't left out of the report",
     ),
     (
         "references/continuity.md",

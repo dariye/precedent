@@ -14,13 +14,13 @@ Change nothing in the rules, the decisions or the code. Every finding ends in a 
 
 Serious:
 
-- code that does what a rule or decision rules out. Old code that a migration is still changing, as its decision says, isn't this: that rule isn't built yet.
+- code that does what a rule or decision rules out. The one exception is old code its decision says a migration still has to change, and only for the rule that changes. It still has to do what the entry says holds today. New code written the old way is serious, and so is old code left when `Done when:` is met.
 - a choice the user would want a say in that no rule or decision covers, such as what people see or can do, what is stored, or a public interface. How the code does it isn't one: the code is the record of that.
 - an accepted RFC whose changes aren't in the rules and decisions
 
 Not serious:
 
-- a rule that nothing carries out yet, or that no test shows. If it is meant for later, propose saying so in the rule.
+- a rule that nothing carries out yet, or that no test shows. If it is meant for later, propose saying so in the rule. List code a migration still has to change here, as not built yet.
 - code that cites a decision with no reason beside it: ask for the reason
 - a rule that cites no decision: ask what it rests on. Lines under Examples aren't rules.
 - with beads, a closed decision bead recording a number the decisions file doesn't have

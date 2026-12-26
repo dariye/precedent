@@ -51,7 +51,8 @@ _The rules for the town library's loans. A line marked **Proposed** isn't a rule
 - Write a mechanism once, here. A decision points at it.
 - An open question is a rule with `**Proposed**` in it. Say what is undecided, and never use a decision number that doesn't exist yet. With beads, add the bead's id. The explaining sentence isn't an open question.
 - Once it is settled, the mark goes and the new decision is cited.
-- Examples are what a builder looks at to see what good looks like, such as screens, copy, a design file or another product: a path or a link to each, and what it shows. Only point to them: never copy one into the repo. If one has no path or link, ask where it is kept. They aren't rules. If the user says there are none, list only `- None, the user said.`, so nobody asks again. Before anyone has asked, there is no heading.
+- Examples are what a builder looks at to see what good looks like, such as screens, copy, a design file or another product: a path or a link to each, and what it shows. Only point to them: never copy one into the repo. If one has no path or link, ask where it is kept. They aren't rules.
+- If the user says there are none, list only `- None, the user said.`, so nobody asks again. Before anyone has asked, there is no heading.
 - The premise names the current goal and what shows it is reached. For the next goal, rewrite both in place, and don't list later ones. Only the user changes them.
 
 ## The decisions file
