@@ -29,7 +29,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - A path listed in `precedent.toml` that doesn't exist, an `ignore` path included, is an error. `check` prints what it scanned and what it left out (§8).
 - With no `precedent.toml`, broken TOML, an unknown key, no `decisions` key, or a listed path that is absolute or has a `..` part, `check` stops with exit code 2 and says why. The other keys may be left out, and the summary says which (§8).
 - The CLI is one Rust binary (§2).
-- It names no user, employer or private project in its code, examples or output, except in the address it installs from. Examples are made up (§3).
+- It names no user, employer or private project in its code, examples or output, except in the address it installs from. Examples are made up (§3, §17).
 - `check` fails on errors: a reference to a decision or RFC that doesn't exist, two decisions or two RFCs with the same number, a listed path that doesn't exist, or a file it can't read. A broken link in a listed folder is a file it can't read, reported at the link (§10).
 - A missing rules, decisions or `rfcs` path is one error, and the citations that depend on it aren't reported as well. With no `rfcs` key, citing an RFC with a leading zero is an error saying no RFC folder is listed. Citations in an RFC with an unknown status aren't checked (§10).
 - `check` passes with warnings: a decision with no choice or no date, an RFC missing from the index, an RFC whose status is none of Draft, Accepted or Refused, or an accepted RFC that names no decision. With `--strict`, warnings fail too (§10).
