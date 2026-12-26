@@ -95,7 +95,7 @@ npx skills add dariye/precedent
 
 This adds it to the current project. Use `-g` for all your projects. It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and [other agents](https://skills.sh/docs).
 
-`npx skills` is separate. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
+`npx skills` is another tool. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
 
 Then ask:
 
