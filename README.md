@@ -94,7 +94,7 @@ It never replaces a file. `precedent.toml` lists what gets checked, so fix what 
 
 If you add `PRODUCT.md`, or a code or test folder, later, add its line to `precedent.toml` too. `check` doesn't read what isn't listed.
 
-From now on a commit stops when `check` fails. The hook needs `precedent` on your PATH, or it says so and lets the commit through. It is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
+If `init` added the hook, a commit now stops when `check` fails. The hook needs `precedent` on your PATH, or it says so and lets the commit through. It is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
 
 To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it.
 
@@ -163,7 +163,7 @@ Compared with 751bbaa, where this branch left main.
 What this branch changed cites no other decision.
 ```
 
-`check` still passes. The places `impact` lists still say 21. A changed code file counts as a whole, and §1's places stay listed after you fix them.
+`check` still passes. The places `impact` lists still say 21. If you change a code file, `impact` also lists every other decision that file cites. The places for §1 stay listed after you fix them.
 
 ## With coding agents
 
