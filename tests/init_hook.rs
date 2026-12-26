@@ -17,6 +17,8 @@ elif ! precedent_out=$(precedent check 2>&1); then
   printf '%s\n' "$precedent_out" >&2
   echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
   exit 1
+else
+  git diff-files --quiet --ignore-submodules || echo "precedent: some changes aren't staged, and it checked your files as they are on disk." >&2
 fi
 # <<< precedent
 "#;
@@ -472,4 +474,133 @@ fn variables_left_by_a_hook_do_not_point_init_at_another_repo() {
     assert_eq!(ran.code, 0, "{}", ran.both());
     assert!(hook(&w).exists(), "{}", ran.both());
     assert!(!other.join(".git/hooks/pre-commit").exists());
+}
+
+const UNSTAGED: &str =
+    "precedent: some changes aren't staged, and it checked your files as they are on disk.\n";
+
+/// A repo with the hook and a first commit.
+fn started(tag: &str) -> World {
+    let w = repo(tag);
+    init(&w);
+    let ran = commit(&w);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    w
+}
+
+/// Commits what is staged and nothing else.
+fn commit_staged(w: &World, more: &[&str]) -> Ran {
+    let mut args = vec!["commit", "-q", "--allow-empty", "-m", "change"];
+    args.extend(more);
+    w.run_in(&w.repo(), "git", &args)
+}
+
+fn went_through(ran: &Ran, says: &str) {
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert_eq!(ran.both(), says);
+}
+
+// The check reads the disk, so a commit can hold something else than what passed.
+#[test]
+fn a_pass_with_a_change_that_is_not_staged_says_what_was_checked() {
+    let w = started("unstaged");
+    w.write("src/a.py", broken());
+    w.git(&["add", "src/a.py"]);
+    w.write("src/a.py", "x = 1\n");
+    went_through(&commit_staged(&w, &[]), UNSTAGED);
+}
+
+#[test]
+fn a_commit_that_holds_every_change_is_quiet() {
+    let w = started("allstaged");
+    w.write("src/a.py", "x = 2\n");
+    w.git(&["add", "src/a.py"]);
+    went_through(&commit_staged(&w, &[]), "");
+    w.write("src/a.py", "x = 3\n");
+    went_through(&commit_staged(&w, &["-a"]), "");
+
+    // Naming one file of two that changed leaves the other out.
+    w.write("src/b.py", "y = 1\n");
+    w.git(&["add", "src/b.py"]);
+    went_through(&commit_staged(&w, &[]), "");
+    w.write("src/a.py", "x = 4\n");
+    w.write("src/b.py", "y = 2\n");
+    went_through(&commit_staged(&w, &["--", "src/b.py"]), UNSTAGED);
+}
+
+// What is changed inside a submodule can't be staged here.
+#[test]
+fn a_change_inside_a_submodule_is_not_one_that_was_left_unstaged() {
+    let w = repo("submodule");
+    let sub = w.repo().join("lib");
+    fs::create_dir(&sub).unwrap();
+    w.git_in(&sub, &["init", "-q", "-b", "trunk"]);
+    fs::write(sub.join("m.py"), "y = 1\n").unwrap();
+    w.git_in(&sub, &["add", "-A"]);
+    w.git_in(&sub, &["commit", "-q", "-m", "start"]);
+    init(&w);
+    let ran = commit(&w);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    fs::write(sub.join("m.py"), "y = 2\n").unwrap();
+    went_through(&commit_staged(&w, &[]), "");
+}
+
+// `git diff` would write the index to take note of the file.
+#[test]
+fn the_hook_does_not_write_the_index_for_a_file_that_was_only_touched() {
+    let w = started("touched");
+    let file = fs::File::options()
+        .write(true)
+        .open(w.repo().join("DECISIONS.md"))
+        .unwrap();
+    file.set_modified(std::time::UNIX_EPOCH).unwrap();
+    let index = fs::read(w.repo().join(".git/index")).unwrap();
+    w.run_in(&w.repo(), "sh", &[".git/hooks/pre-commit"]);
+    assert_eq!(index, fs::read(w.repo().join(".git/index")).unwrap());
+}
+
+// This repo's own hook, run as git runs it, with a stand-in for the leak check.
+#[test]
+fn this_repos_hook_runs_the_leak_check_and_then_precedent() {
+    let ours = include_str!("../.githooks/pre-commit");
+    assert!(ours.contains(BLOCK), "not the block init writes");
+
+    let w = repo("ourhook");
+    w.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    write_hook(&hook(&w), ours, 0o755);
+    let leak_check = |code: u8| {
+        write_hook(
+            &w.repo().join("scripts/leak-check"),
+            format!("#!/bin/sh\necho leak-check \"$@\"\nexit {code}\n"),
+            0o755,
+        );
+    };
+
+    leak_check(0);
+    let clean = commit(&w);
+    assert_eq!(clean.code, 0, "{}", clean.both());
+    assert_eq!(clean.both(), "leak-check --staged\n");
+
+    w.write("src/a.py", broken());
+    let stopped = commit(&w);
+    assert_ne!(stopped.code, 0, "{}", stopped.both());
+    assert!(
+        stopped.both().starts_with("leak-check --staged\n"),
+        "{}",
+        stopped.both()
+    );
+    assert!(
+        stopped.err.contains("src/a.py:1: error:"),
+        "{}",
+        stopped.both()
+    );
+
+    // A failed leak check stops the commit, with nothing more to run.
+    leak_check(1);
+    let leaked = commit(&w);
+    assert_ne!(leaked.code, 0, "{}", leaked.both());
+    assert_eq!(leaked.both(), "leak-check --staged\n");
 }

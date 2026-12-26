@@ -119,6 +119,35 @@ fn a_release_builds_for_mac_and_linux_on_both_chips() {
     );
 }
 
+/// What the README says about building it is what Cargo and the compiler hold people to.
+#[test]
+fn the_readme_names_the_oldest_rust_and_the_systems() {
+    let manifest: toml::Table = repo_file("Cargo.toml").parse().unwrap();
+    let oldest = manifest["package"]["rust-version"].as_str().unwrap();
+    let readme = repo_file("README.md");
+    assert!(
+        readme.contains(&format!("Rust {oldest} or newer")),
+        "{oldest}"
+    );
+    assert!(readme.contains("Mac and Linux only"));
+    let lib = repo_file("src/lib.rs");
+    assert!(lib.contains("#[cfg(not(any(target_os = \"macos\", target_os = \"linux\")))]"));
+    assert!(lib.contains("compile_error!(\"precedent runs on Mac and Linux only for now.\");"));
+}
+
+/// The user wants Cargo first. The others are for people without Rust.
+#[test]
+fn the_install_part_leads_with_cargo() {
+    let readme = repo_file("README.md");
+    let install = readme.split("\n## Install\n").nth(1).unwrap();
+    let install = install.split("\n## ").next().unwrap();
+    let at = |what: &str| install.find(what).unwrap_or_else(|| panic!("no {what}"));
+    let cargo = at("cargo install precedent --locked");
+    for other in ["precedent-installer.sh", "brew install", "mise use"] {
+        assert!(cargo < at(other), "{other} comes before cargo install");
+    }
+}
+
 /// The release pull request takes this test out with the line it guards.
 #[test]
 fn crates_io_is_locked_until_the_first_release() {

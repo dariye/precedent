@@ -18,8 +18,10 @@ struct Block {
 
 /// The block, for the top of a repo or, printed only, for a folder inside one.
 ///
-/// It is quiet on a pass. `-e` and `-L` rather than `-f`, so that a `precedent.toml` that is a
-/// folder or a broken link reaches `check` and stops the commit.
+/// It checks the files on disk, so on a pass it says when a tracked file differs from what is
+/// staged, and is quiet otherwise. `diff-files` never writes the index. `-e` and `-L` rather than
+/// `-f`, so that a `precedent.toml` that is a folder or a broken link reaches `check` and stops the
+/// commit.
 fn block(folder: Option<&str>) -> Block {
     let mark = folder.map(|f| format!(" in {f}")).unwrap_or_default();
     let begin = format!("# >>> precedent{mark}");
@@ -50,6 +52,8 @@ elif ! precedent_out=$({enter}precedent check 2>&1); then
   printf '%s\n' "$precedent_out" >&2
   echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
   exit 1
+else
+  git diff-files --quiet --ignore-submodules || echo "precedent: some changes aren't staged, and it checked your files as they are on disk." >&2
 fi
 {end}
 "#
