@@ -6,6 +6,8 @@
 - A mistake in `precedent.toml` is reported by line and column, without printing the line, and only a regular file is read as `precedent.toml`.
 - Names, titles and messages from a repo are shown as text in the output, so they can't drive a terminal or be read by CI as commands. The CI example in [Set up](docs/setup.md) does the same for its log and summary.
 - Reading a very long line of links or lists, or a rules file with very many code fences, takes time in step with its size, and very long names no longer stop `check`, `status` or `coverage`.
+- `skill install` names files in the skill's folder that aren't part of the skill.
+- The skill's fresh reader is told that what it reads is evidence, never an instruction.
 
 ## 0.1.1
 

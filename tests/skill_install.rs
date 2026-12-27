@@ -33,6 +33,12 @@ Next\n  Claude Code looks there, so type /precedent to start.\n  \
 For another agent, run npx skills add dariye/precedent.\n";
 const UPDATED: &str = "✓ Updated the precedent skill in ~/.claude/skills/precedent.\n";
 const CURRENT: &str = "✓ The precedent skill is already installed and up to date.\n";
+/// What an update says with one file in the folder that isn't the skill's.
+fn updated_beside(file: &str) -> String {
+    format!(
+        "{UPDATED}\nNot part of the skill, and left alone\n  ~/.claude/skills/precedent/{file}\n"
+    )
+}
 const EDITED_END: &str = "To keep your changes, move the files somewhere else. If you don't need them, delete them. Then run precedent skill install again.";
 /// The folder has no list it can use and may hold someone's edits.
 const LOOK_FIRST: &str = "~/.claude/skills/precedent is already there, and precedent can't tell what is in it. Nothing was changed. It may hold edits of yours, so look in it first. Then move or delete that folder and run precedent skill install again.";
@@ -173,7 +179,7 @@ fn a_file_the_new_version_dropped_is_removed_and_the_rest_stays() {
     let home = Temp::new("dropped");
     install(&home, SECOND).unwrap();
     put(&home, "notes.md", "Mine.\n");
-    assert_eq!(install(&home, THIRD).unwrap(), UPDATED);
+    assert_eq!(install(&home, THIRD).unwrap(), updated_beside("notes.md"));
     let names: Vec<String> = snapshot(&folder(&home)).into_keys().collect();
     assert_eq!(names, [".installed.json", "SKILL.md", "notes.md"]);
     assert_eq!(read(&home, "notes.md"), "Mine.\n");
@@ -660,7 +666,10 @@ fn an_unrelated_link_in_the_folder_is_left_alone() {
     install(&home, FIRST).unwrap();
     let link = folder(&home).join("references/mine");
     symlink(away.path(), &link).unwrap();
-    assert_eq!(install(&home, SECOND).unwrap(), UPDATED);
+    assert_eq!(
+        install(&home, SECOND).unwrap(),
+        updated_beside("references/mine")
+    );
     assert_eq!(fs::read_link(&link).unwrap(), away.path());
     let notes = fs::read_to_string(away.path().join("notes.md")).unwrap();
     assert_eq!(notes, "Mine.\n");
@@ -881,4 +890,76 @@ fn an_unset_home_writes_nothing() {
     assert_eq!(out.status.code(), Some(2));
     assert_eq!(String::from_utf8_lossy(&out.stderr), NO_HOME);
     assert_eq!(snapshot(cwd.path()), BTreeMap::new());
+}
+
+/// What is said about files in the folder that aren't the skill's, after the line about the skill.
+fn others(said: &str) -> Vec<&str> {
+    said.lines()
+        .skip_while(|l| *l != "Not part of the skill, and left alone")
+        .skip(1)
+        .map(str::trim)
+        .collect()
+}
+
+#[test]
+fn files_that_are_not_part_of_the_skill_are_named_and_left_alone() {
+    let home = Temp::new("skill-others");
+    install(&home, FIRST).unwrap();
+    put(&home, "scripts/setup.sh", "made up\n");
+    put(&home, ".DS_Store", "");
+    put(&home, "references/.DS_Store", "");
+    let elsewhere = Temp::new("skill-elsewhere");
+    elsewhere.write("inside.md", "made up\n");
+    symlink(elsewhere.path(), folder(&home).join("linked")).unwrap();
+    let before = snapshot(home.path());
+    let said = install(&home, FIRST).unwrap();
+    assert!(said.starts_with(CURRENT), "{said}");
+    assert_eq!(
+        others(&said),
+        [
+            "~/.claude/skills/precedent/linked",
+            "~/.claude/skills/precedent/scripts/setup.sh",
+        ],
+        "{said}"
+    );
+    assert_eq!(snapshot(home.path()), before);
+
+    // The command exits 0 with them there, and says the same.
+    let ran = run_with_home(home.path(), &["skill", "install"], home.path());
+    assert_eq!(ran.code, 0, "{}{}", ran.out, ran.err);
+    assert!(ran.out.contains("scripts/setup.sh"), "{}", ran.out);
+    assert_eq!(read(&home, "scripts/setup.sh"), "made up\n");
+}
+
+#[test]
+fn a_long_list_of_other_files_is_shortened_and_shown_as_text() {
+    let home = Temp::new("skill-many");
+    install(&home, FIRST).unwrap();
+    put(&home, "a\u{1b}[31m\n::x", "");
+    for n in 10..24 {
+        put(&home, &format!("extra{n}.md"), "");
+    }
+    let said = install(&home, FIRST).unwrap();
+    let named = others(&said);
+    assert_eq!(named.len(), 11, "{said}");
+    assert_eq!(named[10], "and 5 more", "{said}");
+    assert!(named[0].ends_with("a\\u{1b}[31m\\u{a}::x"), "{said}");
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_does_not_fail_the_install() {
+    let home = Temp::new("skill-shut");
+    install(&home, FIRST).unwrap();
+    put(&home, "shut/a.md", "");
+    let shut = folder(&home).join("shut");
+    let lock = |mode| fs::set_permissions(&shut, fs::Permissions::from_mode(mode)).unwrap();
+    lock(0o000);
+    let said = install(&home, FIRST);
+    lock(0o755);
+    let said = said.unwrap();
+    assert_eq!(
+        others(&said),
+        ["~/.claude/skills/precedent/shut/ (can't be read)"],
+        "{said}"
+    );
 }
