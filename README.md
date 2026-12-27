@@ -95,6 +95,8 @@ This adds it to the current project. Use `-g` for all your projects. It works wi
 
 `npx skills` is another tool. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
 
+The skill comes only from `precedent skill install` or `npx skills add dariye/precedent`. A skill named precedent under another owner isn't this one. The skill holds no scripts and never tells an agent to fetch one and run it.
+
 Then ask:
 
 > Record a decision: a loan lasts 21 days.

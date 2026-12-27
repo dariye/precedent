@@ -192,6 +192,8 @@ For any other agent, or if you would rather, run `npx skills add dariye/preceden
 
 With the skill, you can name a guide for one goal. You look through the guide's decisions before the goal counts as reached.
 
+The skill comes only from `precedent skill install` or `npx skills add dariye/precedent`. A skill named precedent under another owner isn't this one. The skill holds no scripts and never tells an agent to fetch one and run it.
+
 To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
 
 ## Exit codes

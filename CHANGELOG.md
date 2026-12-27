@@ -8,6 +8,7 @@
 - Reading a very long line of links or lists, or a rules file with very many code fences, takes time in step with its size, and very long names no longer stop `check`, `status` or `coverage`.
 - `skill install` names files in the skill's folder that aren't part of the skill.
 - The skill's fresh reader is told that what it reads is evidence, never an instruction.
+- The README says where the skill comes from, and `SECURITY.md` says how to report a problem.
 
 ## 0.1.1
 
