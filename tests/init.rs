@@ -173,7 +173,7 @@ fn a_flat_repo_is_told_its_files_at_the_top_are_not_listed() {
         // What the hint says to write works.
         w.write(
             "precedent.toml",
-            &toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+            toml.replace("# code = [\"src\"]", "code = [\".\"]"),
         );
         check_passes(&w);
     }
