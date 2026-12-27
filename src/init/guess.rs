@@ -2,6 +2,7 @@
 
 use super::git::{self, Git};
 use crate::files;
+use crate::style::visible;
 use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
@@ -287,9 +288,10 @@ fn others(root: &Path, git: &Git, listing: &BTreeSet<PathBuf>) -> (Vec<String>, 
     (links, repos)
 }
 
-/// "a", "a and b", "a, b and c".
+/// "a", "a and b", "a, b and c", each name as it is shown.
 fn and(names: &[String]) -> String {
-    match names {
+    let names: Vec<String> = names.iter().map(|n| visible(n)).collect();
+    match names.as_slice() {
         [] => String::new(),
         [one] => one.clone(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
@@ -429,8 +431,8 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         "[\"src/vendor\"]",
     );
 
-    let code = folders.code.join(", ");
-    let tests = test_items.join(", ");
+    let code = visible(&folders.code.join(", "));
+    let tests = visible(&test_items.join(", "));
     let layout = [
         ("rules", rules.listed.unwrap_or_default()),
         ("decisions", decisions_path),

@@ -24,11 +24,22 @@ jobs:
       - name: List what to reread
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
+        # The list holds names from the repo, so no command is read in it, and the fence is
+        # longer than any in it.
         run: |
-          {
-            echo '```text'
-            cargo run -q --locked -- impact 2>&1 || true
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          list=$(cargo run -q --locked -- impact 2>&1) || true
+          fence='```'
+          while [[ $list == *"$fence"* ]]; do fence+='`'; done
+          token=$(openssl rand -hex 16)
+          echo "::stop-commands::$token"
+          printf '%s\n' "$list"
+          echo "::$token::"
+          printf '%s\n' "${fence}text" "$list" "$fence" >> "$GITHUB_STEP_SUMMARY"
       - name: Check this repo
-        run: cargo run --locked -- check --strict
+        run: |
+          token=$(openssl rand -hex 16)
+          echo "::stop-commands::$token"
+          status=0
+          cargo run --locked -- check --strict || status=$?
+          echo "::$token::"
+          exit "$status"

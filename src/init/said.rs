@@ -1,7 +1,7 @@
 //! What a run of `init` says (§23), in the one layout (§27): what it wrote, what it didn't find,
 //! what it left alone and why, and what to do next.
 
-use crate::style::{GOOD, HEADING, QUIET, paint};
+use crate::style::{GOOD, HEADING, QUIET, paint, visible, visible_lines};
 
 struct Wrote {
     name: String,
@@ -52,7 +52,7 @@ impl Said {
     }
 
     pub fn fail(&mut self, code: u8, why: impl AsRef<str>) {
-        self.err.push_str(why.as_ref());
+        self.err.push_str(&visible_lines(why.as_ref()));
         self.err.push('\n');
         // Not being able to write matters more than a failing `bd`.
         self.code = self.code.max(code);
@@ -81,11 +81,11 @@ impl Said {
             body.push_str(&format!(
                 "  {} {:width$}  {}\n",
                 paint(GOOD, "✓"),
-                w.name,
+                visible(&w.name),
                 paint(QUIET, &w.what)
             ));
             for line in &w.under {
-                body.push_str(&format!("      {line}\n"));
+                body.push_str(&format!("      {}\n", visible_lines(line)));
             }
         }
         section("Wrote", body);
@@ -98,8 +98,10 @@ impl Said {
 
         for (heading, items) in [("Left alone", &self.left), ("Note", &self.notes)] {
             let mut body = String::new();
+            // Messages from git are among these, and names from the repo. Neither list holds
+            // colour of precedent's own, which this would show.
             for text in items {
-                item(&mut body, "  - ", text);
+                item(&mut body, "  - ", &visible_lines(text));
             }
             section(heading, body);
         }

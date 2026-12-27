@@ -212,14 +212,25 @@ jobs:
       - name: List what to reread
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
+        # The list holds names from the repo, so no command is read in it, and the fence is
+        # longer than any in it.
         run: |
-          {
-            echo '```text'
-            precedent impact 2>&1 || true
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+          list=$(precedent impact 2>&1) || true
+          fence='```'
+          while [[ $list == *"$fence"* ]]; do fence+='`'; done
+          token=$(openssl rand -hex 16)
+          echo "::stop-commands::$token"
+          printf '%s\n' "$list"
+          echo "::$token::"
+          printf '%s\n' "${fence}text" "$list" "$fence" >> "$GITHUB_STEP_SUMMARY"
       - name: Check
-        run: precedent check
+        run: |
+          token=$(openssl rand -hex 16)
+          echo "::stop-commands::$token"
+          status=0
+          precedent check || status=$?
+          echo "::$token::"
+          exit "$status"
 ```
 
 If your main branch has another name, change `branches`, and add `git remote set-head origin <branch>` as a step before "List what to reread".

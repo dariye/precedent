@@ -8,7 +8,7 @@ use crate::git::{self, Then};
 use crate::records::{self, Decision};
 use crate::repo::{self, Decoded, Kind, Repo, RfcFolder};
 use crate::report::{self, Numbered};
-use crate::style::{COMMAND, HEADING, QUIET, paint};
+use crate::style::{COMMAND, HEADING, QUIET, paint, visible};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -56,9 +56,12 @@ fn listed(places: &BTreeSet<Place>) -> Vec<String> {
         if under.peek().is_some() {
             out.push(paint(QUIET, format!("  {group}")));
         }
-        out.extend(under.map(|&(_, file, line)| match line {
-            0 => format!("    {file}"),
-            _ => format!("    {file}:{line}"),
+        out.extend(under.map(|&(_, file, line)| {
+            let place = match line {
+                0 => file.to_string(),
+                _ => format!("{file}:{line}"),
+            };
+            format!("    {}", visible(&place))
         }));
     }
     out
@@ -87,7 +90,7 @@ fn one(repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Vec<String>, St
         });
     };
     let places = places(repo, number, entries);
-    let heading = format!("§{number}: {}", decision.title);
+    let heading = format!("§{number}: {}", visible(decision.title));
     let mut out = vec![paint(HEADING, heading)];
     if places.is_empty() {
         out.push("  Nothing cites it yet.".to_string());
@@ -341,8 +344,9 @@ fn reread(
     ];
     for (decision, places) in &found {
         let choice = decision.entries[0].choice.as_ref();
-        let choice = choice.map_or_else(String::new, |c| format!(": {c}"));
-        let heading = format!("§{}: {}{choice}", decision.number, decision.title);
+        let choice = choice.map_or_else(String::new, |c| format!(": {}", visible(c)));
+        let title = visible(decision.title);
+        let heading = format!("§{}: {title}{choice}", decision.number);
         out.push(paint(HEADING, heading));
         out.extend(listed(places));
     }
@@ -404,7 +408,7 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
     let mut out = vec![format!(
         "Compared with {}, where this branch left {}.",
         base.short(),
-        base.main
+        visible(&base.main)
     )];
     out.extend(before.note.clone());
     if let Some(first) = entries.first()
@@ -428,7 +432,7 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
             Change::Gone => " is gone:",
         };
         out.push(String::new());
-        let heading = format!("§{number}{what} {}", decision.title);
+        let heading = format!("§{number}{what} {}", visible(decision.title));
         out.push(paint(HEADING, heading));
         let places = places(repo, number, entries);
         out.extend(listed(&places));

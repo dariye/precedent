@@ -106,6 +106,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 Every command prints the same words and layout in a terminal, a pipe and CI. Colour shows only in a terminal, never when `NO_COLOR` is set and not empty, and never carries meaning on its own. `status --json` is never coloured (§27).
 
+Text that comes from the repo, such as names, titles and messages from git, is shown as text: control characters are shown as escapes, and it can't start a CI workflow command. JSON is unchanged (§27).
+
 ## Sharing
 
 - precedent goes public with the first release, once it passes on the user's own repos. The public repo is a new one that takes this name, with a cleaned copy of every commit, and the first repo stays private. The user makes it public (§15).

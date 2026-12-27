@@ -182,6 +182,7 @@ fn say_beads(said: &mut Said, beads: Option<&Beads>, wrote: bool) {
 }
 
 fn cannot_write(said: &mut Said, path: &str, e: &io::Error) {
+    let path = style::visible(path);
     said.fail(2, format!("precedent: couldn't write {path}: {}.", why(e)));
 }
 

@@ -4,6 +4,7 @@
 use super::git::{self, Repo};
 use super::write;
 use super::zero;
+use crate::style::visible;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
@@ -215,10 +216,8 @@ fn shown(root: &Path, path: &Path) -> String {
         _ => path.to_path_buf(),
     };
     let root = real(root).unwrap_or_else(|| root.to_path_buf());
-    full.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
+    let shown = full.strip_prefix(root).unwrap_or(path);
+    visible(&shown.display().to_string())
 }
 
 /// What is at the hook's path.
@@ -273,10 +272,16 @@ fn without_block(
             "create {name} with #!/bin/sh as its first line, make it executable, and add these lines:"
         ),
     };
-    let leave = |why: String, intro: String| Without::Leave(to_paste(why, intro, block));
+    let shown_folder = folder.map(visible);
+    // The folder's name in the lines to paste is shown as text too.
+    let pasted = self::block(shown_folder.as_deref());
+    let leave = |why: String, intro: String| Without::Leave(to_paste(why, intro, &pasted));
 
     // Husky's own file needs no first line, because husky runs it with sh.
-    let what = folder.map(|f| format!(" in {f}")).unwrap_or_default();
+    let what = shown_folder
+        .as_ref()
+        .map(|f| format!(" in {f}"))
+        .unwrap_or_default();
     let script = content.filter(|_| !husky);
     if script.is_some_and(|c| !is_shell(c)) {
         return Without::Leave(format!(
@@ -309,7 +314,7 @@ fn without_block(
         return leave(
             format!(
                 "Your git hooks are in {}, outside this repo, so they were left alone.",
-                repo.hooks.display()
+                visible(&repo.hooks.display().to_string())
             ),
             format!("To add the check there, {}", after_first()),
         );
@@ -383,7 +388,7 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
     if fs::metadata(&repo.hooks).is_ok_and(|m| !m.is_dir()) {
         plan.left.push(format!(
             "{} isn't a folder, so git runs no hooks from it. No hook was added.",
-            repo.hooks.display()
+            visible(&repo.hooks.display().to_string())
         ));
         return plan;
     }

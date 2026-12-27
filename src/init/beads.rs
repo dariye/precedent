@@ -6,6 +6,7 @@
 
 use super::git::Git;
 use crate::git;
+use crate::style::visible;
 use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
@@ -62,7 +63,7 @@ pub fn setup(root: &Path, git: &Git) -> Beads {
     if repo.is_linked() || repo.folder().is_some() {
         return Beads::Left(format!(
             "Run precedent init --beads from the main checkout, {}, because beads keeps its files there.",
-            main.display()
+            visible(&main.display().to_string())
         ));
     }
     match run(root) {

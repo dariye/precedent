@@ -291,3 +291,97 @@ fn an_unclear_answer_from_crates_io_stops_the_release_job() {
     assert!(!passed && !publishes, "{said}");
     assert!(said.contains("503"), "{said}");
 }
+
+/// Each `run: |` script in a file, without its indent.
+fn scripts(text: &str) -> Vec<String> {
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let mut found = Vec::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.trim() != "run: |" {
+            continue;
+        }
+        let mut script = String::new();
+        while let Some(next) = lines.peek() {
+            if !next.trim().is_empty() && indent(next) <= indent(line) {
+                break;
+            }
+            let next = lines.next().unwrap();
+            script.push_str(next.get(indent(line) + 2..).unwrap_or_default());
+            script.push('\n');
+        }
+        found.push(script);
+    }
+    found
+}
+
+/// Runs one step as GitHub does, with stand-ins that print what a hostile repo could put in the
+/// output and exit with `code`. Returns how it ended, what went to the log and to the summary.
+fn step(script: &str, code: i32) -> (i32, String, String) {
+    let dir = Temp::new("step");
+    let stand_in = format!(
+        "#!/bin/sh\nprintf '%s\\n' '::error::spoof' '````' '::warning::spoof'\nexit {code}\n"
+    );
+    for name in ["cargo", "precedent"] {
+        dir.write(&format!("bin/{name}"), &stand_in);
+        let path = dir.path().join("bin").join(name);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    dir.write("summary", "");
+    let path = format!(
+        "{}:{}",
+        dir.path().join("bin").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let out = Command::new("bash")
+        .args(["-e", "-c", script])
+        .current_dir(dir.path())
+        .env("PATH", path)
+        .env("GITHUB_STEP_SUMMARY", dir.path().join("summary"))
+        .output()
+        .unwrap();
+    (
+        out.status.code().unwrap(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        fs::read_to_string(dir.path().join("summary")).unwrap(),
+    )
+}
+
+/// What `check` and `impact` print holds names from the repo, so CI reads no command in it. The
+/// workflow here and the one in the docs are the same in this.
+#[test]
+fn ci_reads_no_command_in_what_precedent_prints() {
+    let workflow = repo_file(".github/workflows/precedent.yml");
+    let docs = repo_file("docs/setup.md");
+    let docs = docs.split("```yaml\nname: precedent\n").nth(1).unwrap();
+    let docs = docs.split("\n```\n").next().unwrap();
+    for (name, text) in [
+        ("precedent.yml", workflow.as_str()),
+        ("docs/setup.md", docs),
+    ] {
+        let steps: Vec<String> = scripts(text)
+            .into_iter()
+            .filter(|s| s.contains(" impact") || s.contains(" check"))
+            .collect();
+        assert_eq!(steps.len(), 2, "{name}: {steps:?}");
+        for script in &steps {
+            let impact = script.contains(" impact");
+            for code in [0, 1] {
+                let (ended, log, summary) = step(script, code);
+                // Listing what to reread never fails the job, and the check still does.
+                assert_eq!(ended, if impact { 0 } else { code }, "{name}: {script}");
+                let lines: Vec<&str> = log.lines().collect();
+                let token = lines[0]
+                    .strip_prefix("::stop-commands::")
+                    .unwrap_or_else(|| panic!("{name} starts with no stop: {log}"));
+                assert!(token.len() >= 32, "{name}: {token}");
+                assert_eq!(*lines.last().unwrap(), format!("::{token}::"), "{name}");
+                assert!(!summary.contains(token), "{name}: {summary}");
+                if impact {
+                    assert!(summary.starts_with("`````text\n"), "{name}: {summary}");
+                    assert!(summary.ends_with("\n`````\n"), "{name}: {summary}");
+                }
+            }
+        }
+    }
+}

@@ -4,7 +4,7 @@ use crate::config::Listed;
 use crate::records;
 use crate::repo::{self, Repo, RfcFolder};
 use crate::report::{self, count};
-use crate::style::{BAD, COMMAND, GOOD, HEADING, WARNING, paint};
+use crate::style::{BAD, COMMAND, GOOD, HEADING, WARNING, paint, visible};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -98,14 +98,16 @@ fn facts(repo: &Repo) -> Facts {
 }
 
 fn path(listed: &Option<String>) -> String {
-    listed.clone().unwrap_or_else(|| "not listed".to_string())
+    listed
+        .as_deref()
+        .map_or_else(|| "not listed".to_string(), visible)
 }
 
 fn paths(listed: &Option<Vec<String>>) -> String {
     match listed {
         None => "not listed".to_string(),
         Some(v) if v.is_empty() => "nothing".to_string(),
-        Some(v) => v.join(", "),
+        Some(v) => visible(&v.join(", ")),
     }
 }
 
@@ -118,7 +120,7 @@ fn table(rfcs: &[Rfc]) -> Vec<String> {
             let mut status = r.status.to_string();
             status[..1].make_ascii_uppercase();
             let built = match &r.built {
-                Some(built) => format!("built {built}"),
+                Some(built) => format!("built {}", visible(built)),
                 None if r.status == "accepted" => "not marked built".to_string(),
                 None => String::new(),
             };
@@ -130,7 +132,7 @@ fn table(rfcs: &[Rfc]) -> Vec<String> {
                 } else {
                     decisions.join(", ")
                 },
-                r.title.clone(),
+                visible(&r.title),
                 built,
             ]
         })
@@ -151,9 +153,9 @@ fn render(repo: &Repo, facts: &Facts) -> String {
     let p = &facts.paths;
     let rfc_folder = match (&repo.rfcs, &p.rfcs) {
         (RfcFolder::Read { .. }, Some(folder)) => {
-            format!("{folder}, {}", count(facts.rfcs.len(), "RFC"))
+            format!("{}, {}", visible(folder), count(facts.rfcs.len(), "RFC"))
         }
-        (_, Some(folder)) => format!("{folder}, missing or can't be read"),
+        (_, Some(folder)) => format!("{}, missing or can't be read", visible(folder)),
         (_, None) => path(&p.rfcs),
     };
     let mut lines = vec![
@@ -161,7 +163,7 @@ fn render(repo: &Repo, facts: &Facts) -> String {
         format!("  Rules      {}", path(&p.rules)),
         format!(
             "  Decisions  {}, {}",
-            p.decisions,
+            visible(&p.decisions),
             count(facts.decisions, "decision")
         ),
         format!("  RFCs       {rfc_folder}"),

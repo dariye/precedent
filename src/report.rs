@@ -4,7 +4,7 @@
 use crate::check::Report;
 use crate::records::Decision;
 use crate::repo::Repo;
-use crate::style::{COMMAND, paint};
+use crate::style::{COMMAND, paint, visible};
 use std::path::Path;
 
 /// Reads the repo for a command that reports on decisions. Unlike `check`, it stops when the
@@ -105,6 +105,7 @@ pub(crate) fn incomplete(check: &Report) -> Option<String> {
 
 /// What to say when the decisions file holds no entry, so nobody reads silence as all is well.
 pub(crate) fn no_entries(path: &str) -> String {
+    let path = visible(path);
     format!("{path} has no numbered entries yet. Add one as ## 1. Title: **choice**.")
 }
 

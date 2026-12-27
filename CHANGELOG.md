@@ -4,6 +4,7 @@
 
 - `init` and `impact` no longer let a repo's own git settings run a program or fetch anything.
 - A mistake in `precedent.toml` is reported by line and column, without printing the line, and only a regular file is read as `precedent.toml`.
+- Names, titles and messages from a repo are shown as text in the output, so they can't drive a terminal or be read by CI as commands. The CI example in [Set up](docs/setup.md) does the same for its log and summary.
 
 ## 0.1.1
 
