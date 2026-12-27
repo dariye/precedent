@@ -72,6 +72,12 @@ The repo has to be public first. Once `https://skills.sh/b/dariye/precedent` sho
 2. After it merges, check that the tap token hasn't expired. Then run the Release workflow from `main` with the matching tag, such as `v0.2.0`. A tag that doesn't match the version is refused. **Maintainer.**
 3. The builds, the GitHub release, the Homebrew formula and crates.io. **Automatic.**
 
+The release's files, the install script among them, are attested in the `host` job, which builds nothing. To check one, download it and run `gh attestation verify precedent-installer.sh --repo dariye/precedent`, with the file's name. Releases up to 0.1.1 have no attestations.
+
+Publishing to crates.io is two jobs in `publish-crates.yml`. `verify` builds the crate, which runs its dependencies' code, and has no token. `publish` has the token and uploads without building (`--no-verify`). If a later step fails, "Re-run failed jobs" is safe: `publish` asks crates.io again and skips a version that is already there.
+
+Any job that can get an identity token for `release.yml` could probably publish to crates.io, because the trusted publisher names no environment. Setting a release environment on the trusted publisher, and on the `publish` job, is what closes that.
+
 `npx skills add` takes the skill from `main`, which can be newer than the released command. So when the skill needs something from a newer command, raise the version in that same change, and release it next (§24).
 
 A version with a suffix, such as `0.2.0-rc.1`, is marked as a pre-release and goes to neither Homebrew nor crates.io.

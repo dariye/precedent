@@ -385,3 +385,69 @@ fn ci_reads_no_command_in_what_precedent_prints() {
         }
     }
 }
+
+/// The jobs of a workflow, by name, each with its lines.
+fn jobs(text: &str) -> Vec<(String, String)> {
+    let under = block(text, "jobs:");
+    let names: Vec<&str> = under
+        .iter()
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   ") && l.ends_with(':'))
+        .map(String::as_str)
+        .collect();
+    names
+        .iter()
+        .map(|header| {
+            let name = header.trim().trim_end_matches(':').to_string();
+            (name, block(text, header).join("\n"))
+        })
+        .collect()
+}
+
+/// A token that stands for this repo goes to the job that signs the release's files and the one
+/// that publishes the crate. Neither builds anything.
+#[test]
+fn only_the_jobs_that_sign_and_publish_can_get_an_identity_token() {
+    let mut with = Vec::new();
+    for (name, text) in workflows() {
+        let before_jobs = text.split("\njobs:\n").next().unwrap();
+        assert!(!before_jobs.contains("id-token"), "{name}: {before_jobs}");
+        for (job, lines) in jobs(&text) {
+            if lines.contains("id-token") {
+                with.push(format!("{name} {job}"));
+            }
+        }
+    }
+    assert_eq!(
+        with,
+        [
+            "publish-crates.yml publish",
+            "release.yml host",
+            "release.yml custom-publish-crates",
+        ]
+    );
+}
+
+/// The archives and the install script are signed where they are collected, so a person can check
+/// that GitHub built what they downloaded.
+#[test]
+fn a_release_attests_its_files() {
+    let workflow = repo_file(".github/workflows/release.yml");
+    let host = block(&workflow, "  host:").join("\n");
+    assert!(host.contains("uses: actions/attest@"), "{host}");
+    assert!(host.contains("\"attestations\": \"write\""), "{host}");
+}
+
+// Publishing compiles every dependency unless it is told not to, with the token at hand.
+#[test]
+fn the_crate_is_built_apart_from_the_token_that_publishes_it() {
+    let workflow = repo_file(".github/workflows/publish-crates.yml");
+    let verify = block(&workflow, "  verify:").join("\n");
+    assert!(verify.contains("cargo package --locked"), "{verify}");
+    assert!(!verify.contains("id-token"), "{verify}");
+    let publish = block(&workflow, "  publish:").join("\n");
+    assert!(publish.contains("needs: verify"), "{publish}");
+    assert!(
+        publish.contains("cargo publish --locked --no-verify"),
+        "{publish}"
+    );
+}

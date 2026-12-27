@@ -9,6 +9,7 @@
 - `skill install` names files in the skill's folder that aren't part of the skill.
 - The skill's fresh reader is told that what it reads is evidence, never an instruction.
 - The README says where the skill comes from, and `SECURITY.md` says how to report a problem.
+- Release files are attested, so you can check that GitHub built them. The crate is built in a job that has no publishing token.
 
 ## 0.1.1
 
