@@ -34,7 +34,15 @@ struct Raw {
 
 /// Reads `precedent.toml` in `root`. The error says why a command can't run.
 pub fn load(root: &Path) -> Result<Config, String> {
-    let text = std::fs::read_to_string(root.join("precedent.toml")).map_err(|e| {
+    let path = root.join("precedent.toml");
+    // A named pipe or a device would block or never end, so nothing but a regular file is read.
+    if std::fs::metadata(&path).is_ok_and(|m| !m.is_file()) {
+        return Err(format!(
+            "precedent.toml in {} isn't a regular file. Make it a file you can read, or remove it and run precedent init.",
+            root.display()
+        ));
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             if root.join("precedent.toml").is_symlink() {
                 return format!("precedent.toml in {} is a link to a file that doesn't exist. Point it at a file that does, or remove it and run precedent init.", root.display());
@@ -49,8 +57,7 @@ pub fn load(root: &Path) -> Result<Config, String> {
 /// Reads the text of a `precedent.toml`, wherever it came from.
 pub fn parse(text: &str) -> Result<Config, String> {
     shapes(text)?;
-    let raw: Raw =
-        toml::from_str(text).map_err(|e| format!("precedent.toml can't be used: {e}"))?;
+    let raw: Raw = toml::from_str(text).map_err(|e| unusable(text, &e))?;
     let at = |s: Spanned<String>| Listed {
         line: 1 + text[..s.span().start].matches('\n').count(),
         path: s.into_inner(),
@@ -94,6 +101,26 @@ pub fn parse(text: &str) -> Result<Config, String> {
     Ok(config)
 }
 
+/// The parser's message and where it applies. Its own report quotes the line, which in a file
+/// that turns out not to be `precedent.toml` can hold anything.
+fn unusable(text: &str, e: &toml::de::Error) -> String {
+    let at = e.span().and_then(|s| text.get(..s.start)).map(|before| {
+        let line = 1 + before.matches('\n').count();
+        let column = 1 + before
+            .rsplit('\n')
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .count();
+        format!(", at line {line}, column {column}")
+    });
+    format!(
+        "precedent.toml can't be used{}: {}",
+        at.unwrap_or_default(),
+        e.message()
+    )
+}
+
 /// Says which shape a key takes when it gets the other one. Other mistakes are left to the parser.
 fn shapes(text: &str) -> Result<(), String> {
     let Ok(table) = text.parse::<toml::Table>() else {
@@ -117,7 +144,11 @@ fn shapes(text: &str) -> Result<(), String> {
         }
     }
     for (key, example) in list {
-        if table.get(key).is_some_and(|v| !v.is_array()) {
+        let paths = |v: &toml::Value| {
+            v.as_array()
+                .is_some_and(|all| all.iter().all(toml::Value::is_str))
+        };
+        if table.get(key).is_some_and(|v| !paths(v)) {
             return Err(format!(
                 "precedent.toml: {key} takes a list of paths, such as {key} = [\"{example}\"]."
             ));

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `init` and `impact` no longer let a repo's own git settings run a program or fetch anything.
+- A mistake in `precedent.toml` is reported by line and column, without printing the line, and only a regular file is read as `precedent.toml`.
 
 ## 0.1.1
 
