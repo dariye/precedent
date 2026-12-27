@@ -149,6 +149,60 @@ fn the_skills_own_folder_is_left_out_and_named() {
     );
 }
 
+const TOP_FILES: &str =
+    "files at the top aren't listed. code = [\".\"] checks them, the README included\n";
+const NO_CODE_YET: &str = "add it to precedent.toml when you have it\n";
+
+// §23: with no code folder, files at the top would otherwise pass `check` unread.
+#[test]
+fn a_flat_repo_is_told_its_files_at_the_top_are_not_listed() {
+    for git in [true, false] {
+        let w = World::new(if git { "flat" } else { "flatnogit" });
+        if git {
+            w.git_init();
+        }
+        w.write("DECISIONS.md", DECISIONS);
+        w.write("app.py", "x = 1\n");
+        w.write("test_app.py", "x = 2\n");
+        let ran = w.init();
+        ok(&ran);
+        says(&ran, TOP_FILES);
+        assert!(!ran.out.contains(NO_CODE_YET), "{}", ran.both());
+        let toml = w.read("precedent.toml");
+        assert!(toml.contains("\n# code = [\"src\"]\n"), "{toml}");
+    }
+}
+
+#[test]
+fn a_repo_with_a_code_folder_hears_nothing_about_its_files_at_the_top() {
+    let w = World::new("topandfolder");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w.write("app.py", "x = 1\n");
+    let ran = w.init();
+    ok(&ran);
+    assert!(!ran.out.contains("files at the top"), "{}", ran.both());
+    assert!(!ran.out.contains("a code folder"), "{}", ran.both());
+}
+
+// Records, hidden files and what git ignores aren't code waiting to be read.
+#[test]
+fn records_hidden_and_ignored_files_at_the_top_are_not_counted() {
+    let w = World::new("onlyrecords");
+    w.git_init();
+    w.write("product.md", "# Product\n");
+    w.write("DECISIONS.md", DECISIONS);
+    w.write(".gitignore", "local.py\n");
+    w.write("local.py", "x = 1\n");
+    w.write("docs/guide.md", "Read me.\n");
+    std::os::unix::fs::symlink("docs", w.repo().join("linked")).unwrap();
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, NO_CODE_YET);
+    assert!(!ran.out.contains("files at the top"), "{}", ran.both());
+}
+
 #[test]
 fn a_new_folder_gets_an_empty_decisions_file_and_is_told_what_is_missing() {
     let w = World::new("new");
