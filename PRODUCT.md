@@ -50,6 +50,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `check` prints how many citations it found under each path it scanned (§22).
 - Every finding points at a file, and a line where there is one, and says how to fix it (§18).
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
+- precedent runs git so that a repo's own git settings can't run a program or fetch anything (§7).
 - The CLI never changes or removes a decision, and never edits a rule. From 0.2 it may add a decision (§7).
 - Beads is optional. A bead id is plain text to the CLI, never looked up and never reported. `init --beads` sets beads up with its files kept out of git and no agent files written, does nothing when `.beads` exists, and prints the install command when `bd` is missing. The skill offers to run that command (§14).
 - `init` never replaces or deletes a file. The one file it adds to is a git hook that is already there. It prints what it wrote, what it left alone and why, and what to do next. A second run changes nothing (§23).

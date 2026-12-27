@@ -2,7 +2,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::Output;
 
 pub enum Git {
     /// No `.git` here or above.
@@ -110,17 +110,9 @@ impl Repo {
     }
 }
 
-/// Runs git in `root`, without the variables a hook sets, which would point it at another repo.
+/// Runs git in `root`.
 pub fn run(root: &Path, args: &[&str]) -> io::Result<Output> {
-    Command::new("git")
-        .args(args)
-        .current_dir(root)
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_COMMON_DIR")
-        .stdin(Stdio::null())
-        .output()
+    crate::git::command(root).args(args).output()
 }
 
 impl Git {
@@ -135,6 +127,11 @@ impl Git {
             } else {
                 Git::NoFiles
             };
+        }
+        // A folder git takes for a bare repo, which it was told not to read. It has no working
+        // files to write in.
+        if String::from_utf8_lossy(&inside.stderr).contains("cannot use bare repository") {
+            return Git::NoFiles;
         }
         // Git answers "not a repo" and "I won't read this repo" with the same exit code.
         if !root

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `init` and `impact` no longer let a repo's own git settings run a program or fetch anything.
+
 ## 0.1.1
 
 Released 2026-12-27.
