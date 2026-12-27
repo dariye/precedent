@@ -43,9 +43,6 @@ pub const FILES: &[(&str, &str)] = &[
 
 /// Where the skill goes, under the home folder.
 const FOLDER: &str = ".claude/skills/precedent";
-/// The skill this one takes over from. It is never touched.
-const OLD_FOLDER: &str = ".claude/skills/storyboard";
-const OLD_NOTE: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove the old one.";
 /// The file an agent reads first. It carries the version.
 const START: &str = "SKILL.md";
 /// The list of what the last install wrote, in the skill's folder.
@@ -487,14 +484,7 @@ pub fn install(home: &Path, files: &[(&str, &str)]) -> Result<String, String> {
         home,
         folder: home.join(FOLDER),
     };
-    let done = target.install(&wanted);
-    if !home.join(OLD_FOLDER).is_dir() {
-        return done;
-    }
-    match done {
-        Ok(said) => Ok(format!("{said}\n{OLD_NOTE}\n")),
-        Err(why) => Err(format!("{why}\n\n{OLD_NOTE}")),
-    }
+    target.install(&wanted)
 }
 
 /// `precedent skill install`: the bundled skill, into the home folder of whoever runs it.

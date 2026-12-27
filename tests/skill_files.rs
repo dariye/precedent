@@ -171,14 +171,7 @@ fn the_header_fits_the_standard_and_allows_only_reading() {
         "{}",
         description.chars().count()
     );
-    for short in [
-        "/storyboard",
-        "/product",
-        "/decide",
-        "/rfc",
-        "/handoff",
-        "/refine",
-    ] {
+    for short in ["/product", "/decide", "/rfc", "/handoff", "/refine"] {
         assert!(!description.contains(short), "{short}");
     }
     assert_eq!(
@@ -307,11 +300,6 @@ const RULES: &[(&str, &str, &str)] = &[
         "SKILL.md",
         "Refusing or withdrawing one needs the user's yes too",
         "an RFC isn't refused without a yes",
-    ),
-    (
-        "SKILL.md",
-        "ask once whether to carry them over",
-        "old records are changed only after a yes",
     ),
     (
         "SKILL.md",

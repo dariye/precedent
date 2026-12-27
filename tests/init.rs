@@ -127,25 +127,20 @@ fn one_folder_left_out_keeps_its_instruction_on_the_same_item() {
     );
 }
 
-// The skill keeps its logs and hand-over page in these, so they aren't code.
+// The skill keeps its logs and hand-over page in this one, in any case, so it isn't code.
 #[test]
-fn the_skills_own_folders_are_left_out_and_named() {
+fn the_skills_own_folder_is_left_out_and_named() {
     let w = World::new("skill");
     w.git_init();
     w.write("DECISIONS.md", DECISIONS);
     w.write("src/a.py", "x = 1\n");
-    w.write("precedent/log.md", "notes\n");
-    w.write("StoryBoard/page.html", "<p>\n");
+    w.write("Precedent/log.md", "notes\n");
     w.write("precedents/a.py", "x = 1\n");
     let ran = w.init();
     ok(&ran);
     says(
         &ran,
-        "Left out StoryBoard and precedent, because they hold precedent's own notes, not code.\n",
-    );
-    says(
-        &ran,
-        "Add any of these to precedent.toml if you want them checked.\n",
+        "  - Left out Precedent, because it holds precedent's own notes, not code.\n    Add it to precedent.toml if you want it checked.\n",
     );
     let toml = w.read("precedent.toml");
     assert!(

@@ -228,7 +228,7 @@ fn folders(
             &mut found.hidden
         } else if is("docs") || is("examples") {
             &mut found.texts
-        } else if is("precedent") || is("storyboard") {
+        } else if is("precedent") {
             &mut found.skill
         } else if ["test", "tests", "spec", "specs"].iter().any(|t| is(t)) {
             &mut found.tests
