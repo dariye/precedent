@@ -808,6 +808,11 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
+        "When the guide decided it, don't wait for that: go on, and propose the places when the user looks through the guide's entries.",
+        "citing doesn't stop a guide's work",
+    ),
+    (
+        "SKILL.md",
         "What the user drops goes on a list, so it isn't asked again.",
         "the job says that drops are kept",
     ),

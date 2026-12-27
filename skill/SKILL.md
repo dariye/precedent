@@ -54,7 +54,7 @@ The user may name a guide, a person or a model, for one goal. Restate it in one 
 - Write a question for the user in the rules file as `**Proposed**, for the user`, and go on with the work that doesn't depend on it. The guide never settles one marked that way.
 - An entry that names nobody is the user's decision, and so is one the user kept. The guide doesn't edit those. A detail it adds to one is a new entry. A rule the guide writes says no more than the entry it cites. If it settles something else, put that in one of the guide's own entries, so the user sees it on the list.
 - The guide writes a decision only for a choice someone could reasonably have made the other way. The rest stays in the code.
-- Before the goal counts as reached, show the user every entry and accepted RFC that says `by the guide` and not `kept by the user`, one line each, the hardest to undo first. They keep or change each. Only after their answer, add `, kept by the user` and the date to each one kept. Until then, say the goal isn't reached.
+- Before the goal counts as reached, show the user every entry and accepted RFC that says `by the guide` and not `kept by the user`, one line each, the hardest to undo first. They keep or change each. Only after their answer, add `, kept by the user` and the date to each one kept. With each entry kept, propose the places to cite it, as `decide` does. Until then, say the goal isn't reached.
 - The guide's role ends when the goal is reached or the user says so. Then take the `**Guide:**` line out.
 
 ## With no job named
@@ -89,7 +89,7 @@ Get the decisions out of a project that already exists: `references/adopt.md`. W
 3. Write the entry (`references/formats.md`). Cite it on each rule it supports and remove that rule's `**Proposed**`. If no test could show it, add a `**No test:**` line with the reason.
 4. With beads: use the question's bead, or make one with `bd create "<question>" --type decision`. Put the options and reasons on it, close it once decided, and name its id in the entry.
 5. If it changes an earlier decision, rewrite that entry instead of adding one (see "Always"). If it contradicts a rule or decision, say which, once. Then do what the user says.
-6. Where there is code, propose the one or two places in the code where someone might undo it, and a test that is already there if it would fail when they do. Add only what the user accepts, each with its reason, as "Cite" in `references/adopt.md` says.
+6. Where there is code, propose the one or two places in the code where someone might undo it, and a test that is already there if it would fail when they do. Add only what the user accepts, each with its reason, as "Cite" in `references/adopt.md` says. When the guide decided it, don't wait for that: go on, and propose the places when the user looks through the guide's entries.
 7. Run `precedent check`.
 
 ### rfc <idea>
