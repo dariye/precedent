@@ -103,7 +103,7 @@ husky, a line in `.husky/pre-commit`:
 precedent check
 ```
 
-Unlike `init`'s block, these stop the commit when `precedent` isn't installed. pre-commit and lefthook set your unstaged changes aside while they run. husky checks your files as they are on disk.
+Unlike `init`'s block, these stop the commit when `precedent` isn't installed.
 
 ## Write a decision and cite it
 

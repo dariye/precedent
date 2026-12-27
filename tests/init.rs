@@ -170,6 +170,12 @@ fn a_flat_repo_is_told_its_files_at_the_top_are_not_listed() {
         assert!(!ran.out.contains(NO_CODE_YET), "{}", ran.both());
         let toml = w.read("precedent.toml");
         assert!(toml.contains("\n# code = [\"src\"]\n"), "{toml}");
+        // What the hint says to write works.
+        w.write(
+            "precedent.toml",
+            &toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+        );
+        check_passes(&w);
     }
 }
 
