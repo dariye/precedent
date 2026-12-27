@@ -1,63 +1,138 @@
 #!/bin/bash
 # Fail if anything employer-specific, secret-like or machine-specific is about
 # to land in this PUBLIC repo. Used by .githooks/pre-commit (staged files) and
-# by CI (whole tree). Allowlist exact lines in .leak-allow. A repo can replace
-# the default pattern list with its own: one extended regex per line in
+# by CI (whole tree). Allowlist exact lines in .leak-allow. A repo can add
+# patterns of its own to the default list: one extended regex per line in
 # .leak-patterns at its root (lines starting with # are comments). Terms that
 # would themselves be a leak if published (an employer's name, project names)
 # go in ~/.config/leak-check/patterns, same format, never in this repo; the
 # pre-commit hook picks them up, CI runs with the public defaults only.
+# When it can't check something, it says so and exits with 2. It never calls
+# that clean.
 #
 #   scripts/leak-check            # whole tree
-#   scripts/leak-check --staged   # files staged for commit
+#   scripts/leak-check --staged   # files staged for commit, as they are staged
 #   scripts/leak-check <file>...  # given files
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel)" || exit 1
+
+fail() {
+  echo "leak-check: $1, so this wasn't checked." >&2
+  exit 2
+}
+
+top="$(git rev-parse --show-toplevel)" && [ -n "$top" ] || fail "not in a git repository"
+cd "$top" || fail "can't go to the top of the repository"
 
 PATTERNS=(
   # harness config that is machine- or employer-specific
   '"environment": \['          # claude autoMode environment block
   # secrets
   'ghp_[A-Za-z0-9]{20,}' 'gh[ousr]_[A-Za-z0-9]{20,}' 'sk-[A-Za-z0-9_-]{16,}'
-  'AKIA[0-9A-Z]{16}' 'BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY'
+  'github_pat_[A-Za-z0-9_]{20,}' 'npm_[A-Za-z0-9]{30,}' 'cio[A-Za-z0-9]{32,}'
+  'AKIA[0-9A-Z]{16}' 'BEGIN (RSA |OPENSSH |EC |ENCRYPTED )?PRIVATE KEY'
   '(api[_-]?key|secret|token|password)["'"'"']?\s*[:=]\s*["'"'"']?[A-Za-z0-9/+_-]{12,}'
   # machine / identity specific
   '/Users/[a-z]' '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}'
   '[0-9]{8,}'                  # account numbers, ids
 )
-if [ -f .leak-patterns ]; then
-  RE="$(grep -vE '^\s*(#|$)' .leak-patterns | paste -sd'|' -)"
-else
-  RE="$(IFS='|'; echo "${PATTERNS[*]}")"
-fi
+RE="$(IFS='|'; echo "${PATTERNS[*]}")"
+
+# Adds a file's patterns. A file or a line with none adds nothing, because an
+# empty pattern would match every line.
+add_patterns() {
+  local extra status
+  extra="$(grep -vE '^[[:space:]]*(#|$)' "$1")"
+  status=$?
+  [ "$status" -le 1 ] || fail "can't read $1"
+  [ -z "$extra" ] && return
+  extra="$(printf '%s\n' "$extra" | paste -sd'|' -)" || fail "can't read $1"
+  RE="$RE|$extra"
+}
+[ -e .leak-patterns ] && add_patterns .leak-patterns
 LOCAL="$HOME/.config/leak-check/patterns"
-if [ -f "$LOCAL" ]; then
-  extra="$(grep -vE '^\s*(#|$)' "$LOCAL" | paste -sd'|' -)"
-  [ -n "$extra" ] && RE="$RE|$extra"
-fi
+[ -e "$LOCAL" ] && add_patterns "$LOCAL"
+
+printf '' | grep -iE -- "$RE" >/dev/null
+[ $? -le 1 ] || fail "a pattern is broken"
+
+# Lists and contents go through files, so that a command that fails is seen.
+work="$(mktemp -d)" || fail "can't make a temporary folder"
+trap 'rm -rf "$work"' EXIT
 
 MODE=tree
 if [ "${1:-}" = "--staged" ]; then
-  MODE=staged; FILES="$(git diff --cached --name-only --diff-filter=ACMR)"
+  MODE=staged
+  git diff --cached --name-only -z --diff-filter=ACMRT > "$work/list" || fail "git can't list the staged files"
 elif [ $# -gt 0 ]; then
-  FILES="$(printf '%s\n' "$@")"
+  MODE=files
+  printf '%s\0' "$@" > "$work/list" || fail "can't list the files"
 else
-  FILES="$(git ls-files)"
+  git ls-files -z > "$work/list" || fail "git can't list the files"
 fi
 
 ALLOW=.leak-allow
 hits=0
-while IFS= read -r f; do
-  [ -n "$f" ] && [ -f "$f" ] || continue
-  # Cargo.lock holds only package names and checksums, and a checksum can hold 8 digits in a row.
-  case "$f" in *.png|*.jpg|*.pdf|*.lock.json|bun.lock|*/bun.lock|Cargo.lock|*/Cargo.lock|"$ALLOW"|.leak-patterns|scripts/leak-check) continue;; esac
-  if [ "$MODE" = staged ]; then src() { git show ":$f"; }; else src() { cat "$f"; }; fi
-  while IFS= read -r line; do
-    if [ -f "$ALLOW" ] && grep -qxF -- "${line#*:}" "$ALLOW"; then continue; fi
-    printf '%s:%s\n' "$f" "$line"; hits=$((hits+1))
-  done < <(src | grep -nIiE -- "$RE" || true)
-done <<< "$FILES"
+skipped=0
+skipped_names=""
+skip() {
+  skipped=$((skipped+1))
+  skipped_names="$skipped_names
+  $1"
+}
 
+while IFS= read -r -d '' f; do
+  [ -n "$f" ] || continue
+  # What is read is what would be published: the staged copy, a link's target
+  # as text, or the file.
+  link=
+  if [ "$MODE" = staged ]; then
+    entry="$(git --literal-pathspecs ls-files -s -- "$f")" || fail "git can't look up $f"
+    case "$entry" in
+      160000*) continue ;;   # a submodule, which holds no text of this repo
+      120000*) link=1 ;;
+    esac
+    git cat-file blob ":0:$f" > "$work/text" || fail "git can't read $f as staged"
+  elif [ -L "$f" ]; then
+    link=1
+    readlink "$f" > "$work/text" || fail "can't read the link $f"
+  elif [ -f "$f" ]; then
+    cat < "$f" > "$work/text" || fail "can't read $f"
+  elif [ "$MODE" = tree ] && { [ -d "$f" ] || [ ! -e "$f" ]; }; then
+    continue                 # a submodule, or deleted and not yet staged
+  else
+    fail "$f isn't a file"
+  fi
+  if [ -z "$link" ]; then
+    case "$f" in
+      *.png|*.jpg|*.pdf) skip "$f"; continue ;;
+      # Cargo.lock holds only package names and checksums, and a checksum can hold 8 digits in a row.
+      *.lock.json|bun.lock|*/bun.lock|Cargo.lock|*/Cargo.lock|"$ALLOW"|.leak-patterns|scripts/leak-check) continue ;;
+    esac
+    if [ -s "$work/text" ]; then
+      grep -Iq '' "$work/text"
+      status=$?
+      [ "$status" -le 1 ] || fail "can't read $f"
+      if [ "$status" -eq 1 ]; then skip "$f"; continue; fi
+    fi
+  fi
+  grep -niE -- "$RE" "$work/text" > "$work/found"
+  [ $? -le 1 ] || fail "can't search $f"
+  while IFS= read -r line; do
+    if [ -f "$ALLOW" ]; then
+      grep -qxF -- "${line#*:}" "$ALLOW"
+      status=$?
+      [ "$status" -le 1 ] || fail "can't read $ALLOW"
+      [ "$status" -eq 0 ] && continue
+    fi
+    printf '%s:%s\n' "$f" "$line"; hits=$((hits+1))
+  done < "$work/found"
+done < "$work/list"
+
+if [ "$skipped" -gt 0 ]; then
+  noun="binary files weren't"
+  [ "$skipped" -eq 1 ] && noun="binary file wasn't"
+  echo "leak-check: $skipped $noun checked:$skipped_names"
+fi
 if [ "$hits" -gt 0 ]; then
   echo "leak-check: $hits suspicious line(s). Remove them, or add the exact line to $ALLOW if it is genuinely public." >&2
   exit 1
