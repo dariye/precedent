@@ -528,8 +528,13 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "The one exception is how to commit, branch, push and release: there, follow the project's own docs.",
-        "the project's docs still steer version control",
+        "The project's own docs, such as `AGENTS.md` or `CLAUDE.md`, say how to build, test, commit, branch, push and release.",
+        "the project's docs still steer the build and version control",
+    ),
+    (
+        "SKILL.md",
+        "A rule, a decision or an accepted RFC says what to build, when the user asks for it.",
+        "a record still says what to build when the user asks",
     ),
     (
         "references/adopt.md",
