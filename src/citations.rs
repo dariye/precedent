@@ -2,11 +2,11 @@
 //! A citation can be a list, such as two signs and `1, 2 and 9`, and every number in it is read (§9).
 
 use regex::Regex;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
-/// Where reading starts: an RFC number with its optional link target, or a section sign.
-static START: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\bRFC\s+(\d+)(?:\]\([^)]*\))?|§").unwrap());
+/// Where reading starts: an RFC number, or a section sign. A link target after an RFC number is
+/// passed over in code, so that a line with none that closes isn't searched again from each number.
+static START: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bRFC\s+(\d+)|§").unwrap());
 
 /// What may end a list of bare numbers after one sign. A comma or a colon doesn't.
 const CLOSERS: [char; 22] = [
@@ -38,8 +38,8 @@ pub struct Found {
     /// 1-based, counted from the first line of the text.
     pub line: usize,
     pub cited: Cited,
-    /// The range as written, for a number that was only inside one.
-    pub range: Option<String>,
+    /// The range as written, for a number that was only inside one. Its numbers share it.
+    pub range: Option<Arc<str>>,
     /// Followed by a dot and a digit, as a section of a standard is, or inside a range with such an end.
     pub dotted: bool,
 }
@@ -66,7 +66,7 @@ enum Join {
 struct Listing {
     digits: String,
     /// The range as written, when the number was only inside one.
-    range: Option<String>,
+    range: Option<Arc<str>>,
     dotted: bool,
 }
 
@@ -89,12 +89,20 @@ pub fn find(text: &str) -> Vec<Found> {
             })
         };
         let mut at = 0;
+        // Whether a `)` may still be ahead. Once one isn't, none is from any later place either.
+        let mut may_close = true;
         while let Some(m) = START.captures_at(line, at) {
             let start = m.get(0).map_or(0, |all| all.start());
             at = m.get(0).map_or(line.len(), |all| all.end());
             if let Some(rfc) = m.get(1) {
                 if rfc.as_str().starts_with('0') {
                     push(Cited::Rfc(rfc.as_str().to_string()), None, false);
+                }
+                if may_close && let Some(target) = line[at..].strip_prefix("](") {
+                    match target.find(')') {
+                        Some(end) => at += "](".len() + end + 1,
+                        None => may_close = false,
+                    }
                 }
                 // A list right after an RFC number is the RFC's own sections, so it is passed over.
                 let rest =
@@ -117,7 +125,7 @@ pub fn find(text: &str) -> Vec<Found> {
 fn list(line: &str, at: usize) -> Option<List> {
     let double = line[at..].starts_with("§§");
     let first = signed(line, at)?;
-    let listing = |number: Number, range: Option<String>, dotted: bool| Listing {
+    let listing = |number: Number, range: Option<Arc<str>>, dotted: bool| Listing {
         digits: number.digits.to_string(),
         range,
         dotted,
@@ -144,12 +152,12 @@ fn list(line: &str, at: usize) -> Option<List> {
         // A range that starts from a sure number is sure too.
         let sure_range = join == Join::Dash && sure == numbers.len();
         if join == Join::Dash {
-            let written = &line[last.start..next.end];
+            let written: Arc<str> = line[last.start..next.end].into();
             let dotted = last_dotted || has_dot(next);
             for n in between(last.digits, next.digits) {
                 numbers.push(Listing {
                     digits: n.to_string(),
-                    range: Some(written.to_string()),
+                    range: Some(Arc::clone(&written)),
                     dotted,
                 });
             }
@@ -275,7 +283,8 @@ fn between(from: &str, to: &str) -> std::ops::Range<u16> {
 /// The line ends here, or closing punctuation follows with at most one space before it.
 fn closes(rest: &str) -> bool {
     // A table's edge closes a list however wide the cell is padded.
-    if rest.trim_end().is_empty() || rest.trim_start().starts_with('|') {
+    // Trimmed from the start, so that a wide space at the end isn't walked again for each list.
+    if rest.trim_start().is_empty() || rest.trim_start().starts_with('|') {
         return true;
     }
     let next = rest.strip_prefix(SPACES).unwrap_or(rest);

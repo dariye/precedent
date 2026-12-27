@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::LazyLock;
 
 static RFC_FILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4})-.+\.md$").unwrap());
@@ -31,13 +32,13 @@ pub enum Kind {
 
 #[derive(Debug)]
 pub struct Citation {
-    /// Relative to the repo root, with `/` between parts.
-    pub file: String,
+    /// Relative to the repo root, with `/` between parts. The citations of one file share it.
+    pub file: Arc<str>,
     pub line: usize,
     pub kind: Kind,
     pub cited: Cited,
     /// The range as written, for a number that was only inside one.
-    pub range: Option<String>,
+    pub range: Option<Arc<str>>,
     /// Written with a dot, so it counts only as `counts` says.
     pub dotted: bool,
 }
@@ -389,9 +390,10 @@ fn record(root: &Path, rel: &str, what: Record, problems: &mut Vec<Finding>) -> 
 }
 
 fn cite(out: &mut Vec<Citation>, file: &str, kind: Kind, text: &str, first_line: usize) {
+    let file: Arc<str> = file.into();
     for found in citations::find(text) {
         out.push(Citation {
-            file: file.to_string(),
+            file: Arc::clone(&file),
             line: first_line + found.line - 1,
             kind,
             cited: found.cited,

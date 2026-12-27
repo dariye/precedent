@@ -4,7 +4,7 @@ use crate::citations::Cited;
 use crate::records::{Decision, Status};
 use crate::repo::{Kind, Repo, Rfc, RfcFolder};
 use crate::report::count;
-use crate::style::{BAD, COMMAND, GOOD, HEADING, QUIET, WARNING, paint, visible};
+use crate::style::{BAD, COMMAND, GOOD, HEADING, QUIET, WARNING, WIDEST, paint, visible};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -391,7 +391,8 @@ fn scanned(repo: &Repo) -> Vec<String> {
         .iter()
         .map(|r| r.path.chars().count())
         .max()
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .min(WIDEST);
     let digits = rows
         .iter()
         .filter_map(|r| r.citations)

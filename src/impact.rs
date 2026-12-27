@@ -44,7 +44,7 @@ fn places<'a>(repo: &'a Repo, number: &str, entries: &[Numbered]) -> BTreeSet<Pl
                     .iter()
                     .any(|&(first, last)| (first..=last).contains(&c.line))
         })
-        .map(|c| (group(c.kind), c.file.as_str(), c.line))
+        .map(|c| (group(c.kind), &*c.file, c.line))
         .collect()
 }
 
@@ -285,12 +285,12 @@ fn reread(
             _ => None,
         })
         .collect();
-    let files = cites.iter().map(|(_, c)| c.file.as_str()).collect();
+    let files = cites.iter().map(|(_, c)| &*c.file).collect();
     let changed = git::changed(root, &base.commit, &files)?;
     let mut lines = BTreeMap::new();
     let mut found: BTreeMap<&str, BTreeSet<Place>> = BTreeMap::new();
     for (number, c) in cites {
-        let file = c.file.as_str();
+        let file: &str = &c.file;
         let Some(reaches) = changed.get(file) else {
             continue;
         };

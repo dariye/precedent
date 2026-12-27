@@ -67,14 +67,15 @@ pub fn unfinished_merge(text: &str) -> Option<usize> {
         .collect();
     let mut first = None;
     let mut middle = false;
+    // The fences come in order, so one pass over them goes with the pass over the lines.
+    let mut fence = 0;
     for (i, line) in text.lines().enumerate() {
         let number = i + 1;
-        let in_fence = || {
-            fenced
-                .iter()
-                .any(|&(from, to)| (from..=to).contains(&number))
-        };
-        if first.is_none() && in_fence() {
+        while fenced.get(fence).is_some_and(|&(_, to)| to < number) {
+            fence += 1;
+        }
+        let in_fence = fenced.get(fence).is_some_and(|&(from, _)| from <= number);
+        if first.is_none() && in_fence {
             continue;
         }
         if first.is_none() {

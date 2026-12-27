@@ -62,6 +62,10 @@ fn defused(line: &str) -> String {
     line.replace("##[", "#\\#[")
 }
 
+/// The widest column that can be padded to. A wider cell runs over, as a format width this big
+/// would stop the program.
+pub(crate) const WIDEST: usize = u16::MAX as usize;
+
 /// Whether to colour (§27): only in a terminal, never with `NO_COLOR` set and not empty, and not
 /// in a terminal that says it is dumb. Nothing turns colour on anywhere else, `CLICOLOR_FORCE`
 /// included.
