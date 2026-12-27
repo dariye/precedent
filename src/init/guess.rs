@@ -184,6 +184,23 @@ fn find(
     }
 }
 
+/// Whether a file at the top is neither hidden nor a record, so it could be code that nothing reads.
+fn holds_other_files(root: &Path, listing: &BTreeSet<PathBuf>) -> bool {
+    listing.iter().any(|path| {
+        let mut parts = path.components();
+        let (Some(Component::Normal(name)), None) = (parts.next(), parts.next()) else {
+            return false;
+        };
+        let name = name.to_string_lossy();
+        !name.starts_with('.')
+            && !["PRODUCT.md", "DECISIONS.md"]
+                .iter()
+                .any(|record| name.eq_ignore_ascii_case(record))
+            // A link to a folder is listed like a file.
+            && !root.join(path).is_dir()
+    })
+}
+
 /// The top folders that hold a file, sorted into what they are.
 #[derive(Default)]
 struct Folders {
@@ -228,7 +245,7 @@ fn folders(
             &mut found.hidden
         } else if is("docs") || is("examples") {
             &mut found.texts
-        } else if is("precedent") || is("storyboard") {
+        } else if is("precedent") {
             &mut found.skill
         } else if ["test", "tests", "spec", "specs"].iter().any(|t| is(t)) {
             &mut found.tests
@@ -356,7 +373,12 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     }
     let folders = folders(root, &listing, rfcs.as_deref(), &mut notes);
     if folders.code.is_empty() {
-        missing.push(("a code folder", "add it to precedent.toml when you have it"));
+        let hint = if holds_other_files(root, &listing) {
+            "files at the top aren't listed. code = [\".\"] checks them, the README included"
+        } else {
+            "add it to precedent.toml when you have it"
+        };
+        missing.push(("a code folder", hint));
     }
 
     let mut test_items = folders.tests.clone();

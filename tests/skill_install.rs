@@ -34,7 +34,6 @@ For another agent, run npx skills add dariye/precedent.\n";
 const UPDATED: &str = "✓ Updated the precedent skill in ~/.claude/skills/precedent.\n";
 const CURRENT: &str = "✓ The precedent skill is already installed and up to date.\n";
 const EDITED_END: &str = "To keep your changes, move the files somewhere else. If you don't need them, delete them. Then run precedent skill install again.";
-const OLD_SKILL: &str = "The old storyboard skill is still in ~/.claude/skills/storyboard. Both would answer the same requests. To keep only the new one, remove the old one.";
 /// The folder has no list it can use and may hold someone's edits.
 const LOOK_FIRST: &str = "~/.claude/skills/precedent is already there, and precedent can't tell what is in it. Nothing was changed. It may hold edits of yours, so look in it first. Then move or delete that folder and run precedent skill install again.";
 /// The folder has no list, and nothing in it differs from what would be written.
@@ -715,14 +714,6 @@ fn a_named_pipe_in_a_folder_with_no_list_is_never_opened() {
     assert_eq!(said, Err(LOOK_FIRST.to_string()));
 }
 
-// Only a folder is the old skill.
-#[test]
-fn a_file_called_storyboard_is_not_the_old_skill() {
-    let home = Temp::new("old-file");
-    home.write(".claude/skills/storyboard", "Mine.\n");
-    assert_eq!(install(&home, FIRST).unwrap(), INSTALLED);
-}
-
 // The cause is permission, so it isn't said that the contents are unknown.
 #[test]
 fn a_list_or_folder_that_cant_be_read_says_so() {
@@ -778,23 +769,19 @@ fn a_deleted_current_folder_doesnt_stop_it() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), INSTALLED);
 }
 
-// RFC 0003, "A storyboard folder beside the target is still there after the install".
+// Only the skill's own folder is written to (§24).
 #[test]
-fn the_old_skill_stays_and_is_named_after_every_outcome() {
-    let home = Temp::new("old-skill");
-    home.write(".claude/skills/storyboard/SKILL.md", "Old.\n");
-    let old = home.path().join(".claude/skills/storyboard");
-    let before = snapshot(&old);
-    let noted = |said: &str| format!("{said}\n{OLD_SKILL}\n");
-    assert_eq!(install(&home, FIRST).unwrap(), noted(INSTALLED));
-    assert_eq!(install(&home, FIRST).unwrap(), noted(CURRENT));
-    assert_eq!(install(&home, SECOND).unwrap(), noted(UPDATED));
+fn a_neighbouring_skill_is_untouched_after_every_outcome() {
+    let home = Temp::new("neighbour");
+    home.write(".claude/skills/other/SKILL.md", "Other.\n");
+    let other = home.path().join(".claude/skills/other");
+    let before = snapshot(&other);
+    assert_eq!(install(&home, FIRST).unwrap(), INSTALLED);
+    assert_eq!(install(&home, FIRST).unwrap(), CURRENT);
+    assert_eq!(install(&home, SECOND).unwrap(), UPDATED);
     put(&home, "SKILL.md", "Mine.\n");
-    assert_eq!(
-        install(&home, SECOND).unwrap_err(),
-        format!("{}\n\n{OLD_SKILL}", edited(&["SKILL.md"]))
-    );
-    assert_eq!(snapshot(&old), before);
+    assert_eq!(install(&home, SECOND).unwrap_err(), edited(&["SKILL.md"]));
+    assert_eq!(snapshot(&other), before);
 }
 
 // `HOME` is read as written. Nothing asks the system where the home folder is (§24).

@@ -127,31 +127,86 @@ fn one_folder_left_out_keeps_its_instruction_on_the_same_item() {
     );
 }
 
-// The skill keeps its logs and hand-over page in these, so they aren't code.
+// The skill keeps its logs and hand-over page in this one, in any case, so it isn't code.
 #[test]
-fn the_skills_own_folders_are_left_out_and_named() {
+fn the_skills_own_folder_is_left_out_and_named() {
     let w = World::new("skill");
     w.git_init();
     w.write("DECISIONS.md", DECISIONS);
     w.write("src/a.py", "x = 1\n");
-    w.write("precedent/log.md", "notes\n");
-    w.write("StoryBoard/page.html", "<p>\n");
+    w.write("Precedent/log.md", "notes\n");
     w.write("precedents/a.py", "x = 1\n");
     let ran = w.init();
     ok(&ran);
     says(
         &ran,
-        "Left out StoryBoard and precedent, because they hold precedent's own notes, not code.\n",
-    );
-    says(
-        &ran,
-        "Add any of these to precedent.toml if you want them checked.\n",
+        "  - Left out Precedent, because it holds precedent's own notes, not code.\n    Add it to precedent.toml if you want it checked.\n",
     );
     let toml = w.read("precedent.toml");
     assert!(
         toml.contains("\ncode = [\"precedents\", \"src\"]\n"),
         "{toml}"
     );
+}
+
+const TOP_FILES: &str =
+    "files at the top aren't listed. code = [\".\"] checks them, the README included\n";
+const NO_CODE_YET: &str = "add it to precedent.toml when you have it\n";
+
+// §23: with no code folder, files at the top would otherwise pass `check` unread.
+#[test]
+fn a_flat_repo_is_told_its_files_at_the_top_are_not_listed() {
+    for git in [true, false] {
+        let w = World::new(if git { "flat" } else { "flatnogit" });
+        if git {
+            w.git_init();
+        }
+        w.write("DECISIONS.md", DECISIONS);
+        w.write("app.py", "x = 1\n");
+        w.write("test_app.py", "x = 2\n");
+        let ran = w.init();
+        ok(&ran);
+        says(&ran, TOP_FILES);
+        assert!(!ran.out.contains(NO_CODE_YET), "{}", ran.both());
+        let toml = w.read("precedent.toml");
+        assert!(toml.contains("\n# code = [\"src\"]\n"), "{toml}");
+        // What the hint says to write works.
+        w.write(
+            "precedent.toml",
+            toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+        );
+        check_passes(&w);
+    }
+}
+
+#[test]
+fn a_repo_with_a_code_folder_hears_nothing_about_its_files_at_the_top() {
+    let w = World::new("topandfolder");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("src/a.py", "x = 1\n");
+    w.write("app.py", "x = 1\n");
+    let ran = w.init();
+    ok(&ran);
+    assert!(!ran.out.contains("files at the top"), "{}", ran.both());
+    assert!(!ran.out.contains("a code folder"), "{}", ran.both());
+}
+
+// Records, hidden files and what git ignores aren't code waiting to be read.
+#[test]
+fn records_hidden_and_ignored_files_at_the_top_are_not_counted() {
+    let w = World::new("onlyrecords");
+    w.git_init();
+    w.write("product.md", "# Product\n");
+    w.write("DECISIONS.md", DECISIONS);
+    w.write(".gitignore", "local.py\n");
+    w.write("local.py", "x = 1\n");
+    w.write("docs/guide.md", "Read me.\n");
+    std::os::unix::fs::symlink("docs", w.repo().join("linked")).unwrap();
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, NO_CODE_YET);
+    assert!(!ran.out.contains("files at the top"), "{}", ran.both());
 }
 
 #[test]

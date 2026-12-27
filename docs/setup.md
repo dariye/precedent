@@ -70,6 +70,41 @@ The hook needs `precedent` on your PATH. If it isn't there, or the branch has no
 
 The hook is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
 
+### With pre-commit, lefthook or husky
+
+These tools run the hooks from their own config. When pre-commit or lefthook installs its hooks again, `init`'s block is gone without a word, and `init` leaves husky's hooks alone. So have the tool run `precedent check`.
+
+pre-commit, in `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: precedent
+        name: precedent check
+        entry: precedent check
+        language: system
+        pass_filenames: false
+        always_run: true
+```
+
+lefthook, in `lefthook.yml`:
+
+```yaml
+pre-commit:
+  commands:
+    precedent:
+      run: precedent check
+```
+
+husky, a line in `.husky/pre-commit`:
+
+```sh
+precedent check
+```
+
+Unlike `init`'s block, these stop the commit when `precedent` isn't installed.
+
 ## Write a decision and cite it
 
 A decision says what was chosen and why. Add one to `DECISIONS.md`:
@@ -146,7 +181,7 @@ What this branch changed cites no other decision.
 
 ## Run it in CI
 
-Save it as `.github/workflows/precedent.yml`. It runs `precedent check`, and on pull requests prints `precedent impact` in the log and on the summary page. That step never fails the job.
+Save it as `.github/workflows/precedent.yml`. It runs `precedent check`, and on pull requests prints `precedent impact` in the log and on the summary page. That step never fails the job. It installs one release, so a newer one can't change your results until you change the version in the address.
 
 ```yaml
 name: precedent
@@ -172,7 +207,7 @@ jobs:
           fetch-depth: 0
       - name: Install precedent
         run: |
-          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.1.1/precedent-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: List what to reread
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -201,6 +236,6 @@ To undo `init`, delete `precedent.toml` and the block marked `precedent` in your
 
 ## Optional
 
-**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.0` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
+**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.1` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
 
 **Track tasks.** `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git. If `bd` is missing, it prints the command that installs it.
