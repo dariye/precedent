@@ -778,6 +778,31 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
+        "This skill needs the `precedent` command.",
+        "the skill says at the top what it needs",
+    ),
+    (
+        "SKILL.md",
+        "tell the user how to get it: `cargo install precedent --locked`, `brew install dariye/tap/precedent`, or another way at https://github.com/dariye/precedent#install.",
+        "the skill says where the command comes from",
+    ),
+    (
+        "SKILL.md",
+        "The packages named `precedent` on npm and PyPI are something else.",
+        "a guessed package is never installed",
+    ),
+    (
+        "SKILL.md",
+        "propose the one or two places in the code where someone might undo it, and a test that is already there if it would fail when they do.",
+        "`decide` proposes where to cite",
+    ),
+    (
+        "SKILL.md",
+        "Add only what the user accepts, each with its reason,",
+        "`decide` cites only what the user accepts",
+    ),
+    (
+        "SKILL.md",
         "What the user drops goes on a list, so it isn't asked again.",
         "the job says that drops are kept",
     ),

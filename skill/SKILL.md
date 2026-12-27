@@ -15,10 +15,12 @@ Turn an idea into rules an agent can build from, and keep them true as the produ
 
 The `precedent` command gives the facts and you supply the judgement. Don't count or parse by hand what it reports. `precedent check --strict` fails on warnings too. This skill is for precedent 0.1.0. Below, `N` is a decision's number.
 
+This skill needs the `precedent` command. Step 2 below says where to get it.
+
 ## Start here
 
 1. Look for `precedent.toml` in this folder, then in each folder above it up to the top of the git repo. Work from the first folder that has one.
-2. Run `precedent --version`. If precedent isn't installed, stop and say that the Install section of precedent's README tells how to get it. If the version isn't 0.1.0, tell the user to update the older one: precedent itself, or the skill, with `precedent skill install` or the way they installed it. If the skill is the newer one and no newer precedent is out yet, say so and go on. Don't install or update precedent or its skill yourself. Tell the user the command.
+2. Run `precedent --version`. If precedent isn't installed, stop and tell the user how to get it: `cargo install precedent --locked`, `brew install dariye/tap/precedent`, or another way at https://github.com/dariye/precedent#install. The packages named `precedent` on npm and PyPI are something else. If the version isn't 0.1.0, tell the user to update the older one: precedent itself, or the skill, with `precedent skill install` or the way they installed it. If the skill is the newer one and no newer precedent is out yet, say so and go on. Don't install or update precedent or its skill yourself. Tell the user the command.
 3. If none of those folders has one, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. It writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`. It never replaces a file. Say that the hook runs on every commit, and that deleting the block marked `precedent` in it undoes it. Run `precedent init` only on a yes. Read what it prints.
 4. Run `precedent status --json`. If it fails, show its message and fix that first. Don't run `precedent init` to get past it.
 
@@ -87,7 +89,8 @@ Get the decisions out of a project that already exists: `references/adopt.md`. W
 3. Write the entry (`references/formats.md`). Cite it on each rule it supports and remove that rule's `**Proposed**`. If no test could show it, add a `**No test:**` line with the reason.
 4. With beads: use the question's bead, or make one with `bd create "<question>" --type decision`. Put the options and reasons on it, close it once decided, and name its id in the entry.
 5. If it changes an earlier decision, rewrite that entry instead of adding one (see "Always"). If it contradicts a rule or decision, say which, once. Then do what the user says.
-6. Run `precedent check`.
+6. Where there is code, propose the one or two places in the code where someone might undo it, and a test that is already there if it would fail when they do. Add only what the user accepts, each with its reason, as "Cite" in `references/adopt.md` says.
+7. Run `precedent check`.
 
 ### rfc <idea>
 
