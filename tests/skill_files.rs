@@ -264,7 +264,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/formats.md",
-        "Unless you are deciding for the user, the reason is theirs, in their words, with nothing added, and is left out when they gave none",
+        "Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to. With none of these, leave it out",
         "a user's reason isn't embellished",
     ),
     (
@@ -360,6 +360,21 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/formats.md",
+        "one they haven't seen never goes in",
+        "a reason the user never saw isn't theirs",
+    ),
+    (
+        "references/guide.md",
+        "On a yes, show them the entries you already decided for that goal too.",
+        "naming the guide late hides nothing decided before",
+    ),
+    (
+        "references/decide.md",
+        "Before a goal counts as reached, show the user these (`references/guide.md`).",
+        "what was decided in the user's place is seen without a guide",
+    ),
+    (
+        "references/formats.md",
         "When asked to decide in their place, write your own reason and refused options.",
         "an agent that decides gives its reasons",
     ),
@@ -420,7 +435,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/guide.md",
-        "Before the goal counts as reached, show the user every entry and accepted RFC that says `by the guide` and not `kept by the user`",
+        "Before the goal counts as reached, show the user every entry that says `by the guide` or `by an agent the user asked to decide`, and every accepted RFC that says `by the guide`, unless it says `kept by the user`",
         "the user is shown every decision the guide made",
     ),
     (
@@ -430,7 +445,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/guide.md",
-        "You are the guide only if that line is there and you were started as the one it names.",
+        "You are the guide only if that line is there and it names you: you were started as that one, or the user named you in this session.",
         "an agent knows whether it is the guide",
     ),
     (

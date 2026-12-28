@@ -11,6 +11,8 @@ Released 2026-12-28.
 - With no job named, the skill suggests a review and a hand-over page only when the rules file names a goal.
 - A decision you state and ask to have written down is written without a second yes. The skill asks only for what is missing, never fills in a reason, and adds nothing to one you gave. It still restates and waits when the choice was its own, when it had to guess, or when it changes or contradicts a decision.
 - Asked to decide, the agent marks each entry as an agent's and doesn't take the guide role. When your words cover a whole goal, it offers the `**Guide:**` line once.
+- Before a goal counts as reached, the skill tells the agent to show you what was decided in your place and you haven't kept, `by the guide` or `by an agent the user asked to decide`.
+- A reason the agent suggested goes in your decision only when you saw it and said yes to it.
 
 ## 0.1.2
 
