@@ -830,7 +830,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/next.md",
-        "The goal is reached or near, there is no `**Guide:**` line, and entries or accepted RFCs `by an agent the user asked to decide` aren't `kept by the user`, or an entry holds `An agent added the reason:`: show the user those (`references/guide.md`).",
+        "The goal is reached or near, there is no `**Guide:**` line, and entries or accepted RFCs `by an agent the user asked to decide` aren't `kept by the user`, or an entry holds `An agent added the reason:` or `An agent added the detail:`: show the user those (`references/guide.md`).",
         "the look comes up without a guide line",
     ),
     (
@@ -1140,7 +1140,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/formats.md",
-        "Mark a detail you add to their entry the same way.",
+        "Mark a detail you add to their entry `An agent added the detail:`.",
         "a detail an agent adds is marked",
     ),
     (
@@ -1165,23 +1165,28 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/guide.md",
-        "and every line marked `An agent added the reason:`",
+        "and every line marked `An agent added the reason:` or `An agent added the detail:`",
         "the user's look covers marked reasons",
     ),
     (
         "references/guide.md",
-        "In a marked line it goes before the colon: `An agent added the reason, kept by the user 2026-03-12:`.",
+        "In a marked line it goes before the colon: `An agent added the reason, kept by the user 2026-03-12:`, or `An agent added the detail, kept by the user 2026-03-12:`.",
         "a kept mark isn't shown again",
     ),
     (
         "references/handoff.md",
-        "That takes in each line marked `An agent added the reason:`.",
+        "That takes in each line marked `An agent added the reason:` or `An agent added the detail:`.",
         "a builder waits for the look at marked reasons",
     ),
     (
         "references/setup.md",
         "With `precedent init --ci` it also writes a GitHub Actions workflow that runs the check, and without `--ci` it writes none.",
         "the user hears of the workflow before they say yes",
+    ),
+    (
+        "references/formats.md",
+        "A kept detail reads `An agent added the detail, kept by the user 2026-03-20:`.",
+        "a kept detail isn't shown again",
     ),
 ];
 

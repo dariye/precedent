@@ -27,7 +27,7 @@ Rules for the builder:
 - Settle how the code does something in the code. Stop for the four things that always go to the user: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo. Ask the user about those. A public step the project's own docs let agents do, such as a release, needn't stop you.
 - Stop too for a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. Ask the guide the rules file names about that, or the user when there is none. Don't guess. The exact words of a message, and how the code is split into files, are details unless a rule names them or another program reads them. Go on with the work that doesn't depend on the answer.
 - Add no decision without a yes from the user, that guide or someone the user asked to decide.
-- The goal isn't reached until the user has looked at what was decided in their place: by the guide, or by an agent the user asked to decide. That takes in each line marked `An agent added the reason:`.
+- The goal isn't reached until the user has looked at what was decided in their place: by the guide, or by an agent the user asked to decide. That takes in each line marked `An agent added the reason:` or `An agent added the detail:`.
 - Cite a decision in the code only where someone might otherwise undo it by mistake, with the reason beside it. Code that cites nothing is normal.
 - A test that shows a decision cites it, so `precedent coverage` can count it.
 - Before you hand over, run `precedent impact`. Check every place in the first list, and compare your change with every decision in the second. The reviewer does the same.
