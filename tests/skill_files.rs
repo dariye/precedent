@@ -825,8 +825,8 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/next.md",
-        "With no `**Guide:**` line and the goal reached or near, also name the look at entries `by an agent the user asked to decide` that aren't `kept by the user`",
-        "the look is named without a guide line",
+        "The goal is reached or near, there is no `**Guide:**` line, and entries `by an agent the user asked to decide` aren't `kept by the user`: show the user those entries (`references/guide.md`).",
+        "the look comes up without a guide line",
     ),
     (
         "references/guide.md",

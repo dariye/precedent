@@ -7,8 +7,9 @@ Say in a few lines where things stand: decisions, RFCs, open questions, what `pr
 3. Open questions: `decide`. A guide skips those marked `for the user`.
 4. No code and no rules file: `product`.
 5. A draft RFC: `rfc accept`, in a session that didn't draft it.
-6. The rules file names a goal: `review` if none that found nothing serious still counts (`references/review.md`), then `handoff` if there is no `precedent/README.md`. With no `**Guide:**` line and the goal reached or near, also name the look at entries `by an agent the user asked to decide` that aren't `kept by the user` (`references/guide.md`).
-7. An entry of the user's with no reason: `decide`. Ask once, in one question, for what is missing. An entry that says "The reason wasn't recorded." counts as answered.
-8. Otherwise say nothing is waiting, and that `continuity` compares the code with the rules.
+6. The rules file names a goal: `review` if none that found nothing serious still counts (`references/review.md`), then `handoff` if there is no `precedent/README.md`.
+7. The goal is reached or near, there is no `**Guide:**` line, and entries `by an agent the user asked to decide` aren't `kept by the user`: show the user those entries (`references/guide.md`).
+8. An entry of the user's with no reason: `decide`. Ask once, in one question, for what is missing. An entry that says "The reason wasn't recorded." counts as answered.
+9. Otherwise say nothing is waiting, and that `continuity` compares the code with the rules.
 
 An open question is a line of the rules file marked `**Proposed**` (the sentence that explains the mark isn't one) or, with beads, an open decision bead: `bd list --type decision --limit 0`.
