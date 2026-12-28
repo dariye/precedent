@@ -938,6 +938,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "Otherwise say nothing is waiting, and that `continuity` compares the code with the rules.",
         "a team with nothing waiting isn't walked on to more work",
     ),
+    (
+        "references/formats.md",
+        "use a number the decisions file has in place of 7, both times. Run `precedent check` after adding them.",
+        "the offered lines don't fail the user's commit hook",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).

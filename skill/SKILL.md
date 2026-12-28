@@ -49,7 +49,7 @@ Use the paths it gives. The file names here are the usual ones.
 - Only the user names a guide. Never name yourself, and never pass the role on.
 - Never invent a fact, or a rule nobody settled. Blank beats plausible: leave it open.
 - Don't accept an RFC this session drafted.
-- When a decision changes, rewrite its entry in place, dated that day, and every rule that relied on it, in the same change. No superseded marks or amendment notes: git keeps the history. Then run `precedent impact N` and check every place it lists.
+- When a decision changes, rewrite its entry in place, dated that day, and every rule that relied on it, in the same change. No superseded marks or amendment notes: git keeps the history. Then run `precedent impact N`, `N` being its number, and check every place it lists.
 - When you create the rules file, the RFC folder or the first code or test folder, add its line to `precedent.toml` in the same change (`precedent init` leaves it commented out). Otherwise `precedent check` passes without reading it. For the first test file beside the code, add a pattern to `tests`.
 - When a job has changed files, commit only the ones you wrote, by name. Read the diff before you commit: it holds only what you say you changed. For commits, branches, pushing, merging and releases, follow the project's own docs, such as `AGENTS.md` or `CLAUDE.md`. Never skip a git hook.
 

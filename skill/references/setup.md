@@ -14,6 +14,8 @@ If neither this folder nor one above it has a `precedent.toml`, offer to run `pr
 
 ## What the other commands give
 
+`precedent status --json` gives the facts.
+
 Fields used from it: `paths.rules`, `paths.decisions`, `paths.rfcs`, `paths.code`, `paths.tests`, `decisions`, `rfcs[].number`, `rfcs[].title`, `rfcs[].status`, `rfcs[].decisions`, `rfcs[].built`, `accepted_not_built`, `check.errors`, `check.warnings`.
 
 `precedent check --strict` fails on warnings too.

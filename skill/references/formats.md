@@ -27,7 +27,7 @@ Code and tests take a list, such as `code = ["src"]` and `tests = ["tests"]`. Wh
 
 ## A line for the project's agent file
 
-Some agents never load a skill. These two lines carry the rule for edits to them. Use the repo's own decisions file name, and leave the rest as it is.
+Some agents never load a skill. These two lines carry the rule for edits to them. Use the repo's own decisions file name, and leave the rest as it is, with one exception. `precedent check` reads `§7` as a citation even in this file, so if a folder it scans holds the file, use a number the decisions file has in place of 7, both times. Run `precedent check` after adding them.
 
 ```markdown AGENTS.md
 - Before you change a file, search it and the tests that cover it for `§`, even if you won't run them. `§7` is the entry headed `## 7.` in `DECISIONS.md`. Search the whole file for that heading and read the entry first: a long file gets cut short when you print it. If your change would undo it, leave the change out and say which entry.
