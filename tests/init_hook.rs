@@ -571,6 +571,30 @@ fn a_tracked_hook_in_a_worktree_inside_a_bare_repo_is_to_be_committed() {
     );
 }
 
+// A submodule lists its git folder as a checkout. The repo tracks a file at the same path as the
+// hook there, and the hook is still in no commit.
+#[test]
+fn a_hook_in_a_submodules_git_folder_is_not_said_to_need_a_commit() {
+    let w = repo("submodulehook");
+    write_hook(&w.repo().join("hooks/pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    let outer = w.root.join("outer");
+    fs::create_dir(&outer).unwrap();
+    w.git_in(&outer, &["init", "-q", "-b", "trunk"]);
+    w.keep_still(&outer);
+    let from = w.repo().display().to_string();
+    let allow = "protocol.file.allow=always";
+    w.git_in(
+        &outer,
+        &["-c", allow, "submodule", "add", "-q", &from, "sub"],
+    );
+    let ran = w.precedent_in(&outer.join("sub"), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(ran.out.contains("runs precedent check"), "{}", ran.both());
+    assert!(!ran.out.contains("others get it"), "{}", ran.both());
+}
+
 // A hook runs with these set. Following them would put the hook in some other repo.
 #[test]
 fn variables_left_by_a_hook_do_not_point_init_at_another_repo() {

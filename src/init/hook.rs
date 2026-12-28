@@ -478,7 +478,9 @@ fn to_commit(repo: &Repo, path: &Path, name: &str) -> Option<String> {
         .max_by_key(|root| root.components().count())?;
     // Git's own files are in no commit. A checkout can still sit inside git's folder, as a worktree
     // of a bare repo may, and its files are.
-    if real(&repo.common).is_some_and(|git| folder.starts_with(&git) && !holder.starts_with(&git)) {
+    if real(&repo.common)
+        .is_some_and(|git| folder.starts_with(&git) && (holder == git || !holder.starts_with(&git)))
+    {
         return None;
     }
     let file = folder.strip_prefix(&holder).ok()?.join(path.file_name()?);
