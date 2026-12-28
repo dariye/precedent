@@ -175,6 +175,23 @@ fn a_file_staged_and_then_deleted_is_still_checked() {
     caught(&leak_check(&t, &["--staged"]), "a.txt");
 }
 
+/// A file that starts as text is read to its end, whatever bytes come later. GNU grep stops
+/// showing matches after a zero byte unless it is told the file is text.
+#[test]
+fn a_secret_after_a_zero_byte_far_into_a_text_file_is_caught() {
+    let t = repo("leak-late-zero");
+    let mut text = "nothing to see\n".repeat(5_000).into_bytes();
+    text.extend_from_slice(b"\0\0\n");
+    text.extend_from_slice(format!("{}\n", made_up("ghp_")).as_bytes());
+    t.write("a.txt", text);
+    git(&t, &["add", "-A"]);
+    for args in [&[][..], &["--staged"]] {
+        let ran = leak_check(&t, args);
+        assert_eq!(ran.code, 1, "{}", ran.all);
+        assert!(ran.all.contains("a.txt:5002:"), "{}", ran.all);
+    }
+}
+
 #[test]
 fn names_with_spaces_and_letters_outside_ascii_are_read() {
     let t = repo("leak-names");
