@@ -395,7 +395,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/next.md",
-        "or an entry of the user's with no reason: `decide`. Ask once for what is missing.",
+        "An entry of the user's with no reason: `decide`. Ask once, in one question, for what is missing.",
         "a missing reason comes up, and is asked for once",
     ),
     (
@@ -804,9 +804,39 @@ const RULES: &[(&str, &str, &str)] = &[
         "missing reasons are asked for once",
     ),
     (
-        "references/adopt.md",
-        "An option nobody chose isn't refused until the user says so.",
+        "references/formats.md",
+        "An option nobody chose isn't refused until the user says so, even one you suggested and they passed over.",
         "nothing is called refused that the user didn't refuse",
+    ),
+    (
+        "references/formats.md",
+        "One in the line they said yes to, as with an RFC, counts as said.",
+        "a yes to a line covers what it refuses",
+    ),
+    (
+        "references/formats.md",
+        "When asked to decide in their place, and as the guide, the refused options are yours.",
+        "a decider records what it refused",
+    ),
+    (
+        "references/formats.md",
+        "Otherwise record no refused option.",
+        "a refused option is left out by default",
+    ),
+    (
+        "references/next.md",
+        "With no `**Guide:**` line and the goal reached or near, also name the look at entries `by an agent the user asked to decide` that aren't `kept by the user`",
+        "the look is named without a guide line",
+    ),
+    (
+        "references/guide.md",
+        "With or without the line, the look before the goal counts as reached, below, covers your entries.",
+        "an asked agent's entries are looked at",
+    ),
+    (
+        "references/handoff.md",
+        "The goal isn't reached until the user has looked at what was decided in their place",
+        "a builder waits for the look",
     ),
     (
         "references/adopt.md",
