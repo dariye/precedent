@@ -2,7 +2,7 @@
 
 ## 0.1.5
 
-Released 2026-12-28.
+Released 2026-12-29.
 
 - CI is now something you ask for. `precedent init --ci` writes `.github/workflows/precedent.yml`, which runs `check` on GitHub Actions and prints `impact` on pull requests. Without the flag, `init` writes no workflow. It never writes over a file or through a link, and writes nothing when a workflow already runs `precedent check`.
 - The job in that workflow, and in [Set up](docs/setup.md), is called `precedent`, not `check`. If your branch rules require the job by its name, change them when you take the new one.
