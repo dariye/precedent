@@ -66,6 +66,7 @@ fn committed_folder(w: &World, settings: impl Fn(&Path)) -> PathBuf {
     let made = w.root.join("made");
     fs::create_dir(&made).unwrap();
     w.git_in(&made, &["init", "-q", "-b", "trunk"]);
+    w.keep_still(&made);
     fs::write(made.join(".gitignore"), "*.tmp\n").unwrap();
     commit(w, &made);
     settings(&made);

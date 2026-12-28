@@ -549,6 +549,7 @@ fn a_change_inside_a_submodule_is_not_one_that_was_left_unstaged() {
     let sub = w.repo().join("lib");
     fs::create_dir(&sub).unwrap();
     w.git_in(&sub, &["init", "-q", "-b", "trunk"]);
+    w.keep_still(&sub);
     fs::write(sub.join("m.py"), "y = 1\n").unwrap();
     w.git_in(&sub, &["add", "-A"]);
     w.git_in(&sub, &["commit", "-q", "-m", "start"]);
