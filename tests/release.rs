@@ -291,3 +291,163 @@ fn an_unclear_answer_from_crates_io_stops_the_release_job() {
     assert!(!passed && !publishes, "{said}");
     assert!(said.contains("503"), "{said}");
 }
+
+/// Each `run: |` script in a file, without its indent.
+fn scripts(text: &str) -> Vec<String> {
+    let indent = |l: &str| l.len() - l.trim_start().len();
+    let mut found = Vec::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.trim() != "run: |" {
+            continue;
+        }
+        let mut script = String::new();
+        while let Some(next) = lines.peek() {
+            if !next.trim().is_empty() && indent(next) <= indent(line) {
+                break;
+            }
+            let next = lines.next().unwrap();
+            script.push_str(next.get(indent(line) + 2..).unwrap_or_default());
+            script.push('\n');
+        }
+        found.push(script);
+    }
+    found
+}
+
+/// Runs one step as GitHub does, with stand-ins that print what a hostile repo could put in the
+/// output and exit with `code`. Returns how it ended, what went to the log and to the summary.
+fn step(script: &str, code: i32) -> (i32, String, String) {
+    let dir = Temp::new("step");
+    let stand_in = format!(
+        "#!/bin/sh\nprintf '%s\\n' '::error::spoof' '````' '::warning::spoof'\nexit {code}\n"
+    );
+    for name in ["cargo", "precedent"] {
+        dir.write(&format!("bin/{name}"), &stand_in);
+        let path = dir.path().join("bin").join(name);
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    dir.write("summary", "");
+    let path = format!(
+        "{}:{}",
+        dir.path().join("bin").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let out = Command::new("bash")
+        .args(["-e", "-c", script])
+        .current_dir(dir.path())
+        .env("PATH", path)
+        .env("GITHUB_STEP_SUMMARY", dir.path().join("summary"))
+        .output()
+        .unwrap();
+    (
+        out.status.code().unwrap(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        fs::read_to_string(dir.path().join("summary")).unwrap(),
+    )
+}
+
+/// What `check` and `impact` print holds names from the repo, so CI reads no command in it. The
+/// workflow here and the one in the docs are the same in this.
+#[test]
+fn ci_reads_no_command_in_what_precedent_prints() {
+    let workflow = repo_file(".github/workflows/precedent.yml");
+    let docs = repo_file("docs/setup.md");
+    let docs = docs.split("```yaml\nname: precedent\n").nth(1).unwrap();
+    let docs = docs.split("\n```\n").next().unwrap();
+    for (name, text) in [
+        ("precedent.yml", workflow.as_str()),
+        ("docs/setup.md", docs),
+    ] {
+        let steps: Vec<String> = scripts(text)
+            .into_iter()
+            .filter(|s| s.contains(" impact") || s.contains(" check"))
+            .collect();
+        assert_eq!(steps.len(), 2, "{name}: {steps:?}");
+        for script in &steps {
+            let impact = script.contains(" impact");
+            for code in [0, 1] {
+                let (ended, log, summary) = step(script, code);
+                // Listing what to reread never fails the job, and the check still does.
+                assert_eq!(ended, if impact { 0 } else { code }, "{name}: {script}");
+                let lines: Vec<&str> = log.lines().collect();
+                let token = lines[0]
+                    .strip_prefix("::stop-commands::")
+                    .unwrap_or_else(|| panic!("{name} starts with no stop: {log}"));
+                assert!(token.len() >= 32, "{name}: {token}");
+                assert_eq!(*lines.last().unwrap(), format!("::{token}::"), "{name}");
+                assert!(!summary.contains(token), "{name}: {summary}");
+                if impact {
+                    assert!(summary.starts_with("`````text\n"), "{name}: {summary}");
+                    assert!(summary.ends_with("\n`````\n"), "{name}: {summary}");
+                }
+            }
+        }
+    }
+}
+
+/// The jobs of a workflow, by name, each with its lines.
+fn jobs(text: &str) -> Vec<(String, String)> {
+    let under = block(text, "jobs:");
+    let names: Vec<&str> = under
+        .iter()
+        .filter(|l| l.starts_with("  ") && !l.starts_with("   ") && l.ends_with(':'))
+        .map(String::as_str)
+        .collect();
+    names
+        .iter()
+        .map(|header| {
+            let name = header.trim().trim_end_matches(':').to_string();
+            (name, block(text, header).join("\n"))
+        })
+        .collect()
+}
+
+/// A token that stands for this repo goes to the job that signs the release's files and the one
+/// that publishes the crate. Neither builds anything.
+#[test]
+fn only_the_jobs_that_sign_and_publish_can_get_an_identity_token() {
+    let mut with = Vec::new();
+    for (name, text) in workflows() {
+        let before_jobs = text.split("\njobs:\n").next().unwrap();
+        assert!(!before_jobs.contains("id-token"), "{name}: {before_jobs}");
+        for (job, lines) in jobs(&text) {
+            if lines.contains("id-token") {
+                with.push(format!("{name} {job}"));
+            }
+        }
+    }
+    assert_eq!(
+        with,
+        [
+            "publish-crates.yml publish",
+            "release.yml host",
+            "release.yml custom-publish-crates",
+        ]
+    );
+}
+
+/// The archives and the install script are signed where they are collected, so a person can check
+/// that GitHub built what they downloaded.
+#[test]
+fn a_release_attests_its_files() {
+    let workflow = repo_file(".github/workflows/release.yml");
+    let host = block(&workflow, "  host:").join("\n");
+    assert!(host.contains("uses: actions/attest@"), "{host}");
+    assert!(host.contains("\"attestations\": \"write\""), "{host}");
+}
+
+// Publishing compiles every dependency unless it is told not to, with the token at hand.
+#[test]
+fn the_crate_is_built_apart_from_the_token_that_publishes_it() {
+    let workflow = repo_file(".github/workflows/publish-crates.yml");
+    let verify = block(&workflow, "  verify:").join("\n");
+    assert!(verify.contains("cargo package --locked"), "{verify}");
+    assert!(!verify.contains("id-token"), "{verify}");
+    let publish = block(&workflow, "  publish:").join("\n");
+    assert!(publish.contains("needs: verify"), "{publish}");
+    assert!(
+        publish.contains("cargo publish --locked --no-verify"),
+        "{publish}"
+    );
+}

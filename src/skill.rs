@@ -1,6 +1,6 @@
 //! `skill install`: puts the bundled skill in the home folder, without writing over anything (§24).
 
-use crate::style::{COMMAND, GOOD, HEADING, paint};
+use crate::style::{COMMAND, GOOD, HEADING, paint, visible};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,6 +48,8 @@ const START: &str = "SKILL.md";
 /// The list of what the last install wrote, in the skill's folder.
 const LIST: &str = ".installed.json";
 const AGAIN: &str = "then run precedent skill install again.";
+/// How many files that aren't the skill's are named before the rest are counted.
+const NAMED: usize = 10;
 
 /// Each file the last install wrote, with the SHA-256 of what it wrote.
 #[derive(Deserialize, Serialize)]
@@ -226,6 +228,52 @@ impl Target<'_> {
                 _ => false,
             }
         })
+    }
+
+    /// What is under `folder` that isn't a file of the skill. Links aren't followed, and a folder
+    /// that can't be read is named rather than stopping anything.
+    fn others(&self, folder: &Path, wanted: &Wanted, found: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(folder) else {
+            found.push(format!("{}/ (can't be read)", self.shown(folder)));
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                self.others(&path, wanted, found);
+                continue;
+            }
+            // On a Mac a name that differs only by letter case is the skill's own file.
+            let ours = wanted.keys().any(|file| {
+                let kept = self.folder.join(file);
+                path == kept || same_file(&path, &kept)
+            });
+            if !ours && entry.file_name() != ".DS_Store" && path != self.folder.join(LIST) {
+                found.push(self.shown(&path));
+            }
+        }
+    }
+
+    /// Names what is in the skill's folder and isn't part of the skill, or nothing. It is left as
+    /// it is, and an agent may still read it, so the user should know it is there.
+    fn left_alone(&self, wanted: &Wanted) -> String {
+        let mut found = Vec::new();
+        self.others(&self.folder, wanted, &mut found);
+        if found.is_empty() {
+            return String::new();
+        }
+        found.sort();
+        let more = found.len().saturating_sub(NAMED);
+        found.truncate(NAMED);
+        let mut lines: Vec<String> = found.iter().map(|path| visible(path)).collect();
+        if more > 0 {
+            lines.push(format!("and {more} more"));
+        }
+        format!(
+            "\n{}\n  {}\n",
+            paint(HEADING, "Not part of the skill, and left alone"),
+            lines.join("\n  ")
+        )
     }
 
     /// What is in the way above the skill: a file where a folder belongs, or a link to nothing.
@@ -452,12 +500,14 @@ impl Target<'_> {
                 paint(COMMAND, "npx skills add dariye/precedent")
             )),
             Ok(true) => Ok(format!(
-                "{} Updated the precedent skill in {folder}.\n",
-                paint(GOOD, "✓")
+                "{} Updated the precedent skill in {folder}.\n{}",
+                paint(GOOD, "✓"),
+                self.left_alone(wanted)
             )),
             Ok(false) => Ok(format!(
-                "{} The precedent skill is already installed and up to date.\n",
-                paint(GOOD, "✓")
+                "{} The precedent skill is already installed and up to date.\n{}",
+                paint(GOOD, "✓"),
+                self.left_alone(wanted)
             )),
         }
     }

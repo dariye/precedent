@@ -50,6 +50,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `check` prints how many citations it found under each path it scanned (§22).
 - Every finding points at a file, and a line where there is one, and says how to fix it (§18).
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
+- precedent runs git so that a repo's own git settings can't run a program or fetch anything (§7).
 - The CLI never changes or removes a decision, and never edits a rule. From 0.2 it may add a decision (§7).
 - Beads is optional. A bead id is plain text to the CLI, never looked up and never reported. `init --beads` sets beads up with its files kept out of git and no agent files written, does nothing when `.beads` exists, and prints the install command when `bd` is missing. The skill offers to run that command (§14).
 - `init` never replaces or deletes a file. The one file it adds to is a git hook that is already there. It prints what it wrote, what it left alone and why, and what to do next. A second run changes nothing (§23).
@@ -65,7 +66,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - Inside git's own folder or a bare repo, `init` writes nothing. In a worktree of a bare repo, `init --beads` says there is no main checkout and leaves beads alone (§23).
 - `init` exits with code 0 when it finished, 1 when `bd` failed and 2 when it couldn't run or couldn't write (§23).
 - `init` prints the commands to run in CI. From a release after 0.1, it writes `.github/workflows/precedent.yml` for a repo with a `.github` folder or a GitHub remote, and never edits another workflow (§23).
-- `skill install` takes no flags. It writes the skill to `.claude/skills/precedent` in the home folder of whoever runs it, where Claude Code looks (§24).
+- `skill install` takes no flags. It writes the skill to `.claude/skills/precedent` in the home folder of whoever runs it, where Claude Code looks. It names files in the skill's folder that aren't part of the skill, and leaves them alone (§24).
 - precedent supports every agent. For any agent other than Claude Code, and for anyone who prefers it, the skill is installed with `npx skills add dariye/precedent` (§24).
 - The skill's files carry the version they are written for. The binary bundles the files as they are in the repo. `npx skills add` takes them from main, so the version on main goes up only in the change that is released next, and the skill there never needs a command that isn't released or about to be. Installing again with `skill install` replaces the files nobody edited. At an edited file, a file of the user's own where a new one belongs, or a link where one of the skill's files or folders goes, it stops, changes nothing, names what is in the way and says what to do. It exits with 0 when the skill is installed and current, and 2 otherwise (§24).
 - The skill covers interviewing for a new product, settling one decision, writing an RFC and classifying it, accepting one, a fresh reader's review of the rules against each other, comparing code with the rules, handing over to a builder, the loop that repeats until the product is ready to build, and `adopt`, which gets the decisions out of a project that already exists (§24).
@@ -104,6 +105,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - `skill install`: install the matching skill, `precedent` (§17, §24).
 
 Every command prints the same words and layout in a terminal, a pipe and CI. Colour shows only in a terminal, never when `NO_COLOR` is set and not empty, and never carries meaning on its own. `status --json` is never coloured (§27).
+
+Text that comes from the repo, such as names, titles and messages from git, is shown as text: control characters are shown as escapes, and it can't start a CI workflow command. JSON is unchanged (§27).
 
 ## Sharing
 

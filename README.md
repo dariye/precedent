@@ -63,6 +63,8 @@ cargo install precedent --locked
 - Homebrew: `brew install dariye/tap/precedent`
 - mise: `mise use -g github:dariye/precedent`
 
+From 0.1.2, GitHub attests each release file. To check that GitHub built one you downloaded, run `gh attestation verify <file> --repo dariye/precedent`.
+
 From source:
 
 ```sh
@@ -94,6 +96,8 @@ npx skills add dariye/precedent
 This adds it to the current project. Use `-g` for all your projects. It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and [other agents](https://skills.sh/docs).
 
 `npx skills` is another tool. It needs Node.js 22.20 or newer, and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. For Claude Code without Node, run `precedent skill install` and type `/precedent`.
+
+The skill comes only from `precedent skill install` or `npx skills add dariye/precedent`. A skill named precedent under another owner isn't this one. The skill holds no scripts and never tells an agent to fetch one and run it.
 
 Then ask:
 

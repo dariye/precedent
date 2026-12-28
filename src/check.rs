@@ -4,7 +4,7 @@ use crate::citations::Cited;
 use crate::records::{Decision, Status};
 use crate::repo::{Kind, Repo, Rfc, RfcFolder};
 use crate::report::count;
-use crate::style::{BAD, COMMAND, GOOD, HEADING, QUIET, WARNING, paint};
+use crate::style::{BAD, COMMAND, GOOD, HEADING, QUIET, WARNING, WIDEST, paint, visible};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -61,13 +61,14 @@ impl Report {
                 Some(line) => format!("{}:{line}:", f.file),
                 None => format!("{}:", f.file),
             };
+            // The problem and the fix name files and values from the repo.
             out.push_str(&format!(
                 "{} {} {}\n  {}  {}\n",
-                paint(HEADING, at),
+                paint(HEADING, visible(&at)),
                 paint(style, level),
-                f.problem,
+                visible(&f.problem),
                 paint(COMMAND, "fix"),
-                f.fix
+                visible(&f.fix)
             ));
         }
         if !self.findings.is_empty() {
@@ -356,7 +357,7 @@ fn scanned(repo: &Repo) -> Vec<String> {
     let mut rows = Vec::new();
     let mut row = |path: &str, citations, holds| {
         rows.push(Scanned {
-            path: path.to_string(),
+            path: visible(path),
             citations,
             holds,
         });
@@ -390,7 +391,8 @@ fn scanned(repo: &Repo) -> Vec<String> {
         .iter()
         .map(|r| r.path.chars().count())
         .max()
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .min(WIDEST);
     let digits = rows
         .iter()
         .filter_map(|r| r.citations)
@@ -420,7 +422,7 @@ fn ignored(repo: &Repo) -> String {
     if repo.ignored.is_empty() {
         "Ignored nothing.".to_string()
     } else {
-        format!("Ignored {}.", repo.ignored.join(", "))
+        format!("Ignored {}.", visible(&repo.ignored.join(", ")))
     }
 }
 
@@ -450,7 +452,7 @@ fn left_out(repo: &Repo) -> String {
         parts.push(format!(
             "{} in the {} folder",
             count(n, "file"),
-            repo.rfcs_path
+            visible(&repo.rfcs_path)
         ));
     }
     let last = parts.pop().unwrap_or_default();

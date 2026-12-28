@@ -300,7 +300,8 @@ fn a_number_written_twice_counts_twice() {
 #[test]
 fn a_number_from_inside_a_range_keeps_the_range_as_written() {
     let ranges = |line: &str| -> Vec<Option<String>> {
-        find(&signed(line)).into_iter().map(|f| f.range).collect()
+        let found = find(&signed(line)).into_iter();
+        found.map(|f| f.range.map(|r| r.to_string())).collect()
     };
     let some = |text: &str| Some(signed(text));
     assert_eq!(

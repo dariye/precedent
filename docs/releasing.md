@@ -72,11 +72,17 @@ The repo has to be public first. Once `https://skills.sh/b/dariye/precedent` sho
 2. After it merges, check that the tap token hasn't expired. Then run the Release workflow from `main` with the matching tag, such as `v0.2.0`. A tag that doesn't match the version is refused. **Maintainer.**
 3. The builds, the GitHub release, the Homebrew formula and crates.io. **Automatic.**
 
+The release's files, the install script among them, are attested in the `host` job, which builds nothing. To check one, download it and run `gh attestation verify precedent-installer.sh --repo dariye/precedent`, with the file's name. Releases up to 0.1.1 have no attestations.
+
+Publishing to crates.io is two jobs in `publish-crates.yml`. `verify` builds the crate, which runs its dependencies' code, and has no token. `publish` has the token and uploads without building (`--no-verify`). If a later step fails, "Re-run failed jobs" is safe: `publish` asks crates.io again and skips a version that is already there.
+
+Any job that can get an identity token for `release.yml` could probably publish to crates.io, because the trusted publisher names no environment. Setting a release environment on the trusted publisher, and on the `publish` job, is what closes that.
+
 `npx skills add` takes the skill from `main`, which can be newer than the released command. So when the skill needs something from a newer command, raise the version in that same change, and release it next (§24).
 
 A version with a suffix, such as `0.2.0-rc.1`, is marked as a pre-release and goes to neither Homebrew nor crates.io.
 
-If a release is bad, delete the GitHub release and its tag, revert the formula in the tap, yank the version on crates.io, and release a fixed version with a higher number. By then the first token is revoked and you are signed out, so to yank, make a new token that is allowed to yank and run `cargo login`, then `cargo yank precedent --version <version>`, then `cargo logout` and revoke the token.
+If a release is bad: a ruleset on GitHub stops `v*` tags being moved or deleted, so the maintainer switches that ruleset off first, deletes the GitHub release and its tag, then switches it on again. Then revert the formula in the tap, yank the version on crates.io, and release a fixed version with a higher number. By then the first token is revoked and you are signed out, so to yank, make a new token that is allowed to yank and run `cargo login`, then `cargo yank precedent --version <version>`, then `cargo logout` and revoke the token.
 
 ## Changing the release setup
 

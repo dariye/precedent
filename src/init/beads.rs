@@ -5,6 +5,8 @@
 //! repo, with reporting off and an empty home folder that is deleted afterwards.
 
 use super::git::Git;
+use crate::git;
+use crate::style::visible;
 use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
@@ -61,7 +63,7 @@ pub fn setup(root: &Path, git: &Git) -> Beads {
     if repo.is_linked() || repo.folder().is_some() {
         return Beads::Left(format!(
             "Run precedent init --beads from the main checkout, {}, because beads keeps its files there.",
-            main.display()
+            visible(&main.display().to_string())
         ));
     }
     match run(root) {
@@ -152,6 +154,13 @@ fn run(root: &Path) -> io::Result<Output> {
             command.env_remove(&name);
         }
     }
+    // The git that bd runs gets the settings precedent's own git gets (§7).
+    command.env("GIT_CONFIG_COUNT", git::SETTINGS.len().to_string());
+    for (n, (key, value)) in git::SETTINGS.iter().enumerate() {
+        command.env(format!("GIT_CONFIG_KEY_{n}"), key);
+        command.env(format!("GIT_CONFIG_VALUE_{n}"), value);
+    }
+    command.envs(git::NO_FETCH);
     command.env("BD_DISABLE_METRICS", "1");
     for name in [
         "HOME",

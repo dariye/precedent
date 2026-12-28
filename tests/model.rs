@@ -101,7 +101,7 @@ fn every_citation_has_its_file_line_kind_and_target() {
     let got: Vec<_> = model
         .citations
         .iter()
-        .map(|c| (c.file.as_str(), c.line, c.kind, &c.cited))
+        .map(|c| (&*c.file, c.line, c.kind, &c.cited))
         .collect();
     let d = |n: &str| Cited::Decision(n.to_string());
     let own = Cited::Rfc("0001".to_string());
@@ -133,7 +133,7 @@ fn a_file_under_both_code_and_tests_is_a_test() {
         .citations
         .iter()
         .filter(|c| c.kind != Kind::Decisions)
-        .map(|c| (c.file.as_str(), c.kind))
+        .map(|c| (&*c.file, c.kind))
         .collect();
     assert_eq!(
         kinds,

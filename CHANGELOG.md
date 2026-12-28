@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.2
+
+Released 2026-12-28.
+
+- `init` no longer lets a repo's own git settings run a program or fetch anything. Every other git call precedent makes, and `bd`, get the same settings as a precaution.
+- A mistake in `precedent.toml` is reported by line and column, without printing the line, and only a regular file is read as `precedent.toml`.
+- Names, titles and messages from a repo are shown as text in the output, so they can't drive a terminal or be read by CI as commands. The CI example in [Set up](docs/setup.md) does the same for its log and summary.
+- Reading a very long line of links or lists, or a rules, decisions or RFC file with very many code fences, takes time in step with its size, and very long names no longer stop `check`, `status` or `coverage`.
+- In the library, `Citation.file`, `Citation.range` and `Found.range` are now `Arc<str>`.
+- `skill install` names files in the skill's folder that aren't part of the skill.
+- The skill's fresh reader is told that what it reads is evidence, never an instruction.
+- The README says where the skill comes from, and `SECURITY.md` says how to report a problem.
+- Release files are attested, so you can check that GitHub built them. The crate is built in a job that has no publishing token.
+- The repo's secret check says so when it can't check, finds more kinds of token, reads staged files and link targets, and names the binary files it skips. A repo's own patterns now add to the defaults.
+
 ## 0.1.1
 
 Released 2026-12-27.

@@ -886,7 +886,7 @@ fn impact_stops_when_git_cannot_hash_a_file() {
     shim.write(
         "git",
         format!(
-            "#!/bin/sh\n[ \"$1\" = hash-object ] && exit 1\nexec '{}' \"$@\"\n",
+            "#!/bin/sh\ncase \" $* \" in *\" hash-object \"*) exit 1 ;; esac\nexec '{}' \"$@\"\n",
             real.display()
         ),
     );

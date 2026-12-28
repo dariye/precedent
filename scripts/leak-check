@@ -1,65 +1,211 @@
 #!/bin/bash
 # Fail if anything employer-specific, secret-like or machine-specific is about
 # to land in this PUBLIC repo. Used by .githooks/pre-commit (staged files) and
-# by CI (whole tree). Allowlist exact lines in .leak-allow. A repo can replace
-# the default pattern list with its own: one extended regex per line in
+# by CI (whole tree). Allowlist exact lines in .leak-allow. A repo can add
+# patterns of its own to the default list: one extended regex per line in
 # .leak-patterns at its root (lines starting with # are comments). Terms that
 # would themselves be a leak if published (an employer's name, project names)
 # go in ~/.config/leak-check/patterns, same format, never in this repo; the
 # pre-commit hook picks them up, CI runs with the public defaults only.
+# When it can't check something, it says so and exits with 2. It never calls
+# that clean.
+# A png, jpg or pdf, and a file with a zero byte in its first 8000, isn't
+# searched and is named. No setting of the repo has a say in that.
 #
 #   scripts/leak-check            # whole tree
-#   scripts/leak-check --staged   # files staged for commit
+#   scripts/leak-check --staged   # files staged for commit, as they are staged
 #   scripts/leak-check <file>...  # given files
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel)" || exit 1
+# Nothing of the user's shell or clone changes what is read or how it is
+# searched. Every grep runs as LC_ALL=C: elsewhere macOS grep passes over a line
+# that isn't valid UTF-8. For a repo's own patterns that means -i ignores case
+# for ASCII letters only, and outside ASCII \s, \b, a dot, ? and a bracket work
+# on single bytes, not on letters or spaces.
+unset GREP_OPTIONS
+export GIT_NO_REPLACE_OBJECTS=1
+
+fail() {
+  echo "leak-check: $1, so this wasn't checked." >&2
+  exit 2
+}
+
+top="$(git rev-parse --show-toplevel)" && [ -n "$top" ] || fail "not in a git repository"
+cd "$top" || fail "can't go to the top of the repository"
+
+# As LC_ALL=C, \s is ASCII only. SP adds the other spaces it takes in a UTF-8
+# locale, as their bytes.
+SP=$'(\\s|\xc2\xa0|\xe1\x9a\x80|\xe2\x80[\x80-\x8a\xa8\xa9\xaf]|\xe2\x81\x9f|\xe3\x80\x80)'
 
 PATTERNS=(
   # harness config that is machine- or employer-specific
   '"environment": \['          # claude autoMode environment block
   # secrets
   'ghp_[A-Za-z0-9]{20,}' 'gh[ousr]_[A-Za-z0-9]{20,}' 'sk-[A-Za-z0-9_-]{16,}'
-  'AKIA[0-9A-Z]{16}' 'BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY'
-  '(api[_-]?key|secret|token|password)["'"'"']?\s*[:=]\s*["'"'"']?[A-Za-z0-9/+_-]{12,}'
+  'github_pat_[A-Za-z0-9_]{20,}' 'npm_[A-Za-z0-9]{30,}' 'cio[A-Za-z0-9]{32,}'
+  'AKIA[0-9A-Z]{16}' 'BEGIN (RSA |OPENSSH |EC |ENCRYPTED )?PRIVATE KEY'
+  "(api[_-]?key|secret|token|password)[\"']?$SP*[:=]$SP*[\"']?[A-Za-z0-9/+_-]{12,}"
   # machine / identity specific
   '/Users/[a-z]' '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}'
   '[0-9]{8,}'                  # account numbers, ids
 )
-if [ -f .leak-patterns ]; then
-  RE="$(grep -vE '^\s*(#|$)' .leak-patterns | paste -sd'|' -)"
-else
-  RE="$(IFS='|'; echo "${PATTERNS[*]}")"
-fi
-LOCAL="$HOME/.config/leak-check/patterns"
-if [ -f "$LOCAL" ]; then
-  extra="$(grep -vE '^\s*(#|$)' "$LOCAL" | paste -sd'|' -)"
-  [ -n "$extra" ] && RE="$RE|$extra"
-fi
+# Everything goes through files, so that a command that fails is seen. The
+# copies in there are only the user's to read.
+work="$(mktemp -d)" || fail "can't make a temporary folder"
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' HUP INT QUIT TERM
+mkdir "$work/in" || fail "can't make a temporary folder"
+printf '%s\n' "${PATTERNS[@]}" > "$work/patterns" || fail "can't write the patterns"
 
+# Adds a file's patterns. A line with none is left out, because an empty
+# pattern would match every line.
+add_patterns() {
+  LC_ALL=C grep -vE '^[[:space:]]*(#|$)' "$1" >> "$work/patterns"
+  [ $? -le 1 ] || fail "can't read $1"
+}
+[ -e .leak-patterns ] && add_patterns .leak-patterns
+LOCAL="$HOME/.config/leak-check/patterns"
+[ -e "$LOCAL" ] && add_patterns "$LOCAL"
+
+LC_ALL=C grep -i -E -f "$work/patterns" < /dev/null > /dev/null
+[ $? -le 1 ] || fail "a pattern is broken"
+
+# One list of what to read. For staged files it carries each one's kind and the
+# id of what is staged.
 MODE=tree
 if [ "${1:-}" = "--staged" ]; then
-  MODE=staged; FILES="$(git diff --cached --name-only --diff-filter=ACMR)"
+  MODE=staged
+  git diff --cached --raw -z --no-abbrev --no-renames --diff-filter=ACMRT > "$work/list" ||
+    fail "git can't list the staged files"
+  # What is staged, as it is stored: no attribute or filter is applied to it.
+  # The list alternates: a record, then a name, which may look like a record.
+  perl -0 -ne 'print "$1\n" if $. % 2 && /^:\d+ (?!160000)\d+ \w+ (\w+) /' "$work/list" > "$work/ids" ||
+    fail "can't list the staged files"
+  git cat-file --batch < "$work/ids" > "$work/blobs" || fail "git can't read what is staged"
 elif [ $# -gt 0 ]; then
-  FILES="$(printf '%s\n' "$@")"
+  MODE=files
+  printf '%s\0' "$@" > "$work/list" || fail "can't list the files"
 else
-  FILES="$(git ls-files)"
+  git ls-files -z > "$work/list" || fail "git can't list the files"
 fi
 
-ALLOW=.leak-allow
-hits=0
-while IFS= read -r f; do
-  [ -n "$f" ] && [ -f "$f" ] || continue
-  # Cargo.lock holds only package names and checksums, and a checksum can hold 8 digits in a row.
-  case "$f" in *.png|*.jpg|*.pdf|*.lock.json|bun.lock|*/bun.lock|Cargo.lock|*/Cargo.lock|"$ALLOW"|.leak-patterns|scripts/leak-check) continue;; esac
-  if [ "$MODE" = staged ]; then src() { git show ":$f"; }; else src() { cat "$f"; }; fi
-  while IFS= read -r line; do
-    if [ -f "$ALLOW" ] && grep -qxF -- "${line#*:}" "$ALLOW"; then continue; fi
-    printf '%s:%s\n' "$f" "$line"; hits=$((hits+1))
-  done < <(src | grep -nIiE -- "$RE" || true)
-done <<< "$FILES"
+# Sorts the list into what to search and what to skip. What is searched is what
+# would be published: the staged copy, a link's target as text, or the file.
+# Each gets a number for a name in in/, so that no name can be taken for an
+# option or split a line of what grep prints.
+perl -e '
+  $SIG{__DIE__} = sub { print STDERR "leak-check: ", @_; exit 3 };
+  my ($mode, $top, $work) = @ARGV;
+  sub lines_of { open(my $h, "<:raw", "$work/$_[0]") or die "no $_[0]\n"; local $/ = "\0"; my @l = <$h>; chomp @l; @l }
+  my @list = lines_of("list");
+  my ($blobs, $n, @skipped, %seen) = (undef, 0);
+  if ($mode eq "staged") { open($blobs, "<:raw", "$work/blobs") or die "cannot read what is staged\n" }
+  open(my $names, ">:raw", "$work/names") or die "cannot write\n";
+  open(my $todo, ">:raw", "$work/todo") or die "cannot write\n";
+  while (@list) {
+    my ($name, $link, $text);
+    if ($mode eq "staged") {
+      my ($kind, $id) = shift(@list) =~ /^:\d+ (\d+) \w+ (\w+) / or die "cannot read the list of staged files\n";
+      $name = shift @list;
+      next if $kind eq "160000";   # a submodule, which holds no text of this repo
+      $link = $kind eq "120000";
+      my ($got, $size) = <$blobs> =~ /^(\w+) blob (\d+)\n\z/;
+      defined $got && $got eq $id or die "git cannot read $name as staged\n";
+      (read($blobs, $text, $size) // -1) == $size && read($blobs, my $end, 1) == 1
+        or die "git cannot read $name as staged\n";
+    } else {
+      $name = shift @list;
+      next if $name eq "" || $seen{$name}++;
+      if (-l $name) {
+        $link = 1;
+        $text = readlink($name) // die "cannot read the link $name\n";
+        $text .= "\n";
+      } elsif (!-f $name) {
+        # A submodule, or deleted and not yet staged.
+        next if $mode eq "tree" && (-d $name || (!-e $name && ($!{ENOENT} || $!{ENOTDIR})));
+        die "$name is not a file\n";
+      }
+    }
+    my $head;
+    if (defined $text) {
+      $head = substr($text, 0, 8000);
+    } else {
+      open(my $h, "<:raw", $name) or die "cannot read $name\n";
+      defined read($h, $head, 8000) or die "cannot read $name\n";
+    }
+    if (!$link) {
+      # Cargo.lock holds only package names and checksums, and a checksum can hold 8 digits in a row.
+      next if $name =~ m{\.lock\.json\z|(\A|/)(bun|Cargo)\.lock\z|\A(\.leak-allow|\.leak-patterns|scripts/leak-check)\z};
+      # Binary by name, or as git has it: a zero byte in the first 8000. No setting of a repo has a say.
+      if ($name =~ /\.(png|jpg|pdf)\z/ || index($head, "\0") >= 0) { push @skipped, $name; next }
+    }
+    my $copy = "$work/in/" . ++$n;
+    if (defined $text) {
+      open(my $h, ">:raw", $copy) or die "cannot write a copy of $name\n";
+      print $h $text and close $h or die "cannot write a copy of $name\n";
+    } else {
+      symlink($name =~ m{\A/} ? $name : "$top/$name", $copy) or die "cannot link to $name\n";
+    }
+    print $names "$name\0";
+    print $todo "$n\0";
+  }
+  close $names and close $todo or die "cannot write\n";
+  if (@skipped) {
+    open(my $h, ">:raw", "$work/skipped") or die "cannot write\n";
+    print $h "leak-check: ", scalar @skipped, @skipped == 1 ? " binary file was" : " binary files were",
+      "n\x27t checked:\n", map { "  $_\n" } @skipped;
+    close $h or die "cannot write\n";
+  }
+' "$MODE" "$top" "$work" < /dev/null || fail "not every file could be read"
 
-if [ "$hits" -gt 0 ]; then
-  echo "leak-check: $hits suspicious line(s). Remove them, or add the exact line to $ALLOW if it is genuinely public." >&2
+# xargs reports a grep that found nothing and one that failed alike, so each
+# batch says which: only a failure stops it. With no file there is no batch,
+# and grep must not be left to read the input.
+: > "$work/found" || fail "can't write"
+if [ -s "$work/todo" ]; then
+  # -a: these are text by now, and GNU grep would otherwise stop at a zero byte further down.
+  (cd "$work/in" && xargs -0 sh -c '
+    patterns=$1; shift
+    LC_ALL=C grep -a -i -n -H -E -f "$patterns" "$@"
+    [ $? -le 1 ] || exit 255
+  ' sh "$work/patterns" < ../todo > ../found) || fail "the search failed"
+fi
+
+# Says what was found under the files' own names, less the allowed lines. It
+# ends with 10 when anything is left.
+ALLOW=.leak-allow
+perl -e '
+  $SIG{__DIE__} = sub { print STDERR "leak-check: ", @_; exit 3 };
+  my ($work, $allow) = @ARGV;
+  my %allowed;
+  if (-f $allow) {
+    open(my $h, "<:raw", $allow) or die "cannot read $allow\n";
+    while (<$h>) { chomp; $allowed{$_} = 1 }
+  }
+  open(my $h, "<:raw", "$work/names") or die "no names\n";
+  my @names = do { local $/ = "\0"; my @l = <$h>; chomp @l; @l };
+  open(my $found, "<:raw", "$work/found") or die "nothing to read\n";
+  my $hits = 0;
+  while (my $line = <$found>) {
+    chomp $line;
+    my ($n, $at, $content) = $line =~ /\A(\d+):(\d+):(.*)\z/s or die "cannot read what grep found\n";
+    next if $allowed{$content};
+    print "$names[$n - 1]:$at:$content\n";
+    $hits++;
+  }
+  if ($hits) {
+    open(my $c, ">", "$work/hits") or die "cannot write\n";
+    print $c $hits and close $c or die "cannot write\n";
+    exit 10;
+  }
+' "$work" "$ALLOW" < /dev/null
+status=$?
+[ "$status" -eq 0 ] || [ "$status" -eq 10 ] || fail "what was found can't be shown"
+
+if [ -f "$work/skipped" ]; then
+  cat "$work/skipped"
+fi
+if [ "$status" -eq 10 ]; then
+  echo "leak-check: $(cat "$work/hits") suspicious line(s). Remove them, or add the exact line to $ALLOW if it is genuinely public." >&2
   exit 1
 fi
 echo "leak-check: clean"

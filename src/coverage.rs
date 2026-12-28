@@ -3,7 +3,7 @@
 use crate::citations::Cited;
 use crate::repo::Kind;
 use crate::report::{self, Numbered};
-use crate::style::{HEADING, paint};
+use crate::style::{HEADING, WIDEST, paint, visible};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -26,7 +26,7 @@ fn section(out: &mut Vec<String>, width: usize, heading: &str, lines: Vec<(&str,
     }
     out.push(paint(HEADING, heading));
     for (number, text) in lines {
-        out.push(format!("  §{number:width$}  {text}"));
+        out.push(format!("  §{number:width$}  {}", visible(&text)));
     }
 }
 
@@ -84,7 +84,8 @@ pub fn coverage(root: &Path) -> Result<String, String> {
             .flatten()
             .map(|(number, _)| number.len())
             .max()
-            .unwrap_or(0);
+            .unwrap_or(0)
+            .min(WIDEST);
         section(&mut out, width, "Gaps: no test cites these.", gaps);
         section(&mut out, width, "No test, on purpose:", deliberate);
         section(

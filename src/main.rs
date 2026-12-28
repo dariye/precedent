@@ -123,7 +123,7 @@ fn main() -> ExitCode {
             }
         }
         Err(why) => {
-            eprintln!("precedent: {why}");
+            eprintln!("precedent: {}", style::visible_lines(&why));
             ExitCode::from(2)
         }
     }

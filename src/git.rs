@@ -31,9 +31,25 @@ impl Base {
     }
 }
 
-/// Runs git in `root`. An `Err` means it couldn't be started at all.
-fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
+/// Settings that stop a repo's own git settings from naming a program for git to run.
+pub(crate) const SETTINGS: [(&str, &str); 2] = [
+    ("core.fsmonitor", "false"),
+    ("safe.bareRepository", "explicit"),
+];
+
+/// Variables that stop git from getting a missing file from somewhere else. A partial clone would
+/// otherwise download it, by a program the repo's settings can name. Git before 2.45 ignores the
+/// first, so no way of downloading is allowed either.
+pub(crate) const NO_FETCH: [(&str, &str); 2] =
+    [("GIT_NO_LAZY_FETCH", "1"), ("GIT_ALLOW_PROTOCOL", "none")];
+
+/// The git command precedent runs in `root`. Every git call starts here, so that a repo's own git
+/// settings can't run a program or fetch anything (§7).
+pub(crate) fn command(root: &Path) -> Command {
     let mut command = Command::new("git");
+    for (key, value) in SETTINGS {
+        command.arg("-c").arg(format!("{key}={value}"));
+    }
     // A hook sets these. In a worktree they would make git count paths from the top of the
     // repository instead of from `root`.
     for name in [
@@ -46,24 +62,23 @@ fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
         command.env_remove(name);
     }
     command
-        .args(args)
         .current_dir(root)
-        // A partial clone would otherwise download a missing file.
-        .env("GIT_NO_LAZY_FETCH", "1")
-        // Git before 2.45 ignores that, so no way of downloading is allowed either.
-        .env("GIT_ALLOW_PROTOCOL", "none")
-        // The one message that is read below stays in English.
+        .envs(NO_FETCH)
+        // The messages that are read stay in English.
         .env("LC_ALL", "C")
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| {
-            if e.kind() == io::ErrorKind::NotFound {
-                "can't run git. Install git, or add it to your PATH, then run this again."
-                    .to_string()
-            } else {
-                format!("can't run git: {e}.")
-            }
-        })
+        .stdin(Stdio::null());
+    command
+}
+
+/// Runs git in `root`. An `Err` means it couldn't be started at all.
+fn git(root: &Path, args: &[&str]) -> Result<Output, String> {
+    command(root).args(args).output().map_err(|e| {
+        if e.kind() == io::ErrorKind::NotFound {
+            "can't run git. Install git, or add it to your PATH, then run this again.".to_string()
+        } else {
+            format!("can't run git: {e}.")
+        }
+    })
 }
 
 fn said(out: &Output) -> String {
