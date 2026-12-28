@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.4
+
+Released 2026-12-28.
+
+- When `init` says `code = ["."]` checks the files at the top, it also names the `ignore` paths to go with it: whichever of `docs`, `examples` and `precedent` are there. Following the advice alone could fail `check` on citations that are only examples.
+- An agent you asked to decide may now accept an RFC it didn't draft, unless it touches one of the things that always go to you. The RFC's Status says who accepted it, and it is shown to you before a goal counts as reached.
+- "Ask once" means once in a session, for an entry with no reason and for the offer of the lines for `AGENTS.md`. No file remembers a no.
+- A builder also stops for the things that always go to you, and asks you about them.
+- An agent you asked to decide no longer waits only because the choice was its own.
+- When a job creates the `precedent` folder and `code` covers the whole repo, the skill suggests adding `precedent` to `ignore`, and adds it only on a yes.
+
 ## 0.1.3
 
 Released 2026-12-28.
