@@ -118,7 +118,7 @@ Check: 0 errors, 0 warnings.
 - First, it lists every place citing a decision your branch changed, so you can check that each still holds.
 - Then it lists the decisions cited by what else your branch changed, so you can check that each change still does what they say.
 - A code or test file counts whole. The rules file and accepted RFCs count by their changed lines.
-- It names the numbers of both at the start and again just before its last instruction, so output cut to its first or last lines still names every one.
+- It names the numbers of both at the start and again just before the last line that counts them, so output cut to its first or last lines still names every one. The first label reads `Added:` when every decision in it is new.
 
 In this example a branch changed decision 1, one rule and `src/reminders.py`:
 

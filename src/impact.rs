@@ -375,8 +375,8 @@ fn reread<'a>(
     })
 }
 
-/// The numbers of both lists, one line each. They go first and again before the last instruction,
-/// so that output cut to its first or last lines still names every decision (§11).
+/// The numbers of both lists, one line each. They go first and again before the last line that
+/// counts decisions, so that output cut to its first or last lines still names every one (§11).
 fn numbers(changes: &[(Change, &Numbered)], reread: &[&str]) -> Vec<String> {
     let line = |label: &str, numbers: Vec<&str>| {
         let numbers: Vec<String> = numbers.iter().map(|n| format!("§{n}")).collect();
