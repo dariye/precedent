@@ -118,12 +118,15 @@ Check: 0 errors, 0 warnings.
 - First, it lists every place citing a decision your branch changed, so you can check that each still holds.
 - Then it lists the decisions cited by what else your branch changed, so you can check that each change still does what they say.
 - A code or test file counts whole. The rules file and accepted RFCs count by their changed lines.
+- It names the numbers of both at the start and again just before its last instruction, so output cut to its first or last lines still names every one.
 
 In this example a branch changed decision 1, one rule and `src/reminders.py`:
 
 ```console
 $ precedent impact
 Compared with d3d3a23, where this branch left main.
+Changed: §1
+To reread: §4
 
 §1 changed: Loan length
   code
@@ -143,6 +146,8 @@ This branch changed places that cite this decision, and the decision stayed as i
   records
     PRODUCT.md:9
 
+Changed: §1
+To reread: §4
 1 decision to reread. Check that each change still does what it says.
 ```
 

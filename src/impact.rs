@@ -215,14 +215,19 @@ fn changes<'a>(
     out
 }
 
-/// How many decisions, in how many places, and what to do about them.
-fn total(changes: &[(Change, &Numbered)], places: usize) -> String {
-    let verb = if changes.iter().all(|(c, _)| *c == Change::Added) {
+/// What happened to the decisions in the first list, in one word for all of them.
+fn verb(changes: &[(Change, &Numbered)]) -> &'static str {
+    if changes.iter().all(|(c, _)| *c == Change::Added) {
         "added"
     } else {
         "changed"
-    };
-    let found = format!("{} {verb}", report::count(changes.len(), "decision"));
+    }
+}
+
+/// How many decisions, in how many places, and what to do about them.
+fn total(changes: &[(Change, &Numbered)], places: usize) -> String {
+    let count = report::count(changes.len(), "decision");
+    let found = format!("{count} {}", verb(changes));
     match places {
         0 => format!("{found}, cited nowhere yet."),
         1 => format!("{found}, cited in 1 place. Check that it still holds."),
@@ -266,16 +271,23 @@ fn new_lines(
     Ok(None)
 }
 
+/// The second list, and the numbers of the decisions in it.
+struct Reread<'a> {
+    numbers: Vec<&'a str>,
+    lines: Vec<String>,
+}
+
 /// The second list: each decision cited by what the branch changed, with where. `first` holds the
-/// numbers already listed, which aren't listed again.
-fn reread(
+/// numbers already listed, which aren't listed again. When it lists any, its last line says what to
+/// do.
+fn reread<'a>(
     root: &Path,
     repo: &Repo,
-    entries: &[Numbered],
+    entries: &[Numbered<'a>],
     base: &git::Base,
     rules_was_at: Option<&str>,
     first: &BTreeSet<&str>,
-) -> Result<Vec<String>, String> {
+) -> Result<Reread<'a>, String> {
     let cites: Vec<_> = repo
         .citations
         .iter()
@@ -322,14 +334,15 @@ fn reread(
         .filter_map(|n| Some((n, found.get(n.number)?)))
         .collect();
     if found.is_empty() {
-        return Ok(vec![
-            String::new(),
-            if first.is_empty() {
-                "Nothing this branch changed cites a decision.".to_string()
-            } else {
-                "What this branch changed cites no other decision.".to_string()
-            },
-        ]);
+        let none = if first.is_empty() {
+            "Nothing this branch changed cites a decision."
+        } else {
+            "What this branch changed cites no other decision."
+        };
+        return Ok(Reread {
+            numbers: Vec::new(),
+            lines: vec![String::new(), none.to_string()],
+        });
     }
     let one = found.len() == 1;
     let mut out = vec![
@@ -356,7 +369,29 @@ fn reread(
         report::count(found.len(), "decision"),
         if one { "it says" } else { "they say" }
     ));
-    Ok(out)
+    Ok(Reread {
+        numbers: found.iter().map(|(d, _)| d.number).collect(),
+        lines: out,
+    })
+}
+
+/// The numbers of both lists, one line each. They go first and again before the last instruction,
+/// so that output cut to its first or last lines still names every decision (§11).
+fn numbers(changes: &[(Change, &Numbered)], reread: &[&str]) -> Vec<String> {
+    let line = |label: &str, numbers: Vec<&str>| {
+        let numbers: Vec<String> = numbers.iter().map(|n| format!("§{n}")).collect();
+        (!numbers.is_empty()).then(|| format!("{label}: {}", numbers.join(", ")))
+    };
+    let changed = changes.iter().map(|(_, d)| d.number).collect();
+    let label = if verb(changes) == "added" {
+        "Added"
+    } else {
+        "Changed"
+    };
+    [line(label, changed), line("To reread", reread.to_vec())]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// Whether there is no work to compare: HEAD is the base, and no listed file differs from it.
@@ -422,6 +457,8 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
         ));
         return Ok(out);
     }
+    // Where the numbers go once both lists are known.
+    let after_base = out.len();
     // Distinct across decisions: one line citing two of them is one place to check.
     let mut all: BTreeSet<Place> = BTreeSet::new();
     for (change, decision) in &changes {
@@ -447,8 +484,11 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
         }
         all.extend(places);
     }
+    // The last instruction, when the first list is all there is.
+    let mut instruction = None;
     if !changes.is_empty() {
         out.push(String::new());
+        instruction = Some(out.len());
         out.push(total(&changes, all.len()));
     }
     if entries.is_empty() {
@@ -458,10 +498,21 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
         out.push(String::new());
         out.push("No decision changed.".to_string());
     }
+    let mut to_reread = Vec::new();
     if !entries.is_empty() {
         let first = changes.iter().map(|(_, d)| d.number).collect();
         let rules_was_at = before.rules.as_deref();
-        out.extend(reread(root, repo, entries, &base, rules_was_at, &first)?);
+        let second = reread(root, repo, entries, &base, rules_was_at, &first)?;
+        out.extend(second.lines);
+        if !second.numbers.is_empty() {
+            instruction = Some(out.len() - 1);
+        }
+        to_reread = second.numbers;
+    }
+    let named = numbers(&changes, &to_reread);
+    if let Some(at) = instruction {
+        out.splice(at..at, named.clone());
+        out.splice(after_base..after_base, named);
     }
     Ok(out)
 }
