@@ -30,11 +30,11 @@ Run `precedent check` before you write anything. If old code already uses `§` f
 
 Put first what someone could undo by mistake and what is hard to put back.
 
-If you can't tell whether this is a migration, ask. For a migration, before you rank, ask what the change is and what ends it, and put first what it threatens. Those are the goal and `Done when:` in the rules file. Write them only on the user's yes.
+For a migration, before you rank, ask what the change is and what ends it, and put first what it threatens. Those are the goal and `Done when:` in the rules file. Write them only on the user's yes.
 
 Show ten at most, one line each, with where you found it. If there are more, say so: they can wait for another round. Never try to write down the whole codebase.
 
-After the list, ask once what else would hurt if someone undid it.
+After the list, ask once what else would hurt if someone undid it. If you can't tell whether this is a migration, ask that in the same question. If it is one, ask what the change is and what ends it, and rank again.
 
 ## Keep, change or drop
 

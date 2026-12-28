@@ -7,7 +7,7 @@ allowed-tools: Bash(precedent status:*), Bash(precedent check:*), Bash(precedent
 
 # precedent
 
-The rules file says what is true, the decisions file why, and an RFC how the rules change. Each rule cites its decision, as `§7`. Where anything disagrees, the decisions file wins. Only an accepted RFC is built.
+The rules file says what is true, the decisions file why, and an RFC how the rules change. Where anything disagrees, the decisions file wins. Only an accepted RFC is built.
 
 ## Before you change a file
 
@@ -23,9 +23,16 @@ Search the file, and the tests that cover it, for `§`, even if you won't run th
 
 A fix that restores what was meant needs nothing more: no entry, no RFC, no questions. If that is all you came for, stop here.
 
+## Two questions that need no command
+
+- "Is this allowed?": read the rules file and the decisions file. Say whether it fits, adds a rule or contradicts one, and which. Write nothing.
+- "What did we decide about X?": read the decisions file and answer.
+
+`precedent.toml` names both files.
+
 ## Start here
 
-This skill needs the `precedent` command. It gives the facts and you supply the judgement. Don't count or parse by hand what it reports.
+This skill needs the `precedent` command. Don't count or parse by hand what it reports.
 
 1. Look for `precedent.toml` in this folder, then in each folder above it up to the top of the git repo. Work from the first folder that has one.
 2. This skill is for precedent 0.1.1. Run `precedent --version`. If the version isn't 0.1.1, or the command is missing, read `references/setup.md` before you go on. Don't install or update precedent or its skill yourself. Tell the user the command.
@@ -48,24 +55,25 @@ Use the paths it gives. The file names here are the usual ones.
 
 ## Jobs
 
-Read the job's file before you start it. Before any job, read `references/guide.md` if the rules file has a `**Guide:**` line, or the user names a guide or asks someone to decide for them. Read `references/formats.md` before you write an entry, a rule or an RFC.
+Read a job's file first. Before any job, read `references/guide.md` if the rules file has a `**Guide:**` line, or the user names a guide or asks someone to decide for them. Read `references/formats.md` before you write an entry, a rule or an RFC.
 
 - `adopt`: a project that already has code, `references/adopt.md`. Write only what the user keeps.
 - `decide [topic]`: `references/decide.md`.
 - `product [idea]`: a new product, `references/product.md`.
 - `rfc <idea>` and `rfc accept <number>`: `references/rfc.md`.
 - `review`: `references/review.md`. Don't review text you wrote.
-- `continuity`: code against the rules, `references/continuity.md`.
-- `handoff`: the page a builder starts from, `references/handoff.md`.
+- `continuity`: does the code still match, `references/continuity.md`.
+- `handoff`: the builder's page, `references/handoff.md`.
 - `refine`: until ready to build, `references/refine.md`.
 - No job named: `references/next.md`.
 
 ## When to step in
 
-- A feature or change proposed in a repo with a rules file: offer `rfc` in one line.
+- A feature, a change, or a choice that comes up while building: does a rule or a decision cover it?
+  - It fits: say so and build.
+  - Nothing covers it, and the user would want a say (what people see or can do, what is stored, a public interface): `decide`.
+  - Nothing covers it, and it is how the code does it: build.
+  - It contradicts one: say which. Offer `decide`, which rewrites the entry and the rules that rely on it, or `rfc` when it changes more than one decision or the user wants it written up first.
 - Something new to build, bigger than a script: offer once, in one sentence. If declined, build, and don't offer again.
-- "Is this allowed?": say whether it fits, adds a rule or contradicts one. Write nothing.
-- "What did we decide about X?": read the decisions file and answer.
-- "Does the code still match?": `continuity`.
-- Building, from a tracker issue or not: check each choice as it lands. Is it decided already, by a decision or a rule? Then does it still hold? If it does, build what it says, and if the change contradicts it: `rfc`. If it no longer holds: `decide`, which rewrites the entry and the rules that rely on it. If it isn't decided, does it matter: would the user want a say in it? Then `decide`. If not, it's how the code does it: build.
 - Building or reviewing a change: run `precedent impact`. Read every place in the first list, and every decision in the second. Compare each decision with the change: does the code still do what it says? A builder does this before handing over. The change that finishes an RFC's work, or a part of it, adds or updates its `Built:` line, and the reviewer checks that it is true.
+- A pass isn't proof that code follows a decision.

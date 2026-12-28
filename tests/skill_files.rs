@@ -200,7 +200,8 @@ fn the_rule_for_an_edit_comes_before_anything_that_needs_the_command() {
     let start = file("SKILL.md");
     let rule = start.find("## Before you change a file");
     let command = start.find("## Start here");
-    assert!(rule.is_some() && rule < command, "{rule:?} {command:?}");
+    let questions = start.find("## Two questions that need no command");
+    assert!(rule.is_some() && rule < questions && questions < command);
 }
 
 // The skill offers these lines and the README shows them, for an agent that never loads a skill (§24).
@@ -429,12 +430,12 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "Is it decided already, by a decision or a rule? Then does it still hold? If it does, build what it says, and if the change contradicts it: `rfc`. If it no longer holds: `decide`, which rewrites the entry and the rules that rely on it.",
-        "a builder asks first what is decided and whether it holds",
+        "It contradicts one: say which. Offer `decide`, which rewrites the entry and the rules that rely on it, or `rfc` when it changes more than one decision or the user wants it written up first.",
+        "a change that contradicts a decision goes to `decide` or `rfc`, never straight to a build",
     ),
     (
         "SKILL.md",
-        "If it isn't decided, does it matter: would the user want a say in it? Then `decide`. If not, it's how the code does it: build.",
+        "Nothing covers it, and the user would want a say (what people see or can do, what is stored, a public interface): `decide`.",
         "a builder stops only for a choice that matters",
     ),
     (
@@ -901,6 +902,41 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/handoff.md",
         "Add them only on a yes.",
         "the project's agent file changes only on a yes",
+    ),
+    (
+        "SKILL.md",
+        "Nothing covers it, and it is how the code does it: build.",
+        "how the code does it needs no decision",
+    ),
+    (
+        "SKILL.md",
+        "Say whether it fits, adds a rule or contradicts one, and which. Write nothing.",
+        "asking whether something is allowed writes nothing",
+    ),
+    (
+        "SKILL.md",
+        "A pass isn't proof that code follows a decision.",
+        "a pass is never described as proof",
+    ),
+    (
+        "references/decide.md",
+        "Skip what the user already said.",
+        "`decide` doesn't ask again for what was said",
+    ),
+    (
+        "references/adopt.md",
+        "If you can't tell whether this is a migration, ask that in the same question.",
+        "`adopt` asks about a migration once",
+    ),
+    (
+        "references/next.md",
+        "No code and no rules file: `product`.",
+        "a project with code isn't told to start from an interview",
+    ),
+    (
+        "references/next.md",
+        "Otherwise say nothing is waiting, and that `continuity` compares the code with the rules.",
+        "a team with nothing waiting isn't walked on to more work",
     ),
 ];
 
