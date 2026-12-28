@@ -35,9 +35,10 @@ Not found
 
 Next
   1. Read precedent.toml and correct anything it got wrong.
-  2. Run precedent check, here and in CI.
-  3. On pull requests in CI, also run precedent impact, with full git history.
-     CI needs precedent installed first. The Install part of precedent's README says how.
+  2. Run precedent check.
+  3. CI is optional. precedent init --ci adds a GitHub Actions workflow, which checks what the hook can't: other clones, pull requests and cloud sessions.
+  4. Add the two lines at https://github.com/dariye/precedent/blob/main/skill/references/formats.md#a-line-for-the-projects-agent-file to your agent file, such as AGENTS.md, so an agent that never loads the skill still reads a decision before it changes the code.
+  5. Write a decision and cite it where the code relies on it: https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it
 ```
 
 `precedent.toml` lists what gets checked. Fix what `init` guessed wrong. Then run `precedent check`. [Commands](commands.md#init) has more.
@@ -68,11 +69,11 @@ For tests beside the code, add a name pattern such as `*_test.go` to the `tests`
 
 If `init` added the hook, a commit now stops when `check` fails. If `init` can't change your hook safely, it leaves the hook alone and says what to do.
 
-The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It says so when a tracked file has changes that aren't staged. Running `precedent check` in CI catches what a commit left out.
+The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It says so when a tracked file has changes that aren't staged. A check in CI catches what a commit left out.
 
 The hook needs `precedent` on your PATH. If it isn't there, or the branch has no `precedent.toml`, the hook says nothing was checked and lets the commit through.
 
-The hook is only in your copy of the repo, so run `precedent init` in each fresh clone, and `precedent check` in CI.
+The hook is only in your copy of the repo, so run `precedent init` in each fresh clone. [A check in CI](#run-it-in-ci) covers what the hook can't: clones where it wasn't run, pull requests and cloud sessions.
 
 ### With pre-commit, lefthook or husky
 
@@ -185,7 +186,18 @@ What this branch changed cites no other decision.
 
 ## Run it in CI
 
-Save it as `.github/workflows/precedent.yml`. It runs `precedent check`, and on pull requests prints `precedent impact` in the log and on the summary page. That step never fails the job. It installs one release, so a newer one can't change your results until you change the version in the address.
+CI is optional, and a project that only runs on your machine needs none. `precedent init --ci` writes `.github/workflows/precedent.yml`, on the first run or any later one. Without `--ci`, `init` writes no workflow. Commit the file it writes. It works on GitHub Actions only, and it runs `precedent check`. On pull requests it also prints `precedent impact` in the log and on the summary page, in a step that never fails the job. It installs one release, so a newer one can't change your results until you change the version in the address.
+
+The job is called `precedent`. A failing job stops a merge only when your branch rules require it.
+
+`init --ci` never writes over a file or through a link, and never edits a workflow. It writes nothing and says why when:
+
+- a `.yml` or `.yaml` file in `.github/workflows` already holds `precedent check` outside a comment. A check run through a script or `make` isn't seen, so you then get a second one.
+- `.github/workflows/precedent.yml` is there and doesn't run the check.
+- the folder is inside a bigger git repo, or isn't in one.
+- git can't tell which branch is the main one.
+
+The branch in the file is the one `origin/HEAD` names, or else `main` or `master` if there is one, or else the current branch. This is the file for a main branch called `main`:
 
 ```yaml
 name: precedent
@@ -193,13 +205,13 @@ name: precedent
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ['main']
 
 permissions:
   contents: read
 
 jobs:
-  check:
+  precedent:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -237,7 +249,7 @@ jobs:
           exit "$status"
 ```
 
-If your main branch has another name, change `branches`, and add `git remote set-head origin <branch>` as a step before "List what to reread".
+For a main branch with another name, `init --ci` writes that name, and adds a step that runs `git remote set-head origin <branch>` before "List what to reread". If you change your main branch's name later, change both.
 
 To show a badge, add this to your README, with your own owner and repo:
 

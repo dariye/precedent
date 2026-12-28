@@ -1178,6 +1178,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "That takes in each line marked `An agent added the reason:`.",
         "a builder waits for the look at marked reasons",
     ),
+    (
+        "references/setup.md",
+        "With `precedent init --ci` it also writes a GitHub Actions workflow that runs the check, and without `--ci` it writes none.",
+        "the user hears of the workflow before they say yes",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).

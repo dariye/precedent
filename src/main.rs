@@ -26,6 +26,9 @@ enum Command {
         /// Set up beads too, with its files kept out of git.
         #[arg(long)]
         beads: bool,
+        /// Write a GitHub Actions workflow that runs the check too.
+        #[arg(long)]
+        ci: bool,
     },
     /// Show the layout, the decisions and RFCs, and what check finds.
     Status {
@@ -90,7 +93,7 @@ fn parse() -> Result<Command, ExitCode> {
 fn main() -> ExitCode {
     let command = match parse() {
         // init writes its own output and picks its own exit code.
-        Ok(Command::Init { beads }) => return precedent::init::run(beads),
+        Ok(Command::Init { beads, ci }) => return precedent::init::run(beads, ci),
         Ok(other) => other,
         Err(code) => return code,
     };

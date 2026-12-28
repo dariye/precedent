@@ -1,9 +1,11 @@
 //! `precedent init` (§23): guesses the layout, writes what is missing and adds the check to the
 //! pre-commit hook. It never replaces or deletes a file. Everything is worked out first and
-//! written after, so a failure while working it out writes nothing. The exception is `--beads`:
+//! written after, so a failure while working it out writes nothing. The workflow for `--ci` is
+//! worked out before any write too. The exception is `--beads`:
 //! `bd` runs before the hook is worked out, so that the block goes in after whatever it does.
 
 mod beads;
+mod ci;
 mod git;
 mod guess;
 mod hook;
@@ -21,10 +23,15 @@ use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
-pub fn run(with_beads: bool) -> ExitCode {
+/// Where the two lines for a project's agent file are.
+const AGENT_LINES: &str = "https://github.com/dariye/precedent/blob/main/skill/references/formats.md#a-line-for-the-projects-agent-file";
+const FIRST_DECISION: &str =
+    "https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it";
+
+pub fn run(with_beads: bool, with_ci: bool) -> ExitCode {
     let mut said = Said::default();
     match std::env::current_dir() {
-        Ok(root) => setup(&root, with_beads, &mut said),
+        Ok(root) => setup(&root, with_beads, with_ci, &mut said),
         Err(e) => said.fail(
             2,
             format!("precedent: can't tell which folder this is: {}", e.kind()),
@@ -36,7 +43,7 @@ pub fn run(with_beads: bool) -> ExitCode {
     ExitCode::from(said.code)
 }
 
-fn setup(root: &Path, with_beads: bool, said: &mut Said) {
+fn setup(root: &Path, with_beads: bool, with_ci: bool, said: &mut Said) {
     let git = Git::look(root);
     if matches!(git, Git::NoFiles) {
         return said.fail(
@@ -53,6 +60,8 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
             Err(why) => return said.fail(2, format!("precedent: {why}")),
         }
     };
+    // Before `bd` runs, because that is the first thing that writes.
+    let workflow = with_ci.then(|| ci::plan(root, &git));
     let beads = with_beads.then(|| beads::setup(root, &git));
     let hook = match &git {
         Git::Repo(repo) => Some(hook::plan(root, repo)),
@@ -117,7 +126,21 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
         ),
     }
 
-    let wrote = guess.is_some() || hook.as_ref().is_some_and(hook::Plan::writes);
+    let mut new_workflow = false;
+    match &workflow {
+        None => {}
+        Some(ci::Plan::Leave(why)) => said.left.push(why.clone()),
+        Some(ci::Plan::Write(text)) => {
+            if let Err(e) = ci::write(root, text) {
+                cannot_write(said, ci::PATH, &e);
+                return say_beads(said, beads.as_ref(), false);
+            }
+            said.wrote(ci::PATH, "runs the check on GitHub Actions only");
+            new_workflow = true;
+        }
+    }
+
+    let wrote = guess.is_some() || new_workflow || hook.as_ref().is_some_and(hook::Plan::writes);
     say_beads(said, beads.as_ref(), wrote);
 
     let check = paint(COMMAND, "precedent check");
@@ -140,12 +163,37 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
     } else if unusable {
         said.next.push("Fix precedent.toml.".to_string());
     }
-    said.next.push(format!("Run {check}, here and in CI."));
-    said.next.push(format!(
-        "On pull requests in CI, also run {}, with full git history.\nCI needs precedent installed first. The Install part of precedent's README says how.",
-        paint(COMMAND, "precedent impact")
-    ));
+    said.next.push(format!("Run {check}."));
     said.next.append(&mut after);
+    match &workflow {
+        None => said.next.push(format!(
+            "CI is optional. {} adds a GitHub Actions workflow, which checks what the hook can't: other clones, pull requests and cloud sessions.",
+            paint(COMMAND, "precedent init --ci")
+        )),
+        Some(_) if new_workflow => {
+            said.next.push(format!(
+                "Commit {}, with the files it checks. It runs on GitHub Actions only.",
+                ci::PATH
+            ));
+            said.next.push(
+                "A failing job stops a merge only when your branch rules require the job, which is called precedent."
+                    .to_string(),
+            );
+            said.next.push(
+                "To run a newer precedent there, change the version in the install address in that file."
+                    .to_string(),
+            );
+        }
+        Some(_) => {}
+    }
+    if guess.is_some() || new_workflow {
+        said.next.push(format!(
+            "Add the two lines at {AGENT_LINES} to your agent file, such as AGENTS.md, so an agent that never loads the skill still reads a decision before it changes the code."
+        ));
+        said.next.push(format!(
+            "Write a decision and cite it where the code relies on it: {FIRST_DECISION}"
+        ));
+    }
 }
 
 /// `wrote` is whether this run wrote anything else.
