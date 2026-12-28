@@ -2,6 +2,8 @@
 
 For a project with code and few or no decisions. The decisions are there already, in docs, old records, commit messages and people's heads. Find the ones that matter and write down what the user keeps.
 
+What the user drops goes on a list, so it isn't asked again.
+
 Don't write rules from the code: it shows what happens, not what anyone decided.
 
 ## Look
@@ -47,7 +49,7 @@ Take them one at a time. Restate each in one line, saying what was chosen and, i
 
 ## Write
 
-Write each kept one as `references/formats.md` shows, and follow "Always" in `SKILL.md`.
+Write each kept one as `references/formats.md` shows, and follow "Writing an entry" there and "Always" in `SKILL.md`.
 
 - Date it the day the user kept it. If you know when it was first made, say so in the text with where you found it, as in `First made 2019-05-12, in commit 1a2b3c4.`
 - A record that still holds becomes an entry that links to it. Leave the record where it is, and don't edit it. One that no longer holds gets no entry.

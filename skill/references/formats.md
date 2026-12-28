@@ -2,6 +2,17 @@
 
 The examples are from a made-up library. Each fence names the file its example goes in. Use the repo's own paths, from `precedent status --json`.
 
+## Writing an entry
+
+`N` is a decision's number.
+
+- Ask for the reason and the refused options, and write both in the entry. When asked to decide in their place, write your own reason and refused options.
+- A new decision takes the number one above the highest heading. Don't count the entries, reuse a number or renumber.
+- A decision says what was chosen and why. Leave out how it's built: the code is the record of that.
+- A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision. The guide is the exception (see `references/guide.md`).
+- After rewriting a section, read the whole section again. Old sentences survive.
+- Put the reason beside each citation in code, and ask for it where it is missing.
+
 ## precedent.toml
 
 `precedent init` writes this file with a commented line for each thing it didn't find. Remove the `#` when the file or folder exists.
