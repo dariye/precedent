@@ -163,7 +163,10 @@ fn entry_findings(file: &str, entries: &[Decision], out: &mut Vec<Finding>) {
                     "Entry {} appears twice. The second heading is the one reported.",
                     d.number
                 ),
-                "Renumber one of the two entries.",
+                &format!(
+                    "Renumber one of the two entries. Run precedent impact {} and point the citations that meant that one at its new number.",
+                    d.number
+                ),
             ));
         }
         if d.choice.is_none() {

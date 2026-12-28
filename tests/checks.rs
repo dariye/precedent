@@ -928,6 +928,19 @@ fn a_numbered_heading_that_nothing_cites_is_not_reported() {
     assert_eq!(ran.code, 0, "{}{}", ran.out, ran.err);
 }
 
+// Citations of the number may mean either entry, so renumbering alone isn't enough (§18).
+#[test]
+fn a_repeated_number_says_to_repoint_what_cites_it() {
+    let log = format!("{DECISIONS}\n## 1. Renewals: **once**\n\nDecided 2025-01-15.\n");
+    let t = repo(&[("DECISIONS.md", &log)]);
+    let found = findings(&t);
+    one(&found, "duplicate-decision", "DECISIONS.md");
+    assert_eq!(
+        found[0].fix,
+        "Renumber one of the two entries. Run precedent impact 1 and point the citations that meant that one at its new number."
+    );
+}
+
 /// A git repo is only looked for, so an empty `.git` folder is one.
 fn git_folder(t: &Temp, under: &str) {
     std::fs::create_dir_all(t.path().join(under).join(".git")).unwrap();
