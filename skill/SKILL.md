@@ -13,14 +13,14 @@ Turn an idea into rules an agent can build from, and keep them true as the produ
 - The decisions file says what was settled, why, and what was refused. Where anything disagrees, it wins.
 - An RFC is how the rules change. Only an accepted one is built.
 
-The `precedent` command gives the facts and you supply the judgement. Don't count or parse by hand what it reports. `precedent check --strict` fails on warnings too. This skill is for precedent 0.1.1. Below, `N` is a decision's number.
+The `precedent` command gives the facts and you supply the judgement. Don't count or parse by hand what it reports. `precedent check --strict` fails on warnings too. This skill is for precedent 0.1.2. Below, `N` is a decision's number.
 
 This skill needs the `precedent` command. Step 2 below says where to get it.
 
 ## Start here
 
 1. Look for `precedent.toml` in this folder, then in each folder above it up to the top of the git repo. Work from the first folder that has one.
-2. Run `precedent --version`. If precedent isn't installed, stop and tell the user how to get it: `cargo install precedent --locked`, `brew install dariye/tap/precedent`, or another way at https://github.com/dariye/precedent#install. The packages named `precedent` on npm and PyPI are something else. If the version isn't 0.1.1, tell the user to update the older one: precedent itself, or the skill, with `precedent skill install` or the way they installed it. If the skill is the newer one and no newer precedent is out yet, say so and go on. Don't install or update precedent or its skill yourself. Tell the user the command.
+2. Run `precedent --version`. If precedent isn't installed, stop and tell the user how to get it: `cargo install precedent --locked`, `brew install dariye/tap/precedent`, or another way at https://github.com/dariye/precedent#install. The packages named `precedent` on npm and PyPI are something else. If the version isn't 0.1.2, tell the user to update the older one: precedent itself, or the skill, with `precedent skill install` or the way they installed it. If the skill is the newer one and no newer precedent is out yet, say so and go on. Don't install or update precedent or its skill yourself. Tell the user the command.
 3. If none of those folders has one, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. It writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`. It never replaces a file. Say that the hook runs on every commit, and that deleting the block marked `precedent` in it undoes it. Run `precedent init` only on a yes. Read what it prints.
 4. Run `precedent status --json`. If it fails, show its message and fix that first. Don't run `precedent init` to get past it.
 

@@ -63,7 +63,7 @@ cargo install precedent --locked
 - Homebrew: `brew install dariye/tap/precedent`
 - mise: `mise use -g github:dariye/precedent`
 
-From the release after 0.1.1, GitHub attests each release file. To check that GitHub built one you downloaded, run `gh attestation verify <file> --repo dariye/precedent`.
+From 0.1.2, GitHub attests each release file. To check that GitHub built one you downloaded, run `gh attestation verify <file> --repo dariye/precedent`.
 
 From source:
 
