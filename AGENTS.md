@@ -13,7 +13,7 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 
 - Beads labelled `needs-user` are the user's to settle, one at a time and in order. Bring options and a recommendation. Never settle one yourself, and never build past one.
 - When the user settles one: record their answer on the bead, close it, write or rewrite the entry in `DECISIONS.md` with a one-line reason, and update `PRODUCT.md` in the same commit.
-- Settle how the code does something in the code. Ask only about a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. Ask the guide the rules file names, or the user when there is none. Don't guess. The exact words of a message, and how the code is split into files, are details unless a rule names them or another program reads them. Go on with the work that doesn't depend on the answer.
+- Settle how the code does something in the code. Stop for the four things that always go to the user (§26), and ask the user about those. Stop too for a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. Ask the guide the rules file names about that, or the user when there is none. Don't guess. The exact words of a message, and how the code is split into files, are details unless a rule names them or another program reads them. Go on with the work that doesn't depend on the answer.
 - The agent that drafts an RFC doesn't accept it, the one that accepts it doesn't build it, and the one that builds it doesn't review it.
 
 ## Building
