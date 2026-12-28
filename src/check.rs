@@ -237,6 +237,15 @@ fn rfc_findings(repo: &Repo, out: &mut Vec<Finding>) {
     }
 }
 
+/// What to add to the fix when a heading in the decisions file is almost entry `number`.
+fn almost(repo: &Repo, number: &str) -> Option<String> {
+    let (_, line) = repo.almost.iter().find(|(n, _)| n == number)?;
+    let path = &repo.decisions_path;
+    Some(format!(
+        " Line {line} of {path} may be meant as entry {number}. If so, write it as ## {number}. Title: **choice**."
+    ))
+}
+
 /// One error for a decisions file with no entry, in place of one for each citation of it (§10).
 fn no_decisions(repo: &Repo, out: &mut Vec<Finding>) {
     if !repo.decisions.as_ref().is_some_and(Vec::is_empty) {
@@ -249,6 +258,25 @@ fn no_decisions(repo: &Repo, out: &mut Vec<Finding>) {
     let Some(first) = cited.next() else {
         return;
     };
+    // The first heading that is almost an entry something cites.
+    let numbers: BTreeSet<&String> = repo
+        .citations
+        .iter()
+        .filter(|c| repo.counts(c))
+        .filter_map(|c| match &c.cited {
+            Cited::Decision(n) => Some(n),
+            Cited::Rfc(_) => None,
+        })
+        .collect();
+    let near = repo
+        .almost
+        .iter()
+        .find(|(n, _)| numbers.contains(n))
+        .and_then(|(n, _)| almost(repo, n))
+        .unwrap_or_default();
+    let fix = format!(
+        "Write each decision as ## 1. Title: **choice**, with the date under it, or point decisions in precedent.toml at the file that has them. For a law or a standard, put a space after the sign, as in § 5.{near}"
+    );
     let (path, at) = (
         &repo.decisions_path,
         format!("{}:{}", first.file, first.line),
@@ -263,7 +291,7 @@ fn no_decisions(repo: &Repo, out: &mut Vec<Finding>) {
         path,
         None,
         format!("{path} has no numbered entries, but {need}"),
-        "Write each decision as ## 1. Title: **choice**, with the date under it, or point decisions in precedent.toml at the file that has them. For a law or a standard, put a space after the sign, as in § 5.",
+        &fix,
     ));
 }
 
@@ -296,6 +324,7 @@ fn citation_findings(repo: &Repo, out: &mut Vec<Finding>) {
                             format!("Cite an existing decision, or add entry {n} to {dl}."),
                         ),
                     };
+                    let fix = fix + &almost(repo, n).unwrap_or_default();
                     out.push(finding(
                         "unknown-decision",
                         Level::Error,

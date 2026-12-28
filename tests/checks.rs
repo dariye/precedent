@@ -850,6 +850,84 @@ fn a_strict_failure_from_warnings_alone_says_so() {
     );
 }
 
+/// The fix of each error `check` gives for code that cites decision `n`, over `log`.
+fn fixes_for(log: &str, n: u32) -> Vec<String> {
+    let code = format!("# {}\n", decision(n));
+    let t = repo(&[("DECISIONS.md", log), ("src/a.py", &code)]);
+    check(t.path())
+        .unwrap()
+        .findings
+        .into_iter()
+        .map(|f| f.fix)
+        .collect()
+}
+
+/// What is added to a fix when `line` is a heading that is almost entry `n`.
+fn almost(line: u32, n: u32) -> String {
+    format!(
+        " Line {line} of DECISIONS.md may be meant as entry {n}. If so, write it as ## {n}. Title: **choice**."
+    )
+}
+
+// The entry that is missing may be there under a heading that isn't read as one (§18).
+#[test]
+fn a_missing_entry_names_a_heading_that_is_almost_it() {
+    let start = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n\n";
+    let missing = "Cite an existing decision, or add entry 5 to DECISIONS.md.";
+    for heading in [
+        "### 5. Renewals",
+        "#### 5. Renewals",
+        "## Decision 5: Renewals",
+        "### decision 5",
+        "# 5. Renewals",
+    ] {
+        let log = format!("{start}{heading}\n");
+        assert_eq!(
+            fixes_for(&log, 5),
+            [format!("{missing}{}", almost(7, 5))],
+            "{heading}"
+        );
+    }
+    // None of these is a heading for decision 5.
+    for other in [
+        "## 1.5 Renewals",
+        "### 5.1 Renewals",
+        "## Decision 5.1",
+        "### 05. Renewals",
+        "## 50 Renewals",
+        "## Decisions 5",
+        "```\n### 5. Renewals\n```",
+        "A line: ### 5. Renewals",
+    ] {
+        assert_eq!(
+            fixes_for(&format!("{start}{other}\n"), 5),
+            [missing],
+            "{other}"
+        );
+    }
+}
+
+#[test]
+fn a_file_with_no_entries_names_a_heading_that_is_almost_one_cited() {
+    let log = "# Decisions\n\n### 2. Renewals\n\n### 5. Late fees\n";
+    let fixes = fixes_for(log, 5);
+    assert_eq!(fixes.len(), 1, "{fixes:?}");
+    assert!(fixes[0].ends_with(&almost(5, 5)), "{fixes:?}");
+    assert!(fixes[0].starts_with("Write each decision as "), "{fixes:?}");
+    // With no heading for what is cited, nothing is added.
+    assert!(!fixes_for(log, 9)[0].contains("may be meant"));
+}
+
+// Headings like these are normal inside an entry, so one that nothing cites says nothing.
+#[test]
+fn a_numbered_heading_that_nothing_cites_is_not_reported() {
+    let log = "# Decisions\n\n## 5. Loans: **21 days**\n\n### 1. Context\n\nA town library.\n\n### 2. Outcome\n\nDecided 2025-01-15.\n";
+    let code = format!("# {}\n", decision(5));
+    let t = repo(&[("DECISIONS.md", log), ("src/a.py", &code)]);
+    let ran = run(t.path(), &["check", "--strict"]);
+    assert_eq!(ran.code, 0, "{}{}", ran.out, ran.err);
+}
+
 /// A git repo is only looked for, so an empty `.git` folder is one.
 fn git_folder(t: &Temp, under: &str) {
     std::fs::create_dir_all(t.path().join(under).join(".git")).unwrap();
@@ -1067,7 +1145,8 @@ fn a_decisions_file_with_no_entry_is_one_error_that_names_the_first_citation() {
         found[0].problem,
         "DECISIONS.md has no numbered entries, but 3 citations need one. The first is at PRODUCT.md:3."
     );
-    assert_eq!(found[0].fix, FIX_NO_ENTRY);
+    // The file's own heading is one level too deep, and the fix names it.
+    assert_eq!(found[0].fix, format!("{FIX_NO_ENTRY}{}", almost(3, 1)));
 }
 
 #[test]

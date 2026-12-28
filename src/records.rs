@@ -7,6 +7,10 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 static DECISION_HEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*(\d+)\.\s").unwrap());
+/// `N.` or `Decision N`, and not a section such as `5.1`.
+static ALMOST_HEADING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\s*(?:(\d+)\.(?:\s|$)|(?i:decision)\s+(\d+)(?:$|[^\d.]|\.(?:$|\D)))").unwrap()
+});
 static DATE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{4}-\d{2}-\d{2}").unwrap());
 static STATUS_WORD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(draft|accepted|refused)\b").unwrap());
@@ -178,6 +182,42 @@ pub fn decisions(text: &str) -> Vec<Decision> {
                 .find(|(at, _)| (range.start..end).contains(at))
                 .map(|(_, reason)| reason.clone()),
         });
+    }
+    out
+}
+
+/// The number and line of each heading that is almost an entry, such as `### 5.` or
+/// `## Decision 5`. An error about a missing entry names it, and nothing else reads them.
+pub fn almost_entries(text: &str) -> Vec<(String, usize)> {
+    let lines = Lines::new(text);
+    let mut out = Vec::new();
+    let mut open: Option<(usize, usize, String)> = None;
+    for (event, range) in parser(text) {
+        match event {
+            Event::Start(Tag::Heading { level, .. }) => {
+                open = Some((lines.of(range.start), level as usize, String::new()));
+            }
+            Event::End(TagEnd::Heading(_)) => {
+                let Some((line, level, plain)) = open.take() else {
+                    continue;
+                };
+                // At level 2, `N.` is an entry already.
+                if level == 2 && DECISION_HEADING.is_match(&plain) {
+                    continue;
+                }
+                if let Some(found) = ALMOST_HEADING.captures(&plain)
+                    && let Some(number) = found.get(1).or_else(|| found.get(2))
+                {
+                    out.push((number.as_str().to_string(), line));
+                }
+            }
+            Event::Text(t) | Event::Code(t) => {
+                if let Some((_, _, plain)) = open.as_mut() {
+                    plain.push_str(&t);
+                }
+            }
+            _ => {}
+        }
     }
     out
 }
