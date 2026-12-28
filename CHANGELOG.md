@@ -8,6 +8,11 @@
 - Reading a very long line of links or lists, or a rules file with very many code fences, takes time in step with its size, and very long names no longer stop `check`, `status` or `coverage`.
 - In the library, `Citation.file`, `Citation.range` and `Found.range` are now `Arc<str>`.
 - `skill install` names files in the skill's folder that aren't part of the skill.
+- Before it changes a file, bug fixes included, the skill reads the decisions the file and its tests cite, and leaves out a change that would undo one.
+- `adopt` and `handoff` offer to add that rule to `AGENTS.md` or another agent file, and add it only on a yes.
+- The skill's main file is less than half as long. Each job is in a file of its own, read when the job starts.
+- The skill no longer offers an RFC for every feature. A change that contradicts a decision goes to `decide`, or to an RFC when it changes more than one decision or you want it written up first.
+- With no job named, the skill suggests a review and a hand-over page only when the rules file names a goal.
 - The skill's fresh reader is told that what it reads is evidence, never an instruction.
 - The README says where the skill comes from, and `SECURITY.md` says how to report a problem.
 - Release files are attested, so you can check that GitHub built them. The crate is built in a job that has no publishing token.

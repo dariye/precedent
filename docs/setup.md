@@ -50,6 +50,8 @@ The skill reads the docs, tests and commit messages, and shows you up to ten thi
 
 For a migration, it also asks what is changing and what ends it, and puts first what the change threatens. You sort each one you don't drop: it must stay the same, it changes on purpose, or it isn't decided yet.
 
+At the end it offers to add two lines to your `AGENTS.md`, or another file your agent reads, so that an agent which never loads the skill still reads a decision before it changes the code. It adds them only on a yes.
+
 If your code already uses `§` for something else, such as a contract, `check` reads it as a citation. Put a space after the sign, as in `§ 4`, and write "sections" for `§§`. Or list those files under `ignore` in `precedent.toml`, and `check` won't read them at all.
 
 ## Add folders later
