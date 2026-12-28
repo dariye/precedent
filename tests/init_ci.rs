@@ -367,8 +367,6 @@ fn set_head_argument(w: &World, text: &str) -> String {
         .lines()
         .find(|l| l.contains("remote set-head"))
         .unwrap_or_else(|| panic!("no set-head step:\n{text}"));
-    // GitHub would read this as an expression of its own, whatever the shell does with it.
-    assert!(!line.contains("${{"), "{line}");
     let script = format!("git() {{ printf %s \"$4\"; }}\n{}\n", line.trim());
     w.run_in(&w.repo(), "sh", &["-c", &script]).out
 }
@@ -397,6 +395,43 @@ fn the_branch_is_the_one_origin_head_names() {
     ]);
     assert_eq!(branch_of(&w), ("['develop']".to_string(), true));
     assert_eq!(set_head_argument(&w, &w.read(WORKFLOW)), "develop");
+}
+
+// A clone keeps `origin/HEAD` after the branch it names is renamed away and pruned (§11).
+#[test]
+fn an_origin_head_that_names_a_branch_that_is_gone_is_passed_over() {
+    for (tag, there, want) in [
+        ("staleandmain", Some("main"), ("['main']", false)),
+        ("stalealone", None, ("['topic']", true)),
+    ] {
+        let w = repo_on(tag, "topic");
+        commit(&w);
+        if let Some(name) = there {
+            w.git(&["update-ref", &format!("refs/remotes/origin/{name}"), "HEAD"]);
+        }
+        w.git(&[
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/old",
+        ]);
+        assert_eq!(branch_of(&w), (want.0.to_string(), want.1), "{tag}");
+    }
+}
+
+// The branch is a guess, so it is always shown, with how to put it right.
+#[test]
+fn next_names_the_branch_the_workflow_checks_and_how_to_change_it() {
+    for name in ["main", "fix-typo"] {
+        let w = repo_on(&format!("named{name}"), name);
+        let ran = ci(&w);
+        ok(&ran);
+        says(
+            &ran,
+            &format!(
+                "It checks pushes to {name}. If that isn't your main branch, change the name in that file, under branches and in the set-head step if there is one.\n"
+            ),
+        );
+    }
 }
 
 #[test]
@@ -442,7 +477,6 @@ fn an_odd_branch_name_stays_text() {
         ("it's$HOME", "'it''s$HOME'"),
         ("a+b", r"'a\+b'"),
         ("!keep", r"'\!keep'"),
-        ("x${{github.token}}", "'x${{github.token}}'"),
         ("y;echo`id`", "'y;echo`id`'"),
     ]
     .into_iter()
@@ -455,6 +489,31 @@ fn an_odd_branch_name_stays_text() {
             (format!("[{filter}]").as_str(), true)
         );
         assert_eq!(set_head_argument(&w, &w.read(WORKFLOW)), name);
+    }
+}
+
+// Git allows these, and a workflow can't hold them as they are.
+#[test]
+fn a_branch_name_a_workflow_cannot_hold_writes_nothing() {
+    for (n, name) in [
+        "x${{github.token}}",
+        "a\u{2028}b",
+        "a\u{2029}b",
+        "a\u{85}b",
+        "a\u{9b}b",
+        "a\u{fffe}b",
+        "a\u{ffff}b",
+        "-x",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let w = repo(&format!("unsafe{n}"));
+        // `git branch` won't make a name that starts with `-`, so the ref is named by hand.
+        w.git(&["symbolic-ref", "HEAD", &format!("refs/heads/{name}")]);
+        let ran = left(&w, &w.repo(), "can't be written safely into a workflow");
+        says(&ran, "  precedent check\n");
+        assert!(!w.has(".github"), "{name:?}: {}", ran.both());
     }
 }
 

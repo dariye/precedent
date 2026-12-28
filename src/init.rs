@@ -126,20 +126,22 @@ fn setup(root: &Path, with_beads: bool, with_ci: bool, said: &mut Said) {
         ),
     }
 
-    let mut new_workflow = false;
+    // The branch a workflow written by this run checks.
+    let mut checks = None;
     match &workflow {
         None => {}
         Some(ci::Plan::Leave(why)) => said.left.push(why.clone()),
-        Some(ci::Plan::Write(text)) => {
+        Some(ci::Plan::Write { text, branch }) => {
             if let Err(e) = ci::write(root, text) {
                 cannot_write(said, ci::PATH, &e);
                 return say_beads(said, beads.as_ref(), false);
             }
             said.wrote(ci::PATH, "runs the check on GitHub Actions only");
-            new_workflow = true;
+            checks = Some(branch);
         }
     }
 
+    let new_workflow = checks.is_some();
     let wrote = guess.is_some() || new_workflow || hook.as_ref().is_some_and(hook::Plan::writes);
     say_beads(said, beads.as_ref(), wrote);
 
@@ -175,6 +177,11 @@ fn setup(root: &Path, with_beads: bool, with_ci: bool, said: &mut Said) {
                 "Commit {}, with the files it checks. It runs on GitHub Actions only.",
                 ci::PATH
             ));
+            if let Some(branch) = checks {
+                said.next.push(format!(
+                    "It checks pushes to {branch}. If that isn't your main branch, change the name in that file, under branches and in the set-head step if there is one."
+                ));
+            }
             said.next.push(
                 "A failing job stops a merge only when your branch rules require the job, which is called precedent."
                     .to_string(),

@@ -18,8 +18,8 @@ const TEMPLATE: &str = include_str!("precedent.yml");
 pub enum Plan {
     /// Nothing is written, and this is why.
     Leave(String),
-    /// The text of the new workflow.
-    Write(String),
+    /// The text of the new workflow, and the branch it checks pushes to.
+    Write { text: String, branch: String },
 }
 
 /// Why there is no workflow, with what to run in CI by hand.
@@ -46,7 +46,14 @@ pub fn plan(root: &Path, git: &Git) -> Plan {
         return Plan::Leave(why);
     }
     match branch(repo) {
-        Some(branch) => Plan::Write(workflow(&branch)),
+        Some(branch) if unsafe_name(&branch) => by_hand(&format!(
+            "the name of the main branch, {}, can't be written safely into a workflow. Rename the branch, then run precedent init --ci again.",
+            visible(&branch)
+        )),
+        Some(branch) => Plan::Write {
+            text: workflow(&branch),
+            branch: visible(&branch),
+        },
         None => by_hand(
             "git can't tell which branch is the main one. Check out a branch, then run precedent init --ci again.",
         ),
@@ -148,22 +155,32 @@ fn answer(repo: &Repo, args: &[&str]) -> Option<String> {
 /// The main branch, or the current one when the repo has no main. Main is what `impact` looks
 /// for, in the same order (§11).
 fn branch(repo: &Repo) -> Option<String> {
+    let exists = |name: &str| answer(repo, &["show-ref", "--verify", "--quiet", name]).is_some();
     let short = |full: &str| {
         ["refs/remotes/origin/", "refs/heads/"]
             .iter()
             .find_map(|prefix| full.strip_prefix(prefix))
             .map(str::to_string)
     };
-    if let Some(named) = answer(repo, &["symbolic-ref", "--quiet", MAIN[0]]) {
-        return short(&named);
-    }
-    let there = MAIN[1..]
-        .iter()
-        .find(|name| answer(repo, &["show-ref", "--verify", "--quiet", name]).is_some());
+    // `origin/HEAD` can outlive the branch it names, and only one that exists counts.
+    let named = answer(repo, &["symbolic-ref", "--quiet", MAIN[0]]).filter(|name| exists(name));
+    let there = named.or_else(|| {
+        MAIN[1..]
+            .iter()
+            .find(|name| exists(name))
+            .map(ToString::to_string)
+    });
     match there {
-        Some(name) => short(name),
+        Some(name) => short(&name),
         None => short(&answer(repo, &["symbolic-ref", "--quiet", "HEAD"])?),
     }
+}
+
+/// A name that would not come through as itself: YAML can't hold some characters, GitHub reads
+/// `${{` as the start of an expression, and git would take a leading `-` for a flag.
+fn unsafe_name(branch: &str) -> bool {
+    let odd = |c: char| c.is_control() || "\u{2028}\u{2029}\u{fffe}\u{ffff}".contains(c);
+    branch.starts_with('-') || branch.contains("${{") || branch.contains(odd)
 }
 
 /// The workflow for a main branch of this name. The name is text from the repo, so it is escaped
@@ -176,8 +193,7 @@ fn workflow(branch: &str) -> String {
     let set_head = if matches!(branch, "main" | "master") {
         String::new()
     } else {
-        // GitHub takes `${{` for the start of an expression, so the quotes part it.
-        let shell = hook::quoted(branch).replace("${{", "$''{{");
+        let shell = hook::quoted(branch);
         format!(
             "      - name: Tell git which branch is main\n        run: |\n          git remote set-head origin {shell}\n"
         )
