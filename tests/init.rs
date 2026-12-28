@@ -188,6 +188,84 @@ fn a_flat_repo_is_told_its_files_at_the_top_are_not_listed() {
     }
 }
 
+/// A flat repo with one file at the top and, in each of `folders`, a citation of no decision, as an
+/// example would have it. Runs what the hint says to write, which has to name `ignored`.
+fn the_hint_names_ignore(w: &World, folders: &[&str], ignored: &str) {
+    w.git_init();
+    w.write("app.py", "x = 1\n");
+    for folder in folders {
+        w.write(&format!("{folder}/notes.md"), format!("See §{}.\n", 99));
+    }
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        &format!("code = [\".\"] checks them, the README included. Add ignore = {ignored} with it"),
+    );
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("\n# code = [\"src\"]\n"), "{toml}");
+    // `code` alone reads the examples too.
+    w.write(
+        "precedent.toml",
+        toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+    );
+    let alone = w.precedent_in(&w.repo(), &["check"]);
+    assert_eq!(alone.code, 1, "{}", alone.both());
+    w.write(
+        "precedent.toml",
+        toml.replace(
+            "# code = [\"src\"]",
+            &format!("code = [\".\"]\nignore = {ignored}"),
+        ),
+    );
+    check_passes(w);
+}
+
+// §23: the hint also names the folders that only show citations or hold precedent's notes.
+#[test]
+fn the_hint_names_docs_examples_and_precedent_as_they_are_on_disk() {
+    let w = World::new("flatfolders");
+    w.write("DECISIONS.md", DECISIONS);
+    the_hint_names_ignore(
+        &w,
+        &["Docs", "examples", "precedent"],
+        "[\"Docs\", \"examples\", \"precedent\"]",
+    );
+}
+
+#[test]
+fn the_hint_names_only_the_folders_that_are_there() {
+    let w = World::new("flatnotes");
+    w.write("DECISIONS.md", DECISIONS);
+    the_hint_names_ignore(&w, &["precedent"], "[\"precedent\"]");
+}
+
+// The records are read by their own paths, so ignoring `docs` doesn't hide them.
+#[test]
+fn the_hint_names_docs_when_the_records_are_in_it() {
+    let w = World::new("flatrecords");
+    w.write("docs/PRODUCT.md", "# Product\n");
+    w.write("docs/DECISIONS.md", DECISIONS);
+    w.write("docs/rfcs/README.md", "# RFCs\n");
+    the_hint_names_ignore(&w, &["docs"], "[\"docs\"]");
+    let status = w.precedent_in(&w.repo(), &["status"]);
+    says(&status, "docs/DECISIONS.md, 1 decision");
+}
+
+// A folder that a clone wouldn't have can't be listed, or `check` would fail in CI.
+#[test]
+fn the_hint_names_no_folder_that_git_ignores() {
+    let w = World::new("flatignored");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("app.py", "x = 1\n");
+    w.write(".gitignore", "examples\n");
+    w.write("examples/a.py", "x = 1\n");
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, TOP_FILES);
+}
+
 #[test]
 fn a_repo_with_a_code_folder_hears_nothing_about_its_files_at_the_top() {
     let w = World::new("topandfolder");

@@ -88,7 +88,7 @@ fn setup(root: &Path, with_beads: bool, said: &mut Said) {
             for (key, value) in &guess.layout {
                 said.under(format!("{key:<11}{value}"));
             }
-            said.missing.extend(guess.missing.iter().copied());
+            said.missing.extend(guess.missing.iter().cloned());
             said.notes.extend(guess.notes.iter().cloned());
         }
     }

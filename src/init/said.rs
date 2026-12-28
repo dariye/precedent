@@ -15,7 +15,7 @@ struct Wrote {
 pub struct Said {
     wrote: Vec<Wrote>,
     /// What was looked for and isn't there, and what to do about it.
-    pub missing: Vec<(&'static str, &'static str)>,
+    pub missing: Vec<(&'static str, String)>,
     /// What was left as it is and why, one item each. An item may have more lines.
     pub left: Vec<String>,
     pub notes: Vec<String>,

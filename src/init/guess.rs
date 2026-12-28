@@ -18,7 +18,7 @@ pub struct Guess {
     /// Each key `precedent.toml` has a value for, and the value.
     pub layout: Vec<(&'static str, String)>,
     /// What was looked for and isn't there, and what to do about it.
-    pub missing: Vec<(&'static str, &'static str)>,
+    pub missing: Vec<(&'static str, String)>,
     /// What was left out and anything else to know, one line each.
     pub notes: Vec<String>,
 }
@@ -258,6 +258,26 @@ fn folders(
     found
 }
 
+/// What to do when the code is in files at the top. Listing `.` also reads the folders whose text
+/// shows citations as examples, or holds precedent's notes, so those are named to be ignored.
+fn flat_hint(folders: &Folders) -> String {
+    let hint = "files at the top aren't listed. code = [\".\"] checks them, the README included";
+    let names: Vec<String> = folders
+        .texts
+        .iter()
+        .chain(&folders.skill)
+        .cloned()
+        .collect();
+    if names.is_empty() {
+        return hint.to_string();
+    }
+    format!(
+        "{hint}. Add ignore = {} with it, or check reads {} too",
+        list(&names),
+        and(&names)
+    )
+}
+
 /// The top entries that are links to folders, and those that are git repos of their own, which a
 /// clone would not bring along. What git ignores is left unsaid, as other ignored files are.
 fn others(root: &Path, git: &Git, listing: &BTreeSet<PathBuf>) -> (Vec<String>, Vec<String>) {
@@ -360,13 +380,13 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
             )),
             None => missing.push((
                 "PRODUCT.md",
-                "add a rules line to precedent.toml when you have one",
+                "add a rules line to precedent.toml when you have one".to_string(),
             )),
         }
     }
     if rfcs.is_none() {
         let hint = "if you add one, list it in precedent.toml";
-        missing.push(("an rfcs folder", hint));
+        missing.push(("an rfcs folder", hint.to_string()));
     }
     if write_decisions {
         notes.extend(record_folders(root, &listing).into_iter().map(|folder| {
@@ -376,9 +396,9 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     let folders = folders(root, &listing, rfcs.as_deref(), &mut notes);
     if folders.code.is_empty() {
         let hint = if holds_other_files(root, &listing) {
-            "files at the top aren't listed. code = [\".\"] checks them, the README included"
+            flat_hint(&folders)
         } else {
-            "add it to precedent.toml when you have it"
+            "add it to precedent.toml when you have it".to_string()
         };
         missing.push(("a code folder", hint));
     }

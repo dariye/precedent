@@ -184,6 +184,48 @@ What this branch changed cites no other decision.
     assert_eq!(text(t.path()), want);
 }
 
+// `init`'s advice may have `ignore` name a folder the records are in. They are read by their
+// own paths, so `impact` still sees them (§23).
+#[test]
+fn records_in_an_ignored_folder_are_still_read() {
+    let t = Temp::new("impact-ignored-records");
+    let one = decision(1);
+    let entries = |body: &str| {
+        log(&[
+            entry(1, "Loan length", body),
+            entry(2, "Late fees", "None."),
+        ])
+    };
+    init(t.path(), "main");
+    t.write(
+        "precedent.toml",
+        "rules = \"docs/PRODUCT.md\"\ndecisions = \"docs/DECISIONS.md\"\ncode = [\".\"]\nignore = [\"docs\"]\n",
+    );
+    t.write(
+        "docs/PRODUCT.md",
+        format!("# Rules\n\n- Two weeks ({one}).\n"),
+    );
+    t.write("docs/DECISIONS.md", entries("Two weeks."));
+    commit(t.path(), "start");
+    git(t.path(), &["switch", "-q", "-c", "work"]);
+    t.write("docs/DECISIONS.md", entries("Three weeks."));
+    t.write(
+        "docs/PRODUCT.md",
+        format!(
+            "# Rules\n\n- Two weeks ({one}).\n- No fee ({}).\n",
+            decision(2)
+        ),
+    );
+    let out = text(t.path());
+    assert!(
+        out.contains(&format!(
+            "{one} changed: Loan length\n  records\n    docs/PRODUCT.md:3\n"
+        )),
+        "{out}"
+    );
+    assert!(out.contains("docs/PRODUCT.md:4"), "{out}");
+}
+
 // White space is all that differs after wrapping an entry another way (§11).
 #[test]
 fn an_entry_only_wrapped_differently_is_not_listed() {
