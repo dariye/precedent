@@ -68,7 +68,7 @@ The repo has to be public first. Once `https://skills.sh/b/dariye/precedent` sho
 
 ## Later releases
 
-Before step 1: if the rules, decisions or RFCs changed since the commit on the last line of `precedent/review.log`, run a fresh review first (the skill's `review`) and settle what it finds serious, or mark it Proposed. It isn't in CI: it needs a model, and the same text can give different findings.
+Before step 1: if the rules, decisions or RFCs changed since the commit on the last line of `precedent/review.log`, run a fresh review first (the skill's `review`) and settle what it finds serious, or leave it as an open question (a line marked Proposed, or a decision bead). One review is enough for a release, even when settling its findings changes the rules. It isn't in CI: it needs a model, and the same text can give different findings.
 
 1. Open a pull request that raises `version` in `Cargo.toml` and in the two places `skill/SKILL.md` names it, and run `cargo build` so `Cargo.lock` follows. A test fails when they disagree. Raise it in the mise line and the CI example's install address in `docs/setup.md` too. Add an entry for the version, with the release date, to `CHANGELOG.md`: it becomes the release notes, and nothing fails when it is missing. **Maintainer**, or an agent.
 2. After it merges, check that the tap token hasn't expired. Then run the Release workflow from `main` with the matching tag, such as `v0.2.0`. A tag that doesn't match the version is refused. **Maintainer.**
