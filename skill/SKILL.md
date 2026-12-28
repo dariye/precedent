@@ -35,7 +35,7 @@ A fix that restores what was meant needs nothing more: no entry, no RFC, no ques
 This skill needs the `precedent` command. Don't count or parse by hand what it reports.
 
 1. Look for `precedent.toml` here, then in each folder above, up to the top of the git repo. Work from the first that has one.
-2. This skill is for precedent 0.1.4. Run `precedent --version`. If the version isn't 0.1.4, or the command is missing, read `references/setup.md` before you go on. Don't install or update precedent or its skill yourself. Tell the user the command.
+2. This skill is for precedent 0.1.5. Run `precedent --version`. If the version isn't 0.1.5, or the command is missing, read `references/setup.md` before you go on. Don't install or update precedent or its skill yourself. Tell the user the command.
 3. If there is no `precedent.toml`, read `references/setup.md`. Run `precedent init` only on a yes.
 4. Run `precedent status --json`. If it fails, show its message and fix that first. Don't run `precedent init` to get past it.
 
