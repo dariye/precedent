@@ -259,7 +259,7 @@ To show a badge, add this to your README, with your own owner and repo:
 
 ## Undo it
 
-To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and the CI workflow if you added it.
+To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and `.github/workflows/precedent.yml` if `init --ci` wrote it.
 
 ## Optional
 

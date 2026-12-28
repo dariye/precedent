@@ -90,7 +90,7 @@ const TEST_NAMES: [&str; 5] = [
 ];
 
 /// The patterns that match a file in the code folders that `check` would read and a clone would have,
-/// so its first run passes here and in CI.
+/// so its first run passes here and in a clone.
 /// No record file is ever in one of them: records are looked for only at the root and in `docs`.
 fn patterns(root: &Path, code: &[String], listing: &BTreeSet<PathBuf>) -> Vec<String> {
     let code: Vec<PathBuf> = code.iter().map(PathBuf::from).collect();

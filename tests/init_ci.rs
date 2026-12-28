@@ -470,6 +470,20 @@ fn ci_and_beads_together_set_up_both() {
     assert!(w.has(".beads"), "{}", ran.both());
 }
 
+// `bd` is the first thing that writes, so what to do about the workflow is settled before it runs.
+#[test]
+fn the_workflow_is_decided_before_anything_is_written() {
+    let w = repo("before");
+    let bd = w.root.join("stub/bd");
+    let script = "#!/bin/sh\nmkdir -p .beads .github/workflows\necho 'run: precedent check' > .github/workflows/bd.yml\n";
+    fs::write(&bd, script).unwrap();
+    fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+    let ran = w.precedent_in(&w.repo(), &["init", "--ci", "--beads"]);
+    ok(&ran);
+    assert!(w.has(".github/workflows/bd.yml"), "{}", ran.both());
+    assert!(wrote(&ran), "{}", ran.both());
+}
+
 #[test]
 fn the_docs_show_the_workflow_init_writes() {
     let w = repo("docs");
