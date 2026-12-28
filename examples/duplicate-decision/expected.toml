@@ -7,4 +7,4 @@ level = "error"
 file = "DECISIONS.md"
 line = 19
 problem = "Entry 2 appears twice. The second heading is the one reported."
-fix = "Renumber one of the two entries, then run precedent impact 2 and repoint its citations."
+fix = "Renumber one of the two entries. Run precedent impact 2 and point the citations that meant that one at its new number."
