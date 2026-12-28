@@ -259,12 +259,12 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/decide.md",
-        "Never fill in a reason.",
+        "Never fill in a reason as theirs.",
         "a reason is the user's own",
     ),
     (
         "references/formats.md",
-        "Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to. With none of these, leave it out",
+        "Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to.",
         "a user's reason isn't embellished",
     ),
     (
@@ -360,7 +360,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/formats.md",
-        "one they haven't seen never goes in",
+        "one they haven't seen never goes in as theirs.",
         "a reason the user never saw isn't theirs",
     ),
     (
@@ -395,7 +395,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/next.md",
-        "An entry of the user's with no reason: `decide`. Ask once in a session, in one question, for what is missing.",
+        "An entry of the user's with no reason of theirs: `decide`. Ask once in a session, in one question, for what is missing.",
         "a missing reason comes up, and is asked for once",
     ),
     (
@@ -830,7 +830,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/next.md",
-        "The goal is reached or near, there is no `**Guide:**` line, and entries or accepted RFCs `by an agent the user asked to decide` aren't `kept by the user`: show the user those (`references/guide.md`).",
+        "The goal is reached or near, there is no `**Guide:**` line, and entries or accepted RFCs `by an agent the user asked to decide` aren't `kept by the user`, or an entry holds `An agent added the reason:`: show the user those (`references/guide.md`).",
         "the look comes up without a guide line",
     ),
     (
@@ -1127,6 +1127,56 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/formats.md",
         "use a number the decisions file has in place of 7, both times. Run `precedent check` after adding them.",
         "the offered lines don't fail the user's commit hook",
+    ),
+    (
+        "references/formats.md",
+        "You may add your own, only after the mark `An agent added the reason:`, and never in place of asking.",
+        "an agent's reason is marked and doesn't replace the question",
+    ),
+    (
+        "references/formats.md",
+        "Their reason still counts as missing until they give one.",
+        "a marked reason doesn't answer for the user",
+    ),
+    (
+        "references/formats.md",
+        "Mark a detail you add to their entry the same way.",
+        "a detail an agent adds is marked",
+    ),
+    (
+        "references/formats.md",
+        "An agent added the reason: a second letter is often missed.",
+        "the example shows the mark",
+    ),
+    (
+        "references/decide.md",
+        "One of your own goes in only marked, as `references/formats.md` shows, and never in place of asking.",
+        "`decide` marks a reason of the agent's",
+    ),
+    (
+        "references/next.md",
+        "A reason marked `An agent added the reason:` isn't theirs.",
+        "a marked reason is still asked about",
+    ),
+    (
+        "references/guide.md",
+        "A reason or detail it adds to one is marked as `references/formats.md` shows, and a new choice is still an entry of the guide's own.",
+        "a guide marks what it adds to the user's entry",
+    ),
+    (
+        "references/guide.md",
+        "and every line marked `An agent added the reason:`",
+        "the user's look covers marked reasons",
+    ),
+    (
+        "references/guide.md",
+        "In a marked line it goes before the colon: `An agent added the reason, kept by the user 2026-03-12:`.",
+        "a kept mark isn't shown again",
+    ),
+    (
+        "references/handoff.md",
+        "That takes in each line marked `An agent added the reason:`.",
+        "a builder waits for the look at marked reasons",
     ),
 ];
 
