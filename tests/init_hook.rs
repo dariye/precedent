@@ -471,6 +471,62 @@ fn a_worktree_uses_hooks_kept_in_the_main_checkout() {
     );
 }
 
+// The hook is a file of another checkout, so only a commit there shares the change (§23).
+#[test]
+fn a_tracked_hook_in_another_checkout_is_to_be_committed_there() {
+    let w = repo("elsewhere");
+    let dir = w.repo().join(".beads/hooks");
+    write_hook(&dir.join("pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["config", "core.hooksPath", &dir.display().to_string()]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let ran = w.precedent_in(&w.root.join("tree"), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    let there = fs::canonicalize(w.repo()).unwrap();
+    let want = format!(
+        ".beads/hooks/pre-commit was changed in {}, another checkout of this repo. Commit it there so others get it too.",
+        there.display()
+    );
+    assert!(ran.out.contains(&want), "{}", ran.both());
+}
+
+// A checkout inside another one is the nearer holder, so git is asked in it (§23).
+#[test]
+fn a_tracked_hook_in_a_nested_checkout_is_to_be_committed_there() {
+    let w = repo("nested");
+    let dir = w.repo().join("trees/inner/.beads/hooks");
+    w.write(".gitignore", "/trees\n");
+    write_hook(&w.repo().join(".beads/hooks/pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["worktree", "add", "-q", "trees/inner", "-b", "work"]);
+    w.git(&["config", "core.hooksPath", &dir.display().to_string()]);
+    let ran = w.precedent_in(&w.repo(), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    let there = fs::canonicalize(w.repo().join("trees/inner")).unwrap();
+    let want = format!(
+        ".beads/hooks/pre-commit was changed in {}, another checkout of this repo. Commit it there so others get it too.",
+        there.display()
+    );
+    assert!(ran.out.contains(&want), "{}", ran.both());
+}
+
+// One git doesn't track there is nothing to commit, and nothing is said.
+#[test]
+fn an_untracked_hook_in_another_checkout_is_not_said_to_need_a_commit() {
+    let w = repo("elsewhereuntracked");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    let dir = w.repo().join(".beads/hooks");
+    write_hook(&dir.join("pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["config", "core.hooksPath", &dir.display().to_string()]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let ran = w.precedent_in(&w.root.join("tree"), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(!ran.out.contains("others get it"), "{}", ran.both());
+}
+
 // A hook runs with these set. Following them would put the hook in some other repo.
 #[test]
 fn variables_left_by_a_hook_do_not_point_init_at_another_repo() {
