@@ -78,31 +78,58 @@ fn in_the_way(root: &Path) -> Option<String> {
         } else {
             continue;
         };
-        return Some(format!("{path} {what}, so no workflow was written."));
+        let next = if path == PATH {
+            "Remove or rename it"
+        } else {
+            "Make it a real folder"
+        };
+        return Some(format!(
+            "{path} {what}, so no workflow was written. {next}, then run precedent init --ci again."
+        ));
     }
     None
 }
 
 fn unreadable(path: &str, e: &io::Error) -> String {
     format!(
-        "{path} can't be read ({}), so no workflow was written.",
+        "{path} can't be read ({}), so no workflow was written. Make it readable, then run precedent init --ci again.",
         e.kind()
     )
 }
 
-/// Whether a line that isn't a comment holds `precedent check` as whole words.
+/// The line without the comment on it: from a `#` after a space that no quotes hold. A quote starts
+/// only where a word does, so the one in `don't` is none, and one that never closes keeps the rest.
+fn code(line: &[u8]) -> &[u8] {
+    let mut quote = None;
+    let mut at = 0;
+    while at < line.len() {
+        let before = at.checked_sub(1).map(|i| line[i]);
+        match (quote, line[at]) {
+            (None | Some(b'"'), b'\\') => at += 1,
+            (Some(b'\''), b'\'') if line.get(at + 1) == Some(&b'\'') => at += 1,
+            (Some(open), b) if b == open => quote = None,
+            (None, b @ (b'"' | b'\'')) if before.is_none_or(|p| b" \t=:([{,$".contains(&p)) => {
+                quote = Some(b);
+            }
+            (None, b'#') if before.is_none_or(|p| p.is_ascii_whitespace()) => return &line[..at],
+            _ => {}
+        }
+        at += 1;
+    }
+    line
+}
+
+/// Whether a line holds `precedent check` as whole words outside a comment.
 fn runs_check(text: &[u8]) -> bool {
     let part = |b: Option<&u8>| b.is_some_and(|&b| b.is_ascii_alphanumeric() || b"_-".contains(&b));
     const CHECK: &[u8] = b"precedent check";
-    text.split(|&b| b == b'\n')
-        .filter(|line| !line.trim_ascii_start().starts_with(b"#"))
-        .any(|line| {
-            line.windows(CHECK.len()).enumerate().any(|(at, found)| {
-                found == CHECK
-                    && !part(at.checked_sub(1).and_then(|i| line.get(i)))
-                    && !part(line.get(at + CHECK.len()))
-            })
+    text.split(|&b| b == b'\n').map(code).any(|line| {
+        line.windows(CHECK.len()).enumerate().any(|(at, found)| {
+            found == CHECK
+                && !part(at.checked_sub(1).and_then(|i| line.get(i)))
+                && !part(line.get(at + CHECK.len()))
         })
+    })
 }
 
 /// What to say when a workflow runs the check already, or the file's name is taken.
@@ -114,27 +141,42 @@ fn already(root: &Path) -> Option<String> {
         Err(e) => return Some(unreadable(folder, &e)),
     };
     let mut running = Vec::new();
+    // Each might run the check, so none may be passed over.
+    let mut unread = Vec::new();
     for entry in entries {
         let path = match entry {
             Ok(entry) => entry.path(),
             Err(e) => return Some(unreadable(folder, &e)),
         };
         let yaml = path.extension().is_some_and(|e| e == "yml" || e == "yaml");
+        let Some(name) = path.file_name().filter(|_| yaml) else {
+            continue;
+        };
+        let name = name.to_string_lossy().into_owned();
         // A named pipe would block for ever, so only a regular file is opened.
-        if yaml
-            && fs::metadata(&path).is_ok_and(|m| m.is_file())
-            && fs::read(&path).is_ok_and(|text| runs_check(&text))
-            && let Some(name) = path.file_name()
-        {
-            running.push(name.to_string_lossy().into_owned());
+        let text = match fs::metadata(&path) {
+            Ok(meta) if meta.is_file() => fs::read(&path),
+            Ok(_) => continue,
+            Err(e) => Err(e),
+        };
+        match text {
+            Ok(text) if runs_check(&text) => running.push(name),
+            Ok(_) => {}
+            // A link to nothing is no workflow.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => unread.push((name, e)),
         }
     }
     running.sort();
+    unread.sort_by(|a, b| a.0.cmp(&b.0));
     if let Some(name) = running.first() {
         let name = visible(name);
         return Some(format!(
             "{folder}/{name} already runs precedent check, so no workflow was written."
         ));
+    }
+    if let Some((name, e)) = unread.first() {
+        return Some(unreadable(&format!("{folder}/{}", visible(name)), e));
     }
     fs::symlink_metadata(root.join(PATH)).is_ok().then(|| {
         format!(

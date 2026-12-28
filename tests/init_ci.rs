@@ -250,6 +250,13 @@ fn another_workflow_that_runs_the_check_is_named_and_nothing_is_written() {
         ("ci.yml", "      - run: precedent check"),
         ("lint.yaml", "          precedent check --strict"),
         ("ci.yml", "  run: ./bin/precedent check && echo ok"),
+        ("ci.yml", "  run: precedent check # lint"),
+        // A `#` inside quotes, or inside a word, starts no comment.
+        ("ci.yml", r#"  run: echo "a # b"; precedent check"#),
+        ("ci.yml", "  run: echo 'a # b'; precedent check"),
+        ("ci.yml", "  run: echo 'it''s # b'; precedent check"),
+        ("ci.yml", r#"  run: echo "say \"a # b\""; precedent check"#),
+        ("ci.yml", "  run: echo a#b; precedent check"),
     ]
     .into_iter()
     .enumerate()
@@ -276,6 +283,11 @@ fn a_comment_or_other_words_do_not_count_as_running_the_check() {
         "run: my-precedent check",
         "run: precedent check-all",
         "run: precedent impact",
+        "run: make # precedent check",
+        "run: make\t# precedent check",
+        "run: echo don't # precedent check",
+        r#"run: echo "a" # precedent check"#,
+        r#"run: echo \" # precedent check"#,
     ]
     .into_iter()
     .enumerate()
@@ -334,13 +346,15 @@ fn left(w: &World, cwd: &Path, why: &str) -> Ran {
 
 #[test]
 fn links_and_other_odd_paths_are_left_alone() {
-    let link = "is a link, so no workflow was written.";
-    let folder = "isn't a folder, so no workflow was written.";
-    let file = "isn't a file, so no workflow was written.";
+    let folder_next = "Make it a real folder, then run precedent init --ci again.";
+    let file_next = "Remove or rename it, then run precedent init --ci again.";
+    let link = |next: &str| format!("is a link, so no workflow was written. {next}");
+    let folder = format!("isn't a folder, so no workflow was written. {folder_next}");
+    let file = format!("isn't a file, so no workflow was written. {file_next}");
 
     for (tag, at, why) in [
-        ("linkgithub", ".github", link),
-        ("linkworkflows", ".github/workflows", link),
+        ("linkgithub", ".github", link(folder_next)),
+        ("linkworkflows", ".github/workflows", link(folder_next)),
     ] {
         let w = repo(tag);
         fs::create_dir(w.root.join("repo/elsewhere")).unwrap();
@@ -357,7 +371,7 @@ fn links_and_other_odd_paths_are_left_alone() {
     let w = repo("brokenfile");
     fs::create_dir_all(w.repo().join(".github/workflows")).unwrap();
     symlink("nowhere.yml", w.repo().join(WORKFLOW)).unwrap();
-    left(&w, &w.repo(), &format!("{WORKFLOW} {link}"));
+    left(&w, &w.repo(), &format!("{WORKFLOW} {}", link(file_next)));
     assert!(!w.has(".github/workflows/nowhere.yml"));
 
     for (tag, at) in [
@@ -385,7 +399,47 @@ fn a_workflows_folder_that_cannot_be_listed_is_left_alone() {
     mode(0o755);
     ok(&ran);
     says(&ran, ".github/workflows can't be read");
+    says(
+        &ran,
+        "so no workflow was written. Make it readable, then run precedent init --ci again.\n",
+    );
     assert!(!w.has(WORKFLOW), "{}", ran.both());
+}
+
+// It might be the one that runs the check, so nothing is written beside it.
+#[test]
+fn a_workflow_that_cannot_be_read_writes_nothing_and_is_named() {
+    let w = repo("unreadable");
+    let files = ["b.yml", "a.yaml"].map(|f| w.repo().join(".github/workflows").join(f));
+    for file in ["b.yml", "a.yaml"] {
+        w.write(
+            &format!(".github/workflows/{file}"),
+            "run: precedent check\n",
+        );
+    }
+    let mode = |m| {
+        for file in &files {
+            fs::set_permissions(file, fs::Permissions::from_mode(m)).unwrap();
+        }
+    };
+    mode(0o000);
+    let ran = ci(&w);
+    mode(0o644);
+    ok(&ran);
+    says(&ran, ".github/workflows/a.yaml can't be read (");
+    says(
+        &ran,
+        "Make it readable, then run precedent init --ci again.",
+    );
+    assert!(!w.has(WORKFLOW), "{}", ran.both());
+
+    // One that is seen to run the check is named first.
+    w.write(".github/workflows/c.yml", "run: precedent check\n");
+    mode(0o000);
+    let ran = ci(&w);
+    mode(0o644);
+    ok(&ran);
+    says(&ran, ".github/workflows/c.yml already runs precedent check");
 }
 
 #[test]
