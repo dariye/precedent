@@ -36,6 +36,8 @@ Some agents never load a skill. These two lines carry the rule for edits to them
 
 ## The rules file
 
+The `**Guide:**` line below is written only after the user's yes, with the name they gave. An agent only asked to decide leaves it out, and marks each entry it decides `by an agent the user asked to decide`.
+
 ```markdown PRODUCT.md
 # Library
 
@@ -107,7 +109,7 @@ Decided 2026-03-12. Time to renew, or to bring the book back.
 
 - `precedent init` writes the header above. Keep its file and add entries below.
 - The heading is `## 7. Title: **choice**`. The choice is the bold text. The entry needs a date, as `YYYY-MM-DD`.
-- Keep it to the outcome, the reason and what was refused. Longer reasoning goes on the bead or in the RFC. With beads, add the bead's id, as in `Reasoning: lib-4f2.`
+- Keep it to the outcome, the reason and what was refused. Unless you are deciding for the user, the reason is theirs, in their words, with nothing added, and is left out when they gave none (`references/adopt.md` has its own line for a reason nobody remembers). Longer reasoning goes on the bead or in the RFC. With beads, add the bead's id, as in `Reasoning: lib-4f2.`
 - `**Tear out if**` is optional: what would show the decision wrong.
 - `**No test:**` goes at the start of a line, with the reason, for a decision no test could show.
 

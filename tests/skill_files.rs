@@ -263,8 +263,8 @@ const RULES: &[(&str, &str, &str)] = &[
         "a reason is the user's own",
     ),
     (
-        "references/decide.md",
-        "A reason the user gave goes in as they gave it, in their words, with nothing added.",
+        "references/formats.md",
+        "Unless you are deciding for the user, the reason is theirs, in their words, with nothing added, and is left out when they gave none",
         "a user's reason isn't embellished",
     ),
     (
@@ -352,6 +352,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/handoff.md",
         "Add no decision without a yes from the user or that guide.",
         "a builder settles nothing",
+    ),
+    (
+        "references/formats.md",
+        "The `**Guide:**` line below is written only after the user's yes, with the name they gave. An agent only asked to decide leaves it out",
+        "the example guide line isn't copied without a yes",
     ),
     (
         "references/formats.md",
