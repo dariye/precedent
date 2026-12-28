@@ -850,6 +850,155 @@ fn a_strict_failure_from_warnings_alone_says_so() {
     );
 }
 
+/// The fix of each error `check` gives for code that cites decision `n`, over `log`.
+fn fixes_for(log: &str, n: u32) -> Vec<String> {
+    let code = format!("# {}\n", decision(n));
+    let t = repo(&[("DECISIONS.md", log), ("src/a.py", &code)]);
+    check(t.path())
+        .unwrap()
+        .findings
+        .into_iter()
+        .map(|f| f.fix)
+        .collect()
+}
+
+/// What is added to a fix when `line` is a heading that is almost entry `n`.
+fn almost(line: u32, n: u32) -> String {
+    format!(
+        " Line {line} of DECISIONS.md may be meant as entry {n}. If so, write it as ## {n}. Title: **choice**."
+    )
+}
+
+// The entry that is missing may be there under a heading that isn't read as one (§18).
+#[test]
+fn a_missing_entry_names_a_heading_that_is_almost_it() {
+    let start = "# Decisions\n\n## 1. Loan length: **two weeks**\n\nDecided 2025-01-15.\n\n";
+    let missing = "Cite an existing decision, or add entry 5 to DECISIONS.md.";
+    for heading in [
+        "### 5. Renewals",
+        "#### 5. Renewals",
+        "## Decision 5: Renewals",
+        "### decision 5",
+        "# 5. Renewals",
+    ] {
+        let log = format!("{start}{heading}\n");
+        assert_eq!(
+            fixes_for(&log, 5),
+            [format!("{missing}{}", almost(7, 5))],
+            "{heading}"
+        );
+    }
+    // None of these is a heading for decision 5.
+    for other in [
+        "## 1.5 Renewals",
+        "### 5.1 Renewals",
+        "## Decision 5.1",
+        "### 05. Renewals",
+        "## 50 Renewals",
+        "## Decisions 5",
+        "```\n### 5. Renewals\n```",
+        "A line: ### 5. Renewals",
+    ] {
+        assert_eq!(
+            fixes_for(&format!("{start}{other}\n"), 5),
+            [missing],
+            "{other}"
+        );
+    }
+}
+
+#[test]
+fn a_file_with_no_entries_names_a_heading_that_is_almost_one_cited() {
+    let log = "# Decisions\n\n### 2. Renewals\n\n### 5. Late fees\n";
+    let fixes = fixes_for(log, 5);
+    assert_eq!(fixes.len(), 1, "{fixes:?}");
+    assert!(fixes[0].ends_with(&almost(5, 5)), "{fixes:?}");
+    assert!(fixes[0].starts_with("Write each decision as "), "{fixes:?}");
+    // With no heading for what is cited, nothing is added.
+    assert!(!fixes_for(log, 9)[0].contains("may be meant"));
+}
+
+// Headings like these are normal inside an entry, so one that nothing cites says nothing.
+#[test]
+fn a_numbered_heading_that_nothing_cites_is_not_reported() {
+    let log = "# Decisions\n\n## 5. Loans: **21 days**\n\n### 1. Context\n\nA town library.\n\n### 2. Outcome\n\nDecided 2025-01-15.\n";
+    let code = format!("# {}\n", decision(5));
+    let t = repo(&[("DECISIONS.md", log), ("src/a.py", &code)]);
+    let ran = run(t.path(), &["check", "--strict"]);
+    assert_eq!(ran.code, 0, "{}{}", ran.out, ran.err);
+}
+
+// Citations of the number may mean either entry, so renumbering alone isn't enough (§18).
+#[test]
+fn a_repeated_number_says_to_repoint_what_cites_it() {
+    let log = format!("{DECISIONS}\n## 1. Renewals: **once**\n\nDecided 2025-01-15.\n");
+    let t = repo(&[("DECISIONS.md", &log)]);
+    let found = findings(&t);
+    one(&found, "duplicate-decision", "DECISIONS.md");
+    assert_eq!(
+        found[0].fix,
+        "Renumber one of the two entries. Run precedent impact 1 and point the citations that meant that one at its new number."
+    );
+}
+
+/// A git repo is only looked for, so an empty `.git` folder is one.
+fn git_folder(t: &Temp, under: &str) {
+    std::fs::create_dir_all(t.path().join(under).join(".git")).unwrap();
+}
+
+/// What a command says in a folder of `t` with no `precedent.toml`.
+fn without_config(t: &Temp, under: &str, args: &[&str]) -> String {
+    let ran = run(&t.path().join(under), args);
+    assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{}", ran.err);
+    ran.err
+}
+
+/// The message that names the file in `above`, a folder of `t`.
+fn there_is_one_in(t: &Temp, under: &str, above: &str) -> String {
+    let real = |path: &str| std::fs::canonicalize(t.path().join(path)).unwrap();
+    format!(
+        "precedent: there is no precedent.toml in {}, but there is one in {above}. Run this from {above}.\n",
+        real(under).display(),
+        above = real(above).display(),
+    )
+}
+
+// It is named and never used by itself, because nothing is guessed (§8, §21).
+#[test]
+fn a_subfolder_is_told_where_the_precedent_toml_above_it_is() {
+    let t = repo(&[("src/deep/b.py", "x = 1\n")]);
+    git_folder(&t, "");
+    for args in [&["check"][..], &["status"]] {
+        assert_eq!(
+            without_config(&t, "src/deep", args),
+            there_is_one_in(&t, "src/deep", ""),
+            "{args:?}"
+        );
+    }
+    // The nearest one is named.
+    t.write("src/precedent.toml", "decisions = \"D.md\"\n");
+    assert_eq!(
+        without_config(&t, "src/deep", &["check"]),
+        there_is_one_in(&t, "src/deep", "src")
+    );
+}
+
+// A file in some unrelated folder above the repo, or above no repo at all, is never named.
+#[test]
+fn a_precedent_toml_outside_the_repo_is_not_named() {
+    let old = "Run precedent init to create one, or go to the repo root and try again.";
+    let t = repo(&[("inner/src/a.py", "x = 1\n")]);
+    // No repo: the file above is in a folder that only happens to be above.
+    let err = without_config(&t, "inner", &["check"]);
+    assert!(err.contains(old) && !err.contains("there is one"), "{err}");
+    // A repo inside the folder: the search stops at its top, from the top and from below.
+    git_folder(&t, "inner");
+    for under in ["inner", "inner/src"] {
+        let err = without_config(&t, under, &["check"]);
+        assert!(err.contains(old) && !err.contains("there is one"), "{err}");
+    }
+}
+
 // The error says what to do next (§21).
 #[test]
 fn a_missing_precedent_toml_says_to_run_from_the_repo_root() {
@@ -1009,7 +1158,8 @@ fn a_decisions_file_with_no_entry_is_one_error_that_names_the_first_citation() {
         found[0].problem,
         "DECISIONS.md has no numbered entries, but 3 citations need one. The first is at PRODUCT.md:3."
     );
-    assert_eq!(found[0].fix, FIX_NO_ENTRY);
+    // The file's own heading is one level too deep, and the fix names it.
+    assert_eq!(found[0].fix, format!("{FIX_NO_ENTRY}{}", almost(3, 1)));
 }
 
 #[test]

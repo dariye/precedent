@@ -161,6 +161,7 @@ fn impact_lists_the_places_citing_a_changed_decision() {
     longer_loans(&t);
     let want = format!(
         "Compared with {base}, where this branch left main.
+Changed: {one}
 
 {one} changed: Loan length
   code
@@ -170,6 +171,7 @@ fn impact_lists_the_places_citing_a_changed_decision() {
   records
     PRODUCT.md:3
 
+Changed: {one}
 1 decision changed, cited in 3 places. Check that each place still holds.
 
 What this branch changed cites no other decision.
@@ -226,6 +228,29 @@ fn records_in_an_ignored_folder_are_still_read() {
     assert!(out.contains("docs/PRODUCT.md:4"), "{out}");
 }
 
+// Someone who cuts the list to its first or last lines still sees every decision in it (§11).
+#[test]
+fn a_long_list_names_every_decision_in_its_first_and_last_lines() {
+    let t = repo();
+    let two = decision(2);
+    // A code file is one line in the list, so it takes many files to make the list long.
+    for i in 0..30 {
+        t.write(&format!("src/b{i}.py"), format!("# {two}\n"));
+    }
+    longer_loans(&t);
+    let want = format!("Changed: {}\nTo reread: {two}\n", decision(1));
+    let out = text(t.path());
+    let lines: Vec<&str> = out.lines().collect();
+    assert!(lines.len() > 40, "{out}");
+    assert_eq!(lines[1..3].join("\n") + "\n", want, "{out}");
+    let end = lines[lines.len() - 3..].join("\n");
+    assert_eq!(
+        end,
+        format!("{want}1 decision to reread. Check that each change still does what it says."),
+        "{out}"
+    );
+}
+
 // White space is all that differs after wrapping an entry another way (§11).
 #[test]
 fn an_entry_only_wrapped_differently_is_not_listed() {
@@ -261,16 +286,18 @@ fn an_added_entry_is_listed_and_the_one_before_it_is_not() {
         text(t.path()),
         format!(
             "Compared with {}, where this branch left main.
+Added: {ten}
 
-{} added: Deposits
+{ten} added: Deposits
   Nothing cites it yet.
 
+Added: {ten}
 1 decision added, cited nowhere yet.
 
 What this branch changed cites no other decision.
 ",
             short(t.path(), "main"),
-            decision(10)
+            ten = decision(10)
         )
     );
 }
@@ -304,6 +331,7 @@ fn a_decision_that_is_gone_is_listed_with_its_places() {
     PRODUCT.md:3
   Point these at another decision.
 
+Changed: {two}, {three}, {one}
 3 decisions changed, cited in 3 places. Check that each place still holds.
 
 What this branch changed cites no other decision.
@@ -1138,11 +1166,12 @@ fn one_to_reread(number: u32, title: &str, under: &str) -> String {
     format!(
         "This branch changed places that cite this decision, and the decision stayed as it was:
 
-{}: {title}: yes
+{number}: {title}: yes
 {under}
+To reread: {number}
 1 decision to reread. Check that each change still does what it says.
 ",
-        decision(number)
+        number = decision(number)
     )
 }
 
@@ -1192,6 +1221,7 @@ fn a_changed_test_and_a_new_file_are_listed_by_group() {
   code
     src/new.py
 
+To reread: {one}, {two}
 2 decisions to reread. Check that each change still does what they say.
 ",
         one = decision(1),
@@ -1292,13 +1322,10 @@ fn a_decision_in_the_first_list_is_not_listed_again() {
     // Another decision the changed file cites is listed after the first part.
     t.write("src/a.py", citing(2, "days = 21"));
     let out = text(t.path());
-    assert!(
-        out.ends_with(&format!(
-            "\n\n{}",
-            one_to_reread(2, "Late fees", &code("src/a.py"))
-        )),
-        "{out}"
-    );
+    // With both lists, the numbers of both stand before the last line that counts.
+    let second = one_to_reread(2, "Late fees", &code("src/a.py"));
+    let second = second.replace("To reread", &format!("Changed: {}\nTo reread", decision(1)));
+    assert!(out.ends_with(&format!("\n\n{second}")), "{out}");
 }
 
 #[test]

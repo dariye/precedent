@@ -450,10 +450,7 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
                         ));
                         "has precedent check now, but git skips it"
                     };
-                    if is_shared(repo, &plan.path) {
-                        plan.next
-                            .push(format!("Commit {name} so others get it too."));
-                    }
+                    plan.next.extend(to_commit(repo, &plan.path, &name));
                     plan.added = Some((name, what.to_string()));
                     plan.change = Some(change);
                 }
@@ -466,19 +463,42 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
     plan
 }
 
-/// Whether the hook is a file that goes into git, so it has to be committed to reach anyone else.
-fn is_shared(repo: &Repo, path: &Path) -> bool {
-    let Some(folder) = path.parent().and_then(real) else {
-        return false;
-    };
-    let under = |root: &Path| real(root).is_some_and(|root| folder.starts_with(root));
-    under(&repo.top)
-        && !under(&repo.common)
-        && git::run(
-            &repo.top,
-            &["check-ignore", "-q", "--", &path.display().to_string()],
+/// What to say when the hook is a file that goes into git, so it has to be committed to reach
+/// anyone else. `name` is the hook as shown from the folder `init` runs in.
+///
+/// The checkout that holds the file is the one to ask, and it isn't always this one: a worktree can
+/// run hooks kept in the main checkout.
+fn to_commit(repo: &Repo, path: &Path, name: &str) -> Option<String> {
+    let folder = path.parent().and_then(real)?;
+    // One checkout can be inside another, and the inner one holds the file.
+    let holder = std::iter::once(&repo.top)
+        .chain(&repo.worktrees)
+        .filter_map(|root| real(root))
+        .filter(|root| folder.starts_with(root))
+        .max_by_key(|root| root.components().count())?;
+    // Git's own files are in no commit. A checkout can still sit inside git's folder, as a worktree
+    // of a bare repo may, and its files are.
+    if real(&repo.common)
+        .is_some_and(|git| folder.starts_with(&git) && (holder == git || !holder.starts_with(&git)))
+    {
+        return None;
+    }
+    let file = folder.strip_prefix(&holder).ok()?.join(path.file_name()?);
+    let file = file.display().to_string();
+    let ask = |args: &[&str]| git::run(&holder, args).ok().and_then(|o| o.status.code());
+    if real(&repo.top).as_ref() == Some(&holder) {
+        // Here a new hook is to be committed too, unless git ignores it.
+        return (ask(&["check-ignore", "-q", "--", &file]) == Some(1))
+            .then(|| format!("Commit {name} so others get it too."));
+    }
+    let tracked = format!(":(literal){file}");
+    (ask(&["ls-files", "--error-unmatch", "--", &tracked]) == Some(0)).then(|| {
+        format!(
+            "{} was changed in {}, another checkout of this repo. Commit it there so others get it too.",
+            visible(&file),
+            visible(&holder.display().to_string())
         )
-        .is_ok_and(|out| out.status.code() == Some(1))
+    })
 }
 
 impl Plan {
