@@ -264,6 +264,11 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/decide.md",
+        "A reason the user gave goes in as they gave it, in their words, with nothing added.",
+        "a user's reason isn't embellished",
+    ),
+    (
+        "references/decide.md",
         "restate it in one line, name any decision it changes or contradicts, and write only on a yes.",
         "`decide` writes nothing of its own, guessed or contradicting without a yes",
     ),

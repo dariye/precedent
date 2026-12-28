@@ -9,7 +9,7 @@ Released 2026-12-28.
 - The skill's main file is less than half as long. Each job is in a file of its own, read when the job starts.
 - The skill no longer offers an RFC for every feature. A change that contradicts a decision goes to `decide`, or to an RFC when it changes more than one decision or you want it written up first.
 - With no job named, the skill suggests a review and a hand-over page only when the rules file names a goal.
-- A decision you state and ask to have written down is written without a second yes. The skill asks only for what is missing and never fills in a reason. It still restates and waits when the choice was its own, when it had to guess, or when it changes or contradicts a decision.
+- A decision you state and ask to have written down is written without a second yes. The skill asks only for what is missing, never fills in a reason, and adds nothing to one you gave. It still restates and waits when the choice was its own, when it had to guess, or when it changes or contradicts a decision.
 - Asked to decide, the agent marks each entry as an agent's and doesn't take the guide role. When your words cover a whole goal, it offers the `**Guide:**` line once.
 
 ## 0.1.2
