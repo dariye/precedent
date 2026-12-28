@@ -373,7 +373,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "Before a goal counts as reached, show the user these (`references/guide.md`).",
         "what was decided in the user's place is seen without a guide",
     ),
-    ("SKILL.md", "Run `precedent init` only on a yes.", "no init without a yes"),
+    (
+        "SKILL.md",
+        "Run `precedent init` only on a yes.",
+        "no init without a yes",
+    ),
     (
         "SKILL.md",
         "Don't accept an RFC this session drafted.",
