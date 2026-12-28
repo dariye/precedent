@@ -672,7 +672,7 @@ fn a_folder_that_became_a_link_is_not_written_through() {
     fs::create_dir(&outside).unwrap();
     let bd = w.root.join("stub/bd");
     let script = format!(
-        "#!/bin/sh\nmkdir .beads\nln -s '{}' .github\n",
+        "#!/bin/sh\nmkdir .beads\n/bin/ln -s '{}' .github\n",
         outside.display()
     );
     fs::write(&bd, script).unwrap();
