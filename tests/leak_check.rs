@@ -435,3 +435,50 @@ fn the_local_patterns_file_is_read_as_grep_reads_it() {
     t.write("a.txt", "from Zanzibar, then\n");
     caught(&leak_check(&t, &["a.txt"]), "a.txt");
 }
+
+/// Their offsets and sizes look like the numbers the script reports.
+#[test]
+fn images_and_pdfs_are_skipped_by_name_whatever_they_hold() {
+    let t = repo("leak-by-name");
+    let names = ["a.png", "b.jpg", "c.pdf"];
+    for name in names {
+        t.write(name, format!("{}\n", "7".repeat(12)));
+    }
+    git(&t, &["add", "-A"]);
+    for args in [&[][..], &["--staged"]] {
+        let ran = leak_check(&t, args);
+        assert_eq!(ran.code, 0, "{args:?}: {}", ran.all);
+        assert!(ran.all.contains("3 binary files"), "{}", ran.all);
+        for name in names {
+            assert!(ran.all.contains(name), "{}", ran.all);
+        }
+    }
+}
+
+// GNU xargs runs its command once with no input, and grep would then read what it was given.
+#[test]
+fn with_nothing_to_read_no_search_is_started() {
+    let t = repo("leak-nothing");
+    git(&t, &["rm", "-q", "--cached", "clean.txt"]);
+    for args in [&[][..], &["--staged"]] {
+        let (ran, _) = with_stand_ins(&t, args, "");
+        assert_eq!(ran.code, 0, "{args:?}: {}", ran.all);
+        let started = fs::read_to_string(t.path().join(".git/started")).unwrap();
+        assert!(!started.lines().any(|l| l == "xargs"), "{started}");
+    }
+}
+
+/// In the list of staged files a name follows its record, and may look like one.
+#[test]
+fn a_name_that_looks_like_a_record_does_not_move_the_contents() {
+    let t = repo("leak-record-name");
+    let out = clean("git", &t)
+        .args(["hash-object", "clean.txt"])
+        .output()
+        .unwrap();
+    let id = String::from_utf8(out.stdout).unwrap();
+    t.write(&format!(":1 1 a {} x", id.trim()), "nothing to see\n");
+    t.write("b.txt", format!("{}\n", made_up("ghp_")));
+    git(&t, &["add", "-A"]);
+    caught(&leak_check(&t, &["--staged"]), "b.txt");
+}

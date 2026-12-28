@@ -66,7 +66,8 @@ if [ "${1:-}" = "--staged" ]; then
   git diff --cached --raw -z --no-abbrev --no-renames --diff-filter=ACMRT > "$work/list" ||
     fail "git can't list the staged files"
   # What is staged, as it is stored: no attribute or filter is applied to it.
-  perl -0 -ne 'print "$1\n" if /^:\d+ (?!160000)\d+ \w+ (\w+) /' "$work/list" > "$work/ids" ||
+  # The list alternates: a record, then a name, which may look like a record.
+  perl -0 -ne 'print "$1\n" if $. % 2 && /^:\d+ (?!160000)\d+ \w+ (\w+) /' "$work/list" > "$work/ids" ||
     fail "can't list the staged files"
   git cat-file --batch < "$work/ids" > "$work/blobs" || fail "git can't read what is staged"
 elif [ $# -gt 0 ]; then
@@ -92,11 +93,12 @@ perl -e '
   while (@list) {
     my ($name, $link, $text);
     if ($mode eq "staged") {
-      my ($kind) = shift(@list) =~ /^:\d+ (\d+) / or die "cannot read the list of staged files\n";
+      my ($kind, $id) = shift(@list) =~ /^:\d+ (\d+) \w+ (\w+) / or die "cannot read the list of staged files\n";
       $name = shift @list;
       next if $kind eq "160000";   # a submodule, which holds no text of this repo
       $link = $kind eq "120000";
-      my ($size) = <$blobs> =~ /^\w+ blob (\d+)\n\z/ or die "git cannot read $name as staged\n";
+      my ($got, $size) = <$blobs> =~ /^(\w+) blob (\d+)\n\z/;
+      defined $got && $got eq $id or die "git cannot read $name as staged\n";
       (read($blobs, $text, $size) // -1) == $size && read($blobs, my $end, 1) == 1
         or die "git cannot read $name as staged\n";
     } else {
