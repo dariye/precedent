@@ -88,6 +88,59 @@ fn without_the_flag_next_says_ci_is_optional_and_how_to_add_it() {
     assert!(!ran.out.contains("here and in CI"), "{}", ran.both());
 }
 
+// A clone of a project that has the workflow, a subfolder and a folder outside git: `init --ci`
+// would write nothing in any of them.
+#[test]
+fn ci_is_not_offered_where_init_would_write_no_workflow() {
+    let cloned = repo("hasworkflow");
+    cloned.write(".github/workflows/ci.yml", "      - run: precedent check\n");
+    let sub = repo("offersub");
+    sub.write("api/DECISIONS.md", DECISIONS);
+    let outside = World::new("offernogit");
+    outside.write("DECISIONS.md", DECISIONS);
+    for (w, cwd) in [
+        (&cloned, cloned.repo()),
+        (&sub, sub.repo().join("api")),
+        (&outside, outside.repo()),
+    ] {
+        let ran = w.precedent_in(&cwd, &["init"]);
+        ok(&ran);
+        says(&ran, "Run precedent check.");
+        assert!(!ran.out.contains("CI is optional"), "{}", ran.both());
+    }
+}
+
+const POINTERS: [&str; 2] = [
+    "#a-line-for-the-projects-agent-file",
+    "#write-a-decision-and-cite-it",
+];
+
+// A project that has decisions is past both, and one with none isn't yet.
+#[test]
+fn a_later_run_points_at_the_first_decision_only_while_there_is_none() {
+    for (tag, decisions, shown) in [
+        ("laterwith", DECISIONS, false),
+        ("laterwithout", "# Decisions\n", true),
+    ] {
+        let w = repo(tag);
+        w.write("log/choices.md", decisions);
+        w.write("precedent.toml", "decisions = \"log/choices.md\"\n");
+        let ran = ci(&w);
+        ok(&ran);
+        assert!(wrote(&ran), "{}", ran.both());
+        for pointer in POINTERS {
+            assert_eq!(ran.out.contains(pointer), shown, "{tag}: {}", ran.both());
+        }
+    }
+    // A first run shows them, whatever the file holds.
+    let w = repo("firstwith");
+    let ran = ci(&w);
+    ok(&ran);
+    for pointer in POINTERS {
+        says(&ran, pointer);
+    }
+}
+
 #[test]
 fn next_points_at_the_agent_file_lines_and_ends_on_the_first_decision() {
     let w = repo("pointers");

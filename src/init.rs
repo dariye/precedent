@@ -14,6 +14,7 @@ mod write;
 mod zero;
 
 use crate::config;
+use crate::records;
 use crate::style::{self, COMMAND, paint};
 use beads::Beads;
 use git::Git;
@@ -60,8 +61,11 @@ fn setup(root: &Path, with_beads: bool, with_ci: bool, said: &mut Said) {
             Err(why) => return said.fail(2, format!("precedent: {why}")),
         }
     };
-    // Before `bd` runs, because that is the first thing that writes.
-    let workflow = with_ci.then(|| ci::plan(root, &git));
+    // Before `bd` runs, because that is the first thing that writes. It is worked out without the
+    // flag too, so that CI is offered only where the flag would write a workflow.
+    let plan = ci::plan(root, &git);
+    let would_write = matches!(plan, ci::Plan::Write { .. });
+    let workflow = with_ci.then_some(plan);
     let beads = with_beads.then(|| beads::setup(root, &git));
     let hook = match &git {
         Git::Repo(repo) => Some(hook::plan(root, repo)),
@@ -168,6 +172,7 @@ fn setup(root: &Path, with_beads: bool, with_ci: bool, said: &mut Said) {
     said.next.push(format!("Run {check}."));
     said.next.append(&mut after);
     match &workflow {
+        None if !would_write => {}
         None => said.next.push(format!(
             "CI is optional. {} adds a GitHub Actions workflow, which checks what the hook can't: other clones, pull requests and cloud sessions.",
             paint(COMMAND, "precedent init --ci")
@@ -193,7 +198,7 @@ fn setup(root: &Path, with_beads: bool, with_ci: bool, said: &mut Said) {
         }
         Some(_) => {}
     }
-    if guess.is_some() || new_workflow {
+    if guess.is_some() || (new_workflow && !has_a_decision(root)) {
         said.next.push(format!(
             "Add the two lines at {AGENT_LINES} to your agent file, such as AGENTS.md, so an agent that never loads the skill still reads a decision before it changes the code."
         ));
@@ -201,6 +206,16 @@ fn setup(root: &Path, with_beads: bool, with_ci: bool, said: &mut Said) {
             "Write a decision and cite it where the code relies on it: {FIRST_DECISION}"
         ));
     }
+}
+
+/// Whether the decisions file that `precedent.toml` names holds an entry.
+fn has_a_decision(root: &Path) -> bool {
+    config::load(root).is_ok_and(|config| {
+        let path = root.join(config.decisions.path);
+        // Only a regular file is opened, because a named pipe would block for ever.
+        path.is_file()
+            && fs::read_to_string(path).is_ok_and(|text| !records::decisions(&text).is_empty())
+    })
 }
 
 /// `wrote` is whether this run wrote anything else.

@@ -6,7 +6,7 @@ Released 2026-12-28.
 
 - CI is now something you ask for. `precedent init --ci` writes `.github/workflows/precedent.yml`, which runs `check` on GitHub Actions and prints `impact` on pull requests. Without the flag, `init` writes no workflow. It never writes over a file or through a link, and writes nothing when a workflow already runs `precedent check`.
 - The job in that workflow, and in [Set up](docs/setup.md), is called `precedent`, not `check`. If your branch rules require the job by its name, change them when you take the new one.
-- `init` now ends with links to the two lines for your agent file and to how to write a decision.
+- A first run of `init` now ends with links to the two lines for your agent file and to how to write a decision. So does a later run that writes the workflow while you have no decision yet.
 - The skill may add its own reason to a decision of yours, only marked `An agent added the reason:` and never in place of asking. A detail it adds is marked `An agent added the detail:`. It is shown to you before a goal counts as reached, until you keep it.
 - `impact` names the numbers of the decisions that changed, and of those to reread, at the start and again near the end, so output cut to either end still names them all.
 - `init`, run from a worktree or another checkout, says when a tracked hook it changed has to be committed in a different checkout of the repo.
