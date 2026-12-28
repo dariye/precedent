@@ -850,6 +850,64 @@ fn a_strict_failure_from_warnings_alone_says_so() {
     );
 }
 
+/// A git repo is only looked for, so an empty `.git` folder is one.
+fn git_folder(t: &Temp, under: &str) {
+    std::fs::create_dir_all(t.path().join(under).join(".git")).unwrap();
+}
+
+/// What a command says in a folder of `t` with no `precedent.toml`.
+fn without_config(t: &Temp, under: &str, args: &[&str]) -> String {
+    let ran = run(&t.path().join(under), args);
+    assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{}", ran.err);
+    ran.err
+}
+
+/// The message that names the file in `above`, a folder of `t`.
+fn there_is_one_in(t: &Temp, under: &str, above: &str) -> String {
+    let real = |path: &str| std::fs::canonicalize(t.path().join(path)).unwrap();
+    format!(
+        "precedent: there is no precedent.toml in {}, but there is one in {above}. Run this from {above}.\n",
+        real(under).display(),
+        above = real(above).display(),
+    )
+}
+
+// It is named and never used by itself, because nothing is guessed (§8, §21).
+#[test]
+fn a_subfolder_is_told_where_the_precedent_toml_above_it_is() {
+    let t = repo(&[("src/deep/b.py", "x = 1\n")]);
+    git_folder(&t, "");
+    for args in [&["check"][..], &["status"]] {
+        assert_eq!(
+            without_config(&t, "src/deep", args),
+            there_is_one_in(&t, "src/deep", ""),
+            "{args:?}"
+        );
+    }
+    // The nearest one is named.
+    t.write("src/precedent.toml", "decisions = \"D.md\"\n");
+    assert_eq!(
+        without_config(&t, "src/deep", &["check"]),
+        there_is_one_in(&t, "src/deep", "src")
+    );
+}
+
+// A file in some unrelated folder above the repo, or above no repo at all, is never named.
+#[test]
+fn a_precedent_toml_outside_the_repo_is_not_named() {
+    let old = "Run precedent init to create one, or go to the repo root and try again.";
+    let t = repo(&[("inner/src/a.py", "x = 1\n")]);
+    // No repo: the file above is in a folder that only happens to be above.
+    let err = without_config(&t, "inner", &["check"]);
+    assert!(err.contains(old) && !err.contains("there is one"), "{err}");
+    // A repo inside the folder: the search stops at its top, from the top and from below.
+    git_folder(&t, "inner");
+    for under in ["inner", "inner/src"] {
+        let err = without_config(&t, under, &["check"]);
+        assert!(err.contains(old) && !err.contains("there is one"), "{err}");
+    }
+}
+
 // The error says what to do next (§21).
 #[test]
 fn a_missing_precedent_toml_says_to_run_from_the_repo_root() {
