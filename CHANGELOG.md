@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
+
+Released 2026-12-28.
 
 - Before it changes a file, bug fixes included, the skill reads the decisions cited in the file and in the tests that cover it, and leaves out a change that would undo one.
 - `adopt` and `handoff` offer to add that rule to `AGENTS.md` or another agent file, and add it only on a yes.
