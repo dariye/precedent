@@ -197,6 +197,7 @@ The job is called `precedent`. A failing job stops a merge only when your branch
 - a `.yml` or `.yaml` file in `.github/workflows` already holds `precedent check` outside a comment. A check run through a script or `make` isn't seen, so you then get a second one.
 - `.github/workflows/precedent.yml` is there and doesn't run the check.
 - the folder is inside a bigger git repo, or isn't in one.
+- a workflow there can't be read.
 - git can't tell which branch is the main one, or its name can't be written safely into a workflow.
 
 The branch in the file is the one `origin/HEAD` names, when that branch exists, or else `main` or `master` if there is one, or else the current branch. `init` prints the name, so change it if it isn't your main branch. This is the file for a main branch called `main`:

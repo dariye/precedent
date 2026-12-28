@@ -192,6 +192,18 @@ fn the_flag_writes_the_workflow_for_this_version() {
 
     let text = w.read(WORKFLOW);
     assert!(text.starts_with("name: precedent\n"), "{text}");
+    // The installer runs after the checkout, so no token is left there for it, and the action
+    // can't change under anyone.
+    assert!(has_line(&text, "persist-credentials: false"), "{text}");
+    let actions: Vec<&str> = text.lines().filter(|l| l.contains("uses:")).collect();
+    assert!(!actions.is_empty(), "{text}");
+    for action in actions {
+        let pin = action.rsplit('@').next().unwrap();
+        assert!(
+            pin.len() == 40 && pin.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{action}"
+        );
+    }
     for line in [
         "branches: ['main']",
         "contents: read",
@@ -453,6 +465,8 @@ fn in_a_folder_inside_a_repo_it_says_why_and_prints_the_commands() {
     );
     says(&ran, "  precedent check\n");
     says(&ran, "  precedent impact");
+    // Without it, `impact` can't find where the branch left main.
+    says(&ran, "with full git history:\n");
     assert!(!w.has("api/.github"), "{}", ran.both());
     assert!(!w.has(".github"), "{}", ran.both());
 }
@@ -648,6 +662,24 @@ fn the_workflow_is_decided_before_anything_is_written() {
     ok(&ran);
     assert!(w.has(".github/workflows/bd.yml"), "{}", ran.both());
     assert!(wrote(&ran), "{}", ran.both());
+}
+
+// What was looked at before `bd` ran may have changed, so it is looked at again at the write.
+#[test]
+fn a_folder_that_became_a_link_is_not_written_through() {
+    let w = repo("linkedlate");
+    let outside = w.root.join("outside");
+    fs::create_dir(&outside).unwrap();
+    let bd = w.root.join("stub/bd");
+    let script = format!(
+        "#!/bin/sh\nmkdir .beads\nln -s '{}' .github\n",
+        outside.display()
+    );
+    fs::write(&bd, script).unwrap();
+    fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+    let ran = w.precedent_in(&w.repo(), &["init", "--ci", "--beads"]);
+    assert_eq!(ran.code, 2, "{}", ran.both());
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 0, "{}", ran.both());
 }
 
 #[test]
