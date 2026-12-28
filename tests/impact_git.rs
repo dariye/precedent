@@ -1322,7 +1322,7 @@ fn a_decision_in_the_first_list_is_not_listed_again() {
     // Another decision the changed file cites is listed after the first part.
     t.write("src/a.py", citing(2, "days = 21"));
     let out = text(t.path());
-    // With both lists, the numbers of both stand before the last instruction.
+    // With both lists, the numbers of both stand before the last line that counts.
     let second = one_to_reread(2, "Late fees", &code("src/a.py"));
     let second = second.replace("To reread", &format!("Changed: {}\nTo reread", decision(1)));
     assert!(out.ends_with(&format!("\n\n{second}")), "{out}");
