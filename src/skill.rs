@@ -24,20 +24,44 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../skill/references/continuity.md"),
     ),
     (
+        "references/decide.md",
+        include_str!("../skill/references/decide.md"),
+    ),
+    (
         "references/formats.md",
         include_str!("../skill/references/formats.md"),
+    ),
+    (
+        "references/guide.md",
+        include_str!("../skill/references/guide.md"),
     ),
     (
         "references/handoff.md",
         include_str!("../skill/references/handoff.md"),
     ),
     (
+        "references/next.md",
+        include_str!("../skill/references/next.md"),
+    ),
+    (
         "references/product.md",
         include_str!("../skill/references/product.md"),
     ),
     (
+        "references/refine.md",
+        include_str!("../skill/references/refine.md"),
+    ),
+    (
         "references/review.md",
         include_str!("../skill/references/review.md"),
+    ),
+    (
+        "references/rfc.md",
+        include_str!("../skill/references/rfc.md"),
+    ),
+    (
+        "references/setup.md",
+        include_str!("../skill/references/setup.md"),
     ),
 ];
 

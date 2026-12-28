@@ -107,12 +107,13 @@ Then ask:
 
 | You say | The skill |
 | --- | --- |
-| "Let's build a booking app" | interviews you, then writes the rules and decisions |
-| "Members can renew twice now" | restates it. When you say yes, it rewrites the decision and the rules that rely on it |
 | "This project already exists. Find the decisions in it." | reads the docs, tests and commits, and you pick what to keep |
+| "Members can renew twice now" | restates it. When you say yes, it rewrites the decision and the rules that rely on it |
 | "Is this allowed?" | says whether it fits, adds a rule or contradicts one |
+| "Fix this bug" | reads the decisions cited in the file and in the tests that cover it, leaves out a change that would undo one, and says which |
+| "Let's build a booking app" | interviews you, then writes the rules and decisions |
 | "Does the code still match?" | compares code with the rules |
-| "You decide until v0 is done" | asks who your guide is, such as a larger model or a person. The guide writes down why, and you check before v0 is done |
+| "You decide until v0 is done" | settles the open questions and marks them as an agent's, and offers once to record a guide. A guide writes down why. Either way, you check what was decided before v0 is done |
 
 These always come to you:
 
@@ -128,7 +129,8 @@ These always come to you:
 
 This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in `DECISIONS.md`.
 
-- Before you change code that cites a decision, such as `§7`, read that entry in `DECISIONS.md`.
+- Before you change a file, search it and the tests that cover it for `§`, even if you won't run them. `§7` is the entry headed `## 7.` in `DECISIONS.md`. Search the whole file for that heading and read the entry first: a long file gets cut short when you print it. If your change would undo it, leave the change out and say which entry.
+- If a test that cites a decision fails, read the entry before you touch the test.
 - When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
 - Never add a decision without a yes from the user, or from the guide the rules file names, if it names one. Only the user can change a decision the user made.
 - Cite a decision in code only where someone might undo it by mistake, with the reason beside it.

@@ -2,6 +2,8 @@
 
 For a project with code and few or no decisions. The decisions are there already, in docs, old records, commit messages and people's heads. Find the ones that matter and write down what the user keeps.
 
+What the user drops goes on a list, so it isn't asked again.
+
 Don't write rules from the code: it shows what happens, not what anyone decided.
 
 ## Look
@@ -28,26 +30,26 @@ Run `precedent check` before you write anything. If old code already uses `§` f
 
 Put first what someone could undo by mistake and what is hard to put back.
 
-If you can't tell whether this is a migration, ask. For a migration, before you rank, ask what the change is and what ends it, and put first what it threatens. Those are the goal and `Done when:` in the rules file. Write them only on the user's yes.
+For a migration, before you rank, ask what the change is and what ends it, and put first what it threatens. Those are the goal and `Done when:` in the rules file. Write them only on the user's yes.
 
 Show ten at most, one line each, with where you found it. If there are more, say so: they can wait for another round. Never try to write down the whole codebase.
 
-After the list, ask once what else would hurt if someone undid it.
+After the list, ask once what else would hurt if someone undid it. If you can't tell whether this is a migration, ask that in the same question. If it is one, ask what the change is and what ends it, and rank again.
 
 ## Keep, change or drop
 
 Take them one at a time. Restate each in one line, saying what was chosen and, if you found it, why. Ask the user to keep it, change it or drop it. Several answers in one message are fine when each has its own. For a migration, sort it at the same time, before you write anything (see "A migration").
 
-- Each one needs its own yes. A yes to the whole list isn't enough. The user's own wording isn't a yes either: restate it and wait.
+- Each one needs its own yes. A yes to the whole list isn't enough. Here, unlike "Always", the user's own wording isn't a yes either: restate it and wait.
 - Write only a kept one.
 - The user decides each one, even with a guide.
 - For each one the user drops, add a line to `precedent/dropped.md`: the date, what it was in a few words and where you found it, as in `2026-03-04 Late fees, docs/loans.md:12`. A new `precedent/dropped.md` starts with a line saying what the list is, as `references/formats.md` shows. A drop means don't record this, not that it may be removed. Commit it with the rest.
-- When the docs don't say why, or what was refused, ask, once for all of them together. If nobody remembers why, the entry says "The reason wasn't recorded." Never make up a reason. If nobody remembers what was refused, leave that line out. An option nobody chose isn't refused until the user says so.
+- When the docs don't say why, or what was refused, ask, once for all of them together. If nobody remembers why, the entry says "The reason wasn't recorded." Never make up a reason. If nobody remembers what was refused, leave that line out.
 - Before you write one, compare it with the goal, `Done when:` and those already kept. Where they disagree, show both and ask.
 
 ## Write
 
-Write each kept one as `references/formats.md` shows, and follow "Always" in `SKILL.md`.
+Write each kept one as `references/formats.md` shows, and follow "Writing an entry" there and "Always" in `SKILL.md`.
 
 - Date it the day the user kept it. If you know when it was first made, say so in the text with where you found it, as in `First made 2019-05-12, in commit 1a2b3c4.`
 - A record that still holds becomes an entry that links to it. Leave the record where it is, and don't edit it. One that no longer holds gets no entry.
@@ -62,6 +64,8 @@ Write each kept one as `references/formats.md` shows, and follow "Always" in `SK
 Citations come last. For each entry, propose the one or two places in the code where someone might undo it. Don't propose one in an ignored file. Add the ones the user accepts, each with the reason beside it. Where no reason was recorded, say what was chosen instead. Cite a test that is already there only if it would fail when someone undoes the decision. Read it, because `precedent coverage` counts any citation. If a file already has changes that aren't yours, don't commit it. Tell the user which file and leave the citation for them to commit.
 
 Then run `precedent check`.
+
+At the very end, offer once to add the two lines under "A line for the project's agent file", in `references/formats.md`, to the project's own agent file, such as `AGENTS.md`. Add them only on a yes. Don't offer if the file already has them.
 
 ## A migration
 

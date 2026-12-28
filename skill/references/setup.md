@@ -1,0 +1,23 @@
+# setup: the command, the files and beads
+
+## The command
+
+If precedent isn't installed, stop and tell the user how to get it: `cargo install precedent --locked`, `brew install dariye/tap/precedent`, or another way at https://github.com/dariye/precedent#install. The packages named `precedent` on npm and PyPI are something else.
+
+If the version isn't the one `SKILL.md` names, tell the user to update the older one: precedent itself, or the skill, with `precedent skill install` or the way they installed it. If the skill is the newer one and no newer precedent is out yet, say so and go on.
+
+Don't install or update precedent or its skill yourself. Tell the user the command.
+
+## No `precedent.toml`
+
+If neither this folder nor one above it has a `precedent.toml`, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. It writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`. It never replaces a file. Say that the hook runs on every commit, and that deleting the block marked `precedent` in it undoes it. Run `precedent init` only on a yes. Read what it prints.
+
+## What the other commands give
+
+`precedent status --json` gives the facts.
+
+Fields used from it: `paths.rules`, `paths.decisions`, `paths.rfcs`, `paths.code`, `paths.tests`, `decisions`, `rfcs[].number`, `rfcs[].title`, `rfcs[].status`, `rfcs[].decisions`, `rfcs[].built`, `accepted_not_built`, `check.errors`, `check.warnings`.
+
+`precedent check --strict` fails on warnings too.
+
+Beads is optional, used where there is a `.beads` folder. `precedent init --beads` adds it. If `bd` is missing, that prints the install command: offer to run it, then run `precedent init --beads` again.

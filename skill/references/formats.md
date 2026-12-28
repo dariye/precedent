@@ -2,9 +2,21 @@
 
 The examples are from a made-up library. Each fence names the file its example goes in. Use the repo's own paths, from `precedent status --json`.
 
+## Writing an entry
+
+`N` is a decision's number.
+
+- Once "Always" in `SKILL.md` lets you write it, write what the user stated, then ask for what is missing, such as the reason or the refused options, and add it. Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to. With none of these, leave it out (`references/adopt.md` and `references/decide.md` say what to write when nobody remembers why): one they haven't seen never goes in. When asked to decide in their place, write your own reason and refused options.
+- An option nobody chose isn't refused until the user says so, even one you suggested and they passed over. One in the line they said yes to, as with an RFC, counts as said. When asked to decide in their place, and as the guide, the refused options are yours. Otherwise record no refused option.
+- A new decision takes the number one above the highest heading. Don't count the entries, reuse a number or renumber.
+- A decision says what was chosen and why. Leave out how it's built: the code is the record of that.
+- A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision. The guide is the exception (see `references/guide.md`).
+- After rewriting a section, read the whole section again. Old sentences survive.
+- Put the reason beside each citation in code, and ask for it where it is missing.
+
 ## precedent.toml
 
-`precedent init` writes this file with a commented line for each thing it didn't find. Remove the `#` when the file or folder exists.
+`precedent init` writes this file with a commented line for each thing it didn't find. Remove the `#` in the change that creates the file or folder.
 
 ```toml precedent.toml
 rules = "PRODUCT.md"
@@ -14,7 +26,18 @@ rfcs = "rfcs"
 
 Code and tests take a list, such as `code = ["src"]` and `tests = ["tests"]`. When tests sit beside the code, `tests` can hold a file name pattern, such as `"*_test.go"`. A listed path has to exist, and a pattern has to match a file.
 
+## A line for the project's agent file
+
+Some agents never load a skill. These two lines carry the rule for edits to them. Use the repo's own decisions file name, and leave the rest as it is, with one exception. `precedent check` reads `§7` as a citation even in this file, so if a folder it scans holds the file, use a number the decisions file has in place of 7, both times. Run `precedent check` after adding them.
+
+```markdown AGENTS.md
+- Before you change a file, search it and the tests that cover it for `§`, even if you won't run them. `§7` is the entry headed `## 7.` in `DECISIONS.md`. Search the whole file for that heading and read the entry first: a long file gets cut short when you print it. If your change would undo it, leave the change out and say which entry.
+- If a test that cites a decision fails, read the entry before you touch the test.
+```
+
 ## The rules file
+
+The `**Guide:**` line below is written only after the user's yes, with the name they gave. An agent only asked to decide leaves it out, and marks each entry it decides `by an agent the user asked to decide`.
 
 ```markdown PRODUCT.md
 # Library

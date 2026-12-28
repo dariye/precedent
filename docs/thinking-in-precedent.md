@@ -17,7 +17,7 @@ A court follows what was decided before, or says why it changes it, and building
 | Already decided? | Read `PRODUCT.md` and `DECISIONS.md`, or ask your agent "what did we decide about X?" |
 | Does it still hold? | You judge. The reason in the entry helps. |
 | Does it matter? | Would someone want a say in it? Think of what people see or can do, what is stored, or a public interface. |
-| Decide | The skill restates it in one line, and writes it on your yes, or a guide's. A changed decision is rewritten, not added again. Only you can reverse one you made. |
+| Decide | The skill writes what you state and ask it to write. It restates its own pick, a guess or a change first, and writes it on your yes, or a guide's. A changed decision is rewritten, not added again. Only you can reverse one you made. |
 | Reread what cites it | `precedent impact` lists the places. Only a changed decision needs this: a new one isn't cited yet. |
 | Build | Cite a decision where someone might undo it by mistake. `precedent check` finds broken citations. `precedent coverage` lists the decisions no test cites. Before you hand over, `precedent impact` also lists the decisions your changed files cite. Check that each change still does what they say. |
 

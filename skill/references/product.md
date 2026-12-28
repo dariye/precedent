@@ -1,5 +1,7 @@
 # product: interview for the rules
 
+For a project that already has code and few or no decisions, offer `adopt` first, once. If the user has done it or says no, go on here.
+
 With a rules file, read it whole and start from its open questions. Without one, start from the problem. A design file isn't interviewed: `continuity` compares the code with it.
 
 ## How to ask

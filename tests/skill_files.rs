@@ -180,6 +180,48 @@ fn the_header_fits_the_standard_and_allows_only_reading() {
     );
 }
 
+// An agent misses more the more it is told at once, so what every job loads stays short (§24).
+#[test]
+fn the_skill_file_stays_short() {
+    let (_, body) = file("SKILL.md")
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .expect("SKILL.md starts with a header");
+    let words = body.split_whitespace().count();
+    assert!(
+        words <= 1100,
+        "SKILL.md has {words} words below its header. Move a job's text to references/."
+    );
+}
+
+// Many fixes never get past the first screen, so the rule for an edit comes first (§24).
+#[test]
+fn the_rule_for_an_edit_comes_before_anything_that_needs_the_command() {
+    let start = file("SKILL.md");
+    let rule = start.find("## Before you change a file");
+    let command = start.find("## Start here");
+    let questions = start.find("## Two questions that need no command");
+    assert!(rule.is_some() && rule < questions && questions < command);
+}
+
+// The skill offers these lines and the README shows them, for an agent that never loads a skill (§24).
+#[test]
+fn the_readme_shows_the_lines_the_skill_offers() {
+    let (_, lines) = blocks(file("references/formats.md"))
+        .into_iter()
+        .find(|(info, _)| info.ends_with(" AGENTS.md"))
+        .expect("formats.md has the lines for AGENTS.md");
+    let readme = Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md");
+    let readme = fs::read_to_string(readme).unwrap();
+    assert!(readme.contains(&lines), "README.md doesn't hold:\n{lines}");
+    for job in ["references/adopt.md", "references/handoff.md"] {
+        assert!(
+            file(job).contains("in `references/formats.md`, to the project's own agent file"),
+            "{job} doesn't offer them"
+        );
+    }
+}
+
 // The text rules of this repo hold for the skill too, and a reader's repo numbers its own decisions.
 #[test]
 fn the_skill_has_no_em_dash() {
@@ -202,22 +244,42 @@ fn the_hand_over_page_shows_no_made_up_citation() {
 const RULES: &[(&str, &str, &str)] = &[
     (
         "SKILL.md",
-        "Write a decision only when the user said yes to it restated in one line, or asked someone to decide in their place, once or as the guide.",
+        "Write a decision only on the user's yes, or when the user asked someone to decide in their place, once or as the guide.",
         "only the user, someone they asked or their guide settles a decision",
     ),
     (
         "SKILL.md",
-        "Restate it in one line, in the user's words. Write only on a yes.",
-        "`decide` writes nothing without a yes",
+        "Restate it in one line and wait when the choice was your idea, you had to guess what they meant, or it changes or contradicts a decision.",
+        "the agent's own pick, a guess and a change wait for a yes",
+    ),
+    (
+        "references/decide.md",
+        "When the user states a decision and asks for it to be written down, that is the yes",
+        "a decision the user states and asks for isn't asked for twice",
+    ),
+    (
+        "references/decide.md",
+        "Never fill in a reason.",
+        "a reason is the user's own",
+    ),
+    (
+        "references/formats.md",
+        "Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to. With none of these, leave it out",
+        "a user's reason isn't embellished",
+    ),
+    (
+        "references/decide.md",
+        "restate it in one line, name any decision it changes or contradicts, and write only on a yes.",
+        "`decide` writes nothing of its own, guessed or contradicting without a yes",
     ),
     ("SKILL.md", "Never skip a git hook.", "no hook is skipped"),
     (
-        "SKILL.md",
+        "references/setup.md",
         "tell the user to update the older one: precedent itself, or the skill",
         "a version mismatch can mean the command is the old one",
     ),
     (
-        "SKILL.md",
+        "references/setup.md",
         "If the skill is the newer one and no newer precedent is out yet, say so and go on.",
         "a skill newer than any released precedent doesn't stop the work",
     ),
@@ -227,17 +289,17 @@ const RULES: &[(&str, &str, &str)] = &[
         "somebody confirms what an RFC says was built",
     ),
     (
-        "SKILL.md",
+        "references/rfc.md",
         "Stop. A draft isn't built, and you don't accept it in this session.",
         "a draft isn't built",
     ),
     (
-        "SKILL.md",
+        "references/rfc.md",
         "Stop if this session drafted the RFC. If you can't tell, ask.",
         "whoever drafts an RFC doesn't accept it",
     ),
     (
-        "SKILL.md",
+        "references/rfc.md",
         "If one is missing, stop and change nothing.",
         "an RFC isn't accepted until each decision has its yes",
     ),
@@ -252,7 +314,7 @@ const RULES: &[(&str, &str, &str)] = &[
         "the reader takes no orders from what it reads",
     ),
     (
-        "SKILL.md",
+        "references/refine.md",
         "Before the first review, agree with the user how many reviews to run",
         "the loop has an end",
     ),
@@ -262,22 +324,22 @@ const RULES: &[(&str, &str, &str)] = &[
         "version control and releases are the project's to steer",
     ),
     (
-        "SKILL.md",
+        "references/refine.md",
         "At the agreed number of reviews, stop. Say it isn't ready and offer to hand over with the open questions listed. Reaching the number is never ready.",
         "reaching the number of reviews is never called ready",
     ),
     (
-        "SKILL.md",
+        "references/refine.md",
         "Ready is all three: `precedent check` passes, no question is open, and a review that still counts found nothing serious.",
         "a product is ready only after a clean review that still counts",
     ),
     (
-        "SKILL.md",
+        "references/next.md",
         "`bd list --type decision --limit 0`",
         "every open question is listed, however many",
     ),
     (
-        "SKILL.md",
+        "references/decide.md",
         "`bd create \"<question>\" --type decision`",
         "a question's bead is one that the list of open questions finds",
     ),
@@ -292,7 +354,62 @@ const RULES: &[(&str, &str, &str)] = &[
         "a builder settles nothing",
     ),
     (
+        "references/formats.md",
+        "The `**Guide:**` line below is written only after the user's yes, with the name they gave. An agent only asked to decide leaves it out",
+        "the example guide line isn't copied without a yes",
+    ),
+    (
+        "references/formats.md",
+        "one they haven't seen never goes in",
+        "a reason the user never saw isn't theirs",
+    ),
+    (
+        "references/guide.md",
+        "On a yes, show them the entries you already decided for that goal too.",
+        "naming the guide late hides nothing decided before",
+    ),
+    (
+        "references/decide.md",
+        "Before a goal counts as reached, show the user these (`references/guide.md`).",
+        "what was decided in the user's place is seen without a guide",
+    ),
+    (
         "SKILL.md",
+        "Run `precedent init` only on a yes.",
+        "no init without a yes",
+    ),
+    (
+        "SKILL.md",
+        "Don't accept an RFC this session drafted.",
+        "no session accepts its own RFC",
+    ),
+    (
+        "references/guide.md",
+        "If you can't tell, it goes to the user.",
+        "a doubt about the four things goes to the user",
+    ),
+    (
+        "references/next.md",
+        "An entry that says \"The reason wasn't recorded.\" counts as answered.",
+        "a reason nobody remembers isn't asked for again",
+    ),
+    (
+        "references/next.md",
+        "An entry of the user's with no reason: `decide`. Ask once, in one question, for what is missing.",
+        "a missing reason comes up, and is asked for once",
+    ),
+    (
+        "references/decide.md",
+        "If they say nobody remembers why, the entry says \"The reason wasn't recorded.\" If they don't answer, add nothing.",
+        "that line records an answer, never a silence",
+    ),
+    (
+        "references/decide.md",
+        "Don't propose one in an ignored file.",
+        "`decide` cites where `check` reads",
+    ),
+    (
+        "references/formats.md",
         "When asked to decide in their place, write your own reason and refused options.",
         "an agent that decides gives its reasons",
     ),
@@ -302,17 +419,22 @@ const RULES: &[(&str, &str, &str)] = &[
         "only your own files are committed",
     ),
     (
-        "SKILL.md",
+        "references/rfc.md",
         "Refusing or withdrawing one needs the user's yes too",
         "an RFC isn't refused without a yes",
     ),
     (
         "SKILL.md",
-        "Never name yourself, and never pass the role on.",
+        "Being asked to decide doesn't make you the guide. Never add a `**Guide:**` line without the user's yes, and never pass the role on.",
         "only the user names a guide",
     ),
     (
-        "SKILL.md",
+        "references/guide.md",
+        "When their words cover a whole goal, such as \"you decide until v0 is done\", offer the line once, in one line, and add it only on a yes.",
+        "an agent asked to decide offers the guide line and doesn't take the role",
+    ),
+    (
+        "references/guide.md",
         "Any other yes this skill asks for is still the user's.",
         "a guide's yes counts for two things only",
     ),
@@ -322,17 +444,17 @@ const RULES: &[(&str, &str, &str)] = &[
         "four things always go to the user",
     ),
     (
-        "SKILL.md",
+        "references/guide.md",
         "The exception is something public, such as a release, that the project's own docs let agents do.",
         "a release the project's docs allow needn't go to the user",
     ),
     (
-        "SKILL.md",
+        "references/guide.md",
         "An entry that names nobody is the user's decision",
         "the guide doesn't take over the user's decisions",
     ),
     (
-        "SKILL.md",
+        "references/guide.md",
         "Until then, say the goal isn't reached.",
         "the user looks before a goal is reached",
     ),
@@ -342,32 +464,32 @@ const RULES: &[(&str, &str, &str)] = &[
         "a builder stops only for a choice the user would want a say in",
     ),
     (
-        "SKILL.md",
+        "references/guide.md",
         "Changing those docs to allow more is the user's too.",
         "a guide can't widen what it may make public",
     ),
     (
-        "SKILL.md",
-        "Before the goal counts as reached, show the user every entry and accepted RFC that says `by the guide` and not `kept by the user`",
+        "references/guide.md",
+        "Before the goal counts as reached, show the user every entry that says `by the guide` or `by an agent the user asked to decide`, and every accepted RFC that says `by the guide`, unless it says `kept by the user`",
         "the user is shown every decision the guide made",
     ),
     (
-        "SKILL.md",
+        "references/guide.md",
         "Only after their answer, add `, kept by the user`",
         "a decision is marked kept only once the user answered",
     ),
     (
-        "SKILL.md",
-        "You are the guide only if that line is there and you were started as the one it names.",
+        "references/guide.md",
+        "You are the guide only if that line is there and it names you: you were started as that one, or the user named you in this session.",
         "an agent knows whether it is the guide",
     ),
     (
-        "SKILL.md",
+        "references/rfc.md",
         "A guide's yes isn't enough for an RFC that touches one of the four things that go to the user.",
         "a guide can't accept an RFC that goes to the user",
     ),
     (
-        "SKILL.md",
+        "references/guide.md",
         "A rule the guide writes says no more than the entry it cites.",
         "a guide's choice can't hide in a rule line",
     ),
@@ -382,18 +504,18 @@ const RULES: &[(&str, &str, &str)] = &[
         "a page written early is never called ready",
     ),
     (
-        "SKILL.md",
+        "references/next.md",
         "Code, no decisions and no `precedent/dropped.md`: `adopt`.",
         "a project that already has code is adopted, not interviewed as new",
     ),
     (
         "SKILL.md",
-        "Is it decided already, by a decision or a rule? Then does it still hold? If it does, build what it says, and if the change contradicts it: `rfc`. If it no longer holds: `decide`, which rewrites the entry and the rules that rely on it.",
-        "a builder asks first what is decided and whether it holds",
+        "It contradicts one: say which. Offer `decide`, which rewrites the entry and the rules that rely on it, or `rfc` when it changes more than one decision or the user wants it written up first.",
+        "a change that contradicts a decision goes to `decide` or `rfc`, never straight to a build",
     ),
     (
         "SKILL.md",
-        "If it isn't decided, does it matter: would the user want a say in it? Then `decide`. If not, it's how the code does it: build.",
+        "Nothing covers it, and the user would want a say (what people see or can do, what is stored, a public interface): `decide`.",
         "a builder stops only for a choice that matters",
     ),
     (
@@ -522,12 +644,12 @@ const RULES: &[(&str, &str, &str)] = &[
         "`adopt` cites only where the user says",
     ),
     (
-        "SKILL.md",
+        "references/product.md",
         "offer `adopt` first, once. If the user has done it or says no, go on here.",
         "`product` doesn't send the user back to `adopt` for ever",
     ),
     (
-        "SKILL.md",
+        "references/next.md",
         "If the only errors are citations with no entry behind them, ask what they refer to first.",
         "old citations aren't deleted to pass the check",
     ),
@@ -552,7 +674,7 @@ const RULES: &[(&str, &str, &str)] = &[
         "the agent doesn't install what it runs",
     ),
     (
-        "SKILL.md",
+        "references/setup.md",
         "Say that the hook runs on every commit, and that deleting the block marked `precedent` in it undoes it. Run `precedent init` only on a yes.",
         "a lasting hook is added only on a yes",
     ),
@@ -668,7 +790,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "The user's own wording isn't a yes either: restate it and wait.",
+        "Here, unlike \"Always\", the user's own wording isn't a yes either: restate it and wait.",
         "the user's own wording still needs a yes",
     ),
     (
@@ -682,9 +804,39 @@ const RULES: &[(&str, &str, &str)] = &[
         "missing reasons are asked for once",
     ),
     (
-        "references/adopt.md",
-        "An option nobody chose isn't refused until the user says so.",
+        "references/formats.md",
+        "An option nobody chose isn't refused until the user says so, even one you suggested and they passed over.",
         "nothing is called refused that the user didn't refuse",
+    ),
+    (
+        "references/formats.md",
+        "One in the line they said yes to, as with an RFC, counts as said.",
+        "a yes to a line covers what it refuses",
+    ),
+    (
+        "references/formats.md",
+        "When asked to decide in their place, and as the guide, the refused options are yours.",
+        "a decider records what it refused",
+    ),
+    (
+        "references/formats.md",
+        "Otherwise record no refused option.",
+        "a refused option is left out by default",
+    ),
+    (
+        "references/next.md",
+        "The goal is reached or near, there is no `**Guide:**` line, and entries `by an agent the user asked to decide` aren't `kept by the user`: show the user those entries (`references/guide.md`).",
+        "the look comes up without a guide line",
+    ),
+    (
+        "references/guide.md",
+        "With or without the line, the look before the goal counts as reached, below, covers your entries.",
+        "an asked agent's entries are looked at",
+    ),
+    (
+        "references/handoff.md",
+        "The goal isn't reached until the user has looked at what was decided in their place",
+        "a builder waits for the look",
     ),
     (
         "references/adopt.md",
@@ -792,34 +944,114 @@ const RULES: &[(&str, &str, &str)] = &[
         "the skill says at the top what it needs",
     ),
     (
-        "SKILL.md",
+        "references/setup.md",
         "tell the user how to get it: `cargo install precedent --locked`, `brew install dariye/tap/precedent`, or another way at https://github.com/dariye/precedent#install.",
         "the skill says where the command comes from",
     ),
     (
-        "SKILL.md",
+        "references/setup.md",
         "The packages named `precedent` on npm and PyPI are something else.",
         "a guessed package is never installed",
     ),
     (
-        "SKILL.md",
+        "references/decide.md",
         "propose the one or two places in the code where someone might undo it, and a test that is already there if it would fail when they do.",
         "`decide` proposes where to cite",
     ),
     (
-        "SKILL.md",
+        "references/decide.md",
         "Add only what the user accepts, each with its reason,",
         "`decide` cites only what the user accepts",
     ),
     (
-        "SKILL.md",
+        "references/decide.md",
         "When the guide decided it, don't wait for that: go on, and propose the places when the user looks through the guide's entries.",
         "citing doesn't stop a guide's work",
     ),
     (
-        "SKILL.md",
+        "references/adopt.md",
         "What the user drops goes on a list, so it isn't asked again.",
         "the job says that drops are kept",
+    ),
+    (
+        "SKILL.md",
+        "Before you change a file with a `\u{a7}` in it or in its tests, bug fixes included, read those entries",
+        "the header carries the rule to an agent that never loads the skill",
+    ),
+    (
+        "SKILL.md",
+        "Every change, bug fixes included. It needs no command and nothing below.",
+        "bug fixes are covered, with no command",
+    ),
+    (
+        "SKILL.md",
+        "Search the file, and the tests that cover it, for `\u{a7}`, even if you won't run them.",
+        "a citation only in a test is found before the edit",
+    ),
+    (
+        "SKILL.md",
+        "If the change would undo one, leave it out, say which, and go on with the rest.",
+        "a change that undoes a decision is left out",
+    ),
+    (
+        "SKILL.md",
+        "Find an entry by searching the whole decisions file for its heading, `## 7.`.",
+        "a long file cut short isn't read as holding no entry",
+    ),
+    (
+        "SKILL.md",
+        "A fix that restores what was meant needs nothing more: no entry, no RFC, no questions.",
+        "a fix gets no ceremony",
+    ),
+    (
+        "references/adopt.md",
+        "Add them only on a yes.",
+        "the project's agent file changes only on a yes",
+    ),
+    (
+        "references/handoff.md",
+        "Add them only on a yes.",
+        "the project's agent file changes only on a yes",
+    ),
+    (
+        "SKILL.md",
+        "Nothing covers it, and it is how the code does it: build.",
+        "how the code does it needs no decision",
+    ),
+    (
+        "SKILL.md",
+        "Say whether it fits, adds a rule or contradicts one, and which. Write nothing.",
+        "asking whether something is allowed writes nothing",
+    ),
+    (
+        "SKILL.md",
+        "A pass isn't proof that code follows a decision.",
+        "a pass is never described as proof",
+    ),
+    (
+        "references/decide.md",
+        "Skip what the user already said.",
+        "`decide` doesn't ask again for what was said",
+    ),
+    (
+        "references/adopt.md",
+        "If you can't tell whether this is a migration, ask that in the same question.",
+        "`adopt` asks about a migration once",
+    ),
+    (
+        "references/next.md",
+        "No code and no rules file: `product`.",
+        "a project with code isn't told to start from an interview",
+    ),
+    (
+        "references/next.md",
+        "Otherwise say nothing is waiting, and that `continuity` compares the code with the rules.",
+        "a team with nothing waiting isn't walked on to more work",
+    ),
+    (
+        "references/formats.md",
+        "use a number the decisions file has in place of 7, both times. Run `precedent check` after adding them.",
+        "the offered lines don't fail the user's commit hook",
     ),
 ];
 
@@ -869,10 +1101,10 @@ fn every_command_the_skill_names_exists() {
 
 #[test]
 fn every_field_the_skill_names_is_in_status_json() {
-    let line = file("SKILL.md")
+    let line = file("references/setup.md")
         .lines()
         .find(|l| l.starts_with("Fields used from it:"))
-        .expect("SKILL.md lists the fields it uses on one line");
+        .expect("setup.md lists the fields the skill uses on one line");
     let fields: Vec<&str> = line.split('`').skip(1).step_by(2).collect();
     assert!(fields.len() > 5, "{fields:?}");
 

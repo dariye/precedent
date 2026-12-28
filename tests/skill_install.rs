@@ -174,6 +174,30 @@ fn a_new_version_replaces_the_files_nobody_edited() {
     assert_eq!(install(&home, SECOND).unwrap(), CURRENT);
 }
 
+/// The files 0.1.1 installed, by name. Their text here is made up.
+const RELEASED_0_1_1: Files = &[
+    ("SKILL.md", "Version 1.\n"),
+    ("references/adopt.md", "Adopt.\n"),
+    ("references/continuity.md", "Compare.\n"),
+    ("references/formats.md", "Formats.\n"),
+    ("references/handoff.md", "Hand over.\n"),
+    ("references/product.md", "Interview.\n"),
+    ("references/review.md", "Review.\n"),
+];
+
+#[test]
+fn an_update_from_0_1_1_adds_the_files_that_are_new() {
+    let home = Temp::new("from-0-1-1");
+    install(&home, RELEASED_0_1_1).unwrap();
+    assert_eq!(install(&home, skill::FILES).unwrap(), UPDATED);
+    for (name, text) in skill::FILES {
+        assert_eq!(read(&home, name), *text, "{name}");
+    }
+    for name in ["decide", "guide", "next", "refine", "rfc", "setup"] {
+        assert!(folder(&home).join(format!("references/{name}.md")).exists());
+    }
+}
+
 #[test]
 fn a_file_the_new_version_dropped_is_removed_and_the_rest_stays() {
     let home = Temp::new("dropped");
