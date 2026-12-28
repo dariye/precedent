@@ -4,7 +4,7 @@ Write it when the product is ready to build: `precedent check` passes, no questi
 
 The page lists what is under Examples in the rules file, and the design file if there is one. `- None, the user said.` is no example. With neither, leave out the part about examples and the rule about comparing.
 
-Write `precedent/README.md` like this, with the repo's own paths:
+Write `precedent/README.md` like this, with the repo's own paths. If that creates the `precedent` folder, read "Logs" in `references/formats.md` first.
 
 ```markdown
 # Building from this repo
@@ -24,8 +24,9 @@ Rules and decisions say what is true, and examples show how it looks and sounds.
 Rules for the builder:
 
 - Build only what the rules and accepted RFCs say.
-- Settle how the code does something in the code. Ask only about a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. Ask the guide the rules file names, or the user when there is none. Don't guess. The exact words of a message, and how the code is split into files, are details unless a rule names them or another program reads them. Go on with the work that doesn't depend on the answer.
-- Add no decision without a yes from the user or that guide.
+- Settle how the code does something in the code. Stop for the four things that always go to the user: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo. Ask the user about those. A public step the project's own docs let agents do, such as a release, needn't stop you.
+- Stop too for a choice the user would want a say in that nothing covers: what people see or can do, what is stored, or a public interface. Ask the guide the rules file names about that, or the user when there is none. Don't guess. The exact words of a message, and how the code is split into files, are details unless a rule names them or another program reads them. Go on with the work that doesn't depend on the answer.
+- Add no decision without a yes from the user, that guide or someone the user asked to decide.
 - The goal isn't reached until the user has looked at what was decided in their place: by the guide, or by an agent the user asked to decide.
 - Cite a decision in the code only where someone might otherwise undo it by mistake, with the reason beside it. Code that cites nothing is normal.
 - A test that shows a decision cites it, so `precedent coverage` can count it.
@@ -40,4 +41,4 @@ Open questions: none.
 
 Then commit the page.
 
-Then offer once to add the two lines under "A line for the project's agent file", in `references/formats.md`, to the project's own agent file, such as `AGENTS.md`. Add them only on a yes. Don't offer if the file already has them.
+Then offer, once in a session, to add the two lines under "A line for the project's agent file", in `references/formats.md`, to the project's own agent file, such as `AGENTS.md`. Add them only on a yes. Don't offer if the file already has them.

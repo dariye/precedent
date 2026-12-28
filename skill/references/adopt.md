@@ -65,7 +65,7 @@ Citations come last. For each entry, propose the one or two places in the code w
 
 Then run `precedent check`.
 
-At the very end, offer once to add the two lines under "A line for the project's agent file", in `references/formats.md`, to the project's own agent file, such as `AGENTS.md`. Add them only on a yes. Don't offer if the file already has them.
+At the very end, offer, once in a session, to add the two lines under "A line for the project's agent file", in `references/formats.md`, to the project's own agent file, such as `AGENTS.md`. Add them only on a yes. Don't offer if the file already has them.
 
 ## A migration
 
