@@ -40,6 +40,15 @@ fn the_tests_see_no_bd_and_no_settings_from_this_machine() {
     assert!(outside.is_empty(), "{outside:?}");
 }
 
+// Git would otherwise tidy a repo after a test's own commit, while a test compares `.git`.
+#[test]
+fn a_new_repo_never_tidies_itself_behind_a_test() {
+    let w = World::new("still");
+    w.git_init();
+    assert_eq!(w.git(&["config", "maintenance.auto"]).out, "false\n");
+    assert_eq!(w.git(&["config", "gc.auto"]).out, "0\n");
+}
+
 /// A repo with each kind of folder `init` has to tell apart.
 fn library(w: &World) {
     w.write("PRODUCT.md", "# Product\n");

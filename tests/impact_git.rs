@@ -62,6 +62,8 @@ fn init(cwd: &Path, branch: &str) {
     git(cwd, &["init", "-q", "-b", branch]);
     git(cwd, &["config", "user.name", "Maker"]);
     git(cwd, &["config", "user.email", "maker@localhost"]);
+    git(cwd, &["config", "maintenance.auto", "false"]);
+    git(cwd, &["config", "gc.auto", "0"]);
 }
 
 fn commit(cwd: &Path, message: &str) {
@@ -71,6 +73,14 @@ fn commit(cwd: &Path, message: &str) {
 
 fn short(cwd: &Path, rev: &str) -> String {
     git(cwd, &["rev-parse", rev])[..7].to_string()
+}
+
+// Git would otherwise tidy a repo after a test's own commit, while a test compares `.git`.
+#[test]
+fn a_new_repo_never_tidies_itself_behind_a_test() {
+    let t = repo();
+    assert_eq!(git(t.path(), &["config", "maintenance.auto"]), "false");
+    assert_eq!(git(t.path(), &["config", "gc.auto"]), "0");
 }
 
 const CONFIG: &str =

@@ -110,6 +110,9 @@ impl World {
 
     pub fn git_init(&self) {
         self.git(&["init", "-q", "-b", "trunk"]);
+        // Git would otherwise tidy the repo after a commit, while a test compares `.git`.
+        self.git(&["config", "maintenance.auto", "false"]);
+        self.git(&["config", "gc.auto", "0"]);
     }
 
     pub fn precedent_in(&self, cwd: &Path, args: &[&str]) -> Ran {
