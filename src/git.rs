@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 /// Main is the first of these that exists (§11). Full names, so a tag called `main` is never one.
-const MAIN: [&str; 5] = [
+pub(crate) const MAIN: [&str; 5] = [
     "refs/remotes/origin/HEAD",
     "refs/remotes/origin/main",
     "refs/remotes/origin/master",

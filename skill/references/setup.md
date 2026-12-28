@@ -10,7 +10,7 @@ Don't install or update precedent or its skill yourself. Tell the user the comma
 
 ## No `precedent.toml`
 
-If neither this folder nor one above it has a `precedent.toml`, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. It writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`. It never replaces a file. Say that the hook runs on every commit, and that deleting the block marked `precedent` in it undoes it. Run `precedent init` only on a yes. Read what it prints.
+If neither this folder nor one above it has a `precedent.toml`, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. It writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`. With `precedent init --ci` it also writes a GitHub Actions workflow that runs the check, and without `--ci` it writes none. It never replaces a file. Say that the hook runs on every commit, and that deleting the block marked `precedent` in it undoes it. Run `precedent init` only on a yes. Read what it prints.
 
 If `check` finds errors in the skill's own folder, suggest adding that folder to `ignore`, and add it only on a yes. They come from the skill's examples, so don't edit its files.
 

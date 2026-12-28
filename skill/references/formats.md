@@ -6,11 +6,11 @@ The examples are from a made-up library. Each fence names the file its example g
 
 `N` is a decision's number.
 
-- Once "Always" in `SKILL.md` lets you write it, write what the user stated, then ask for what is missing, such as the reason or the refused options, and add it. Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to. With none of these, leave it out (`references/adopt.md` and `references/decide.md` say what to write when nobody remembers why): one they haven't seen never goes in. When asked to decide in their place, write your own reason and refused options.
+- Once "Always" in `SKILL.md` lets you write it, write what the user stated, then ask for what is missing, such as the reason or the refused options, and add it. Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to. With none of these, they have given no reason (`references/adopt.md` and `references/decide.md` say what to write when nobody remembers why): one they haven't seen never goes in as theirs. You may add your own, only after the mark `An agent added the reason:`, and never in place of asking. Their reason still counts as missing until they give one. Mark a detail you add to their entry `An agent added the detail:`. When asked to decide in their place, write your own reason and refused options.
 - An option nobody chose isn't refused until the user says so, even one you suggested and they passed over. One in the line they said yes to, as with an RFC, counts as said. When asked to decide in their place, and as the guide, the refused options are yours. Otherwise record no refused option.
 - A new decision takes the number one above the highest heading. Don't count the entries, reuse a number or renumber.
 - A decision says what was chosen and why. Leave out how it's built: the code is the record of that.
-- A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision. The guide is the exception (see `references/guide.md`).
+- A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision.
 - After rewriting a section, read the whole section again. Old sentences survive.
 - Put the reason beside each citation in code, and ask for it where it is missing.
 
@@ -106,11 +106,16 @@ Decided 2026-03-05. The council pays the staff.
 
 Decided 2026-03-12. Time to renew, or to bring the book back.
 **Refused:** a reminder on the day itself, which is too late to act on.
+
+## 5. Overdue books: **one letter, then a call**
+
+Decided 2026-03-12. An agent added the reason: a second letter is often missed.
 ```
 
 - `precedent init` writes the header above. Keep its file and add entries below.
 - The heading is `## 7. Title: **choice**`. The choice is the bold text. The entry needs a date, as `YYYY-MM-DD`.
 - Keep it to the outcome, the reason and what was refused. Longer reasoning goes on the bead or in the RFC. With beads, add the bead's id, as in `Reasoning: lib-4f2.`
+- Entry 5 is the user's, and they gave no reason. Once they keep the one an agent added, write `An agent added the reason, kept by the user 2026-03-20:`. A kept detail reads `An agent added the detail, kept by the user 2026-03-20:`.
 - `**Tear out if**` is optional: what would show the decision wrong.
 - `**No test:**` goes at the start of a line, with the reason, for a decision no test could show.
 

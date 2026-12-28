@@ -1,6 +1,6 @@
 [package]
 name = "precedent"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.88"
 description = "Checks that rules, decisions, RFCs, code and tests agree."

@@ -10,6 +10,8 @@ Every file in a listed folder is read, hidden files too, except:
 - the `ignore` paths in `precedent.toml`
 - files named by the repo's own `.gitignore` files
 
+The rules file, the decisions file and the `rfcs` folder listed in `precedent.toml` are read even when an `ignore` path covers them.
+
 Only the repo's own `.gitignore` files count. A parent folder's `.gitignore`, your global ignore file, `.git/info/exclude` and `.ignore` files change nothing.
 
 ## Each file is read once

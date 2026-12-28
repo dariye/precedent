@@ -63,7 +63,7 @@ fi
 }
 
 /// A word the shell reads back as `text`, whatever it holds.
-fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 

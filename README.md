@@ -87,6 +87,8 @@ precedent check
 
 `init` never replaces a file. It writes `precedent.toml`, its guess at where things are. Fix it if it's wrong: `check` reads only what is listed there.
 
+To run the check on GitHub Actions too, run `precedent init --ci`. CI is optional.
+
 Give your agent the skill:
 
 ```sh

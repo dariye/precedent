@@ -34,12 +34,15 @@ Note
 
 Next
   1. Read precedent.toml and correct anything it got wrong.
-  2. Run precedent check, here and in CI.
-  3. On pull requests in CI, also run precedent impact, with full git history.
-     CI needs precedent installed first. The Install part of precedent's README says how.
+  2. Run precedent check.
+  3. CI is optional. precedent init --ci adds a GitHub Actions workflow, which checks what the hook can't: other clones, pull requests and cloud sessions.
+  4. Add the two lines at https://github.com/dariye/precedent/blob/main/skill/references/formats.md#a-line-for-the-projects-agent-file to your agent file, such as AGENTS.md, so an agent that never loads the skill still reads a decision before it changes the code.
+  5. Write a decision and cite it where the code relies on it: https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it
 ```
 
-When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks your files as they are on disk, not what you staged, and says so when a tracked file has changes that aren't staged. Run `precedent check` in CI too, which checks what was committed.
+When it can't safely change your hook, for example one written in another language, it leaves the hook alone and says what to do. The hook checks your files as they are on disk, not what you staged, and says so when a tracked file has changes that aren't staged.
+
+`precedent init --ci` also writes `.github/workflows/precedent.yml`, which runs the check on GitHub Actions and so checks what was committed. CI is optional, and without `--ci` no workflow is written. [Set up](setup.md#run-it-in-ci) says what it holds and when `init` leaves it unwritten.
 
 precedent reads decisions from one file. When `init` writes a new one and finds what looks like a folder of decision records, such as `doc/adr`, it names the folder, so you can add the ones that still hold.
 

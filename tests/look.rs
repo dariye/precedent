@@ -310,9 +310,10 @@ Not found
 
 Next
   1. Read precedent.toml and correct anything it got wrong.
-  2. Run precedent check, here and in CI.
-  3. On pull requests in CI, also run precedent impact, with full git history.
-     CI needs precedent installed first. The Install part of precedent's README says how.
+  2. Run precedent check.
+  3. CI is optional. precedent init --ci adds a GitHub Actions workflow, which checks what the hook can't: other clones, pull requests and cloud sessions.
+  4. Add the two lines at https://github.com/dariye/precedent/blob/main/skill/references/formats.md#a-line-for-the-projects-agent-file to your agent file, such as AGENTS.md, so an agent that never loads the skill still reads a decision before it changes the code.
+  5. Write a decision and cite it where the code relies on it: https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it
 "
     );
 }

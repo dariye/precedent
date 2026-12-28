@@ -89,15 +89,7 @@ Note
     assert!(ran.out.starts_with(expected), "{}", ran.both());
     says(
         &ran,
-        "\nNext\n  1. Read precedent.toml and correct anything it got wrong.\n  2. Run precedent check, here and in CI.\n",
-    );
-    says(
-        &ran,
-        "  3. On pull requests in CI, also run precedent impact, with full git history.\n",
-    );
-    says(
-        &ran,
-        "     CI needs precedent installed first. The Install part of precedent's README says how.\n",
+        "\nNext\n  1. Read precedent.toml and correct anything it got wrong.\n  2. Run precedent check.\n  3. CI is optional. precedent init --ci adds a GitHub Actions workflow",
     );
     let toml = w.read("precedent.toml");
     for line in [
@@ -671,7 +663,7 @@ fn a_config_that_cannot_be_used_is_reported_and_left() {
     says(&ran, "precedent.toml can't be used");
     says(
         &ran,
-        "\nNext\n  1. Fix precedent.toml.\n  2. Run precedent check, here and in CI.\n",
+        "\nNext\n  1. Fix precedent.toml.\n  2. Run precedent check.\n  3. CI is optional.",
     );
     assert_eq!(w.read("precedent.toml"), "decisions = \n");
     assert!(!w.has("DECISIONS.md"));
