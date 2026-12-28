@@ -8,6 +8,11 @@ Released 2026-12-28.
 - The job in that workflow, and in [Set up](docs/setup.md), is called `precedent`, not `check`. If your branch rules require the job by its name, change them when you take the new one.
 - `init` now ends with links to the two lines for your agent file and to how to write a decision.
 - The skill may add its own reason to a decision of yours, only marked `An agent added the reason:` and never in place of asking. A detail it adds is marked `An agent added the detail:`. It is shown to you before a goal counts as reached, until you keep it.
+- `impact` names the numbers of the decisions that changed, and of those to reread, at the start and again near the end, so output cut to either end still names them all.
+- `init`, run from a worktree or another checkout, says when a tracked hook it changed has to be committed in a different checkout of the repo.
+- `check`, or another command that reads `precedent.toml`, run in a subfolder now says which folder above has one.
+- When a cited decision has no entry and a heading looks meant as that entry, the error names its line and how to write it.
+- The fix for a decision number that appears twice now says to point the citations at the new number.
 
 ## 0.1.4
 

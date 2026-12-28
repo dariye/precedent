@@ -51,7 +51,7 @@ fn wrote(ran: &Ran) -> bool {
 
 fn commit(w: &World) {
     w.git(&["add", "-A"]);
-    w.git(&["commit", "-q", "--no-verify", "-m", "start"]);
+    w.git(&["commit", "-q", "-m", "start"]);
 }
 
 /// Lines of the written workflow, without their indent.
@@ -493,4 +493,35 @@ fn the_docs_show_the_workflow_init_writes() {
     let shown = docs.split("```yaml\nname: precedent\n").nth(1).unwrap();
     let shown = shown.split("```\n").next().unwrap();
     assert_eq!(w.read(WORKFLOW), format!("name: precedent\n{shown}"));
+}
+
+// The hook lives in another checkout and the workflow in this one, so each is told apart (§23).
+#[test]
+fn from_a_worktree_next_says_where_to_commit_the_hook_and_the_workflow() {
+    let w = repo("worktree-hook");
+    let hook = w.repo().join(".beads/hooks/pre-commit");
+    w.write(".beads/hooks/pre-commit", "#!/usr/bin/env sh\n");
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    w.git(&["add", "-A"]);
+    commit(&w);
+    let hooks = hook.parent().unwrap().display().to_string();
+    w.git(&["config", "core.hooksPath", &hooks]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let tree = w.root.join("tree");
+    let ran = ci_in(&w, &tree);
+    ok(&ran);
+    let there = fs::canonicalize(w.repo()).unwrap();
+    let next = ran.out.split("Next").nth(1).expect("a Next list");
+    let hook_line = format!(
+        ".beads/hooks/pre-commit was changed in {}, another checkout of this repo. Commit it there so others get it too.",
+        there.display()
+    );
+    let ci_line = format!("Commit {WORKFLOW}, with the files it checks.");
+    let at = |line: &str| {
+        next.find(line)
+            .unwrap_or_else(|| panic!("missing {line:?} in:\n{}", ran.both()))
+    };
+    assert!(at(&hook_line) < at(&ci_line), "{}", ran.both());
+    assert!(tree.join(WORKFLOW).is_file());
+    assert!(!w.repo().join(WORKFLOW).exists());
 }
