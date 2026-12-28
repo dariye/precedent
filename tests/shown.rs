@@ -9,6 +9,8 @@ use std::os::unix::fs::PermissionsExt;
 
 /// A folder name that GitHub would read as a command at the start of a line.
 const FOLDER: &str = "::error title=x::spoof";
+/// The same after spaces, which GitHub takes off before it looks.
+const SPACED: &str = "  ::error title=y::spoof";
 /// A file name that ends a code fence and starts a line of its own.
 const FILE: &str = "b\n```\n::warning::spoof.py";
 
@@ -21,7 +23,7 @@ fn repo(tag: &str) -> World {
     w.git_init();
     w.write(
         "precedent.toml",
-        format!("decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\", \"{FOLDER}\"]\n"),
+        format!("decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\", \"{FOLDER}\", \"{SPACED}\"]\n"),
     );
     w.write(
         "DECISIONS.md",
@@ -29,10 +31,11 @@ fn repo(tag: &str) -> World {
     );
     w.write(
         "rfcs/0001-a.md",
-        "# RFC 0001: ##[error]title \u{1b}[31m\u{202e}\n\n- Status: Draft\n",
+        "# RFC 0001: ##[error]title \u{1b}[31m\u{202e}\u{2067}\n\n- Status: Draft\n",
     );
     w.write("rfcs/README.md", "| # | Title |\n|---|---|\n| 0001 | a |\n");
     w.write(&format!("{FOLDER}/a.py"), cite(1) + &cite(9));
+    w.write(&format!("{SPACED}/a.py"), cite(9));
     w.write(&format!("src/{FILE}"), cite(1));
     w.write("src/c\u{1b}[31m\u{9b}.py", cite(1));
     w.write(":", cite(9));
@@ -45,7 +48,10 @@ fn inert(ran: &Ran) {
             assert!(!line.trim_start().starts_with("::"), "{line:?}\n{text}");
             assert!(!line.contains("##["), "{line:?}\n{text}");
         }
-        let raw = |c: char| (c.is_control() && c != '\n') || ('\u{202a}'..='\u{202e}').contains(&c);
+        let raw = |c: char| {
+            (c.is_control() && c != '\n')
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        };
         assert!(!text.chars().any(raw), "{text:?}");
     }
 }
@@ -90,7 +96,7 @@ fn impact_status_and_coverage_show_names_and_titles_as_text() {
 fn init_shows_folder_names_as_text() {
     let w = World::new("shown-init");
     w.git_init();
-    for folder in [FOLDER, "a\u{1b}[31mb", "docs\n::x"] {
+    for folder in [FOLDER, SPACED, "a\u{1b}[31mb", "docs\n::x", "c\u{2066}d"] {
         w.write(&format!("{folder}/a.py"), "x = 1\n");
     }
     let ran = w.init();
