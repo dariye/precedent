@@ -192,6 +192,26 @@ fn a_secret_after_a_zero_byte_far_into_a_text_file_is_caught() {
     }
 }
 
+/// Git calls a file binary when it has a zero byte in its first 8000, and nothing else decides:
+/// not a zero byte just after those, and not what `.gitattributes` says about the file.
+#[test]
+fn git_says_what_is_binary_from_the_first_bytes_alone() {
+    let t = repo("leak-gits-rule");
+    let mut text = "x\n".repeat(4_500).into_bytes();
+    text.extend_from_slice(b"\0\n");
+    text.extend_from_slice(format!("{}\n", made_up("ghp_")).as_bytes());
+    t.write("late.txt", text);
+    t.write(".gitattributes", "marked.txt binary -diff\n");
+    t.write("marked.txt", format!("{}\n", made_up("ghp_")));
+    git(&t, &["add", "-A"]);
+    for args in [&[][..], &["--staged"], &["late.txt", "marked.txt"]] {
+        let ran = leak_check(&t, args);
+        assert_eq!(ran.code, 1, "{args:?}: {}", ran.all);
+        assert!(ran.all.contains("late.txt:4502:"), "{}", ran.all);
+        assert!(ran.all.contains("marked.txt:1:"), "{}", ran.all);
+    }
+}
+
 #[test]
 fn names_with_spaces_and_letters_outside_ascii_are_read() {
     let t = repo("leak-names");

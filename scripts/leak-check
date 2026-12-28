@@ -104,15 +104,20 @@ while IFS= read -r -d '' f; do
   fi
   if [ -z "$link" ]; then
     case "$f" in
-      *.png|*.jpg|*.pdf) skip "$f"; continue ;;
       # Cargo.lock holds only package names and checksums, and a checksum can hold 8 digits in a row.
       *.lock.json|bun.lock|*/bun.lock|Cargo.lock|*/Cargo.lock|"$ALLOW"|.leak-patterns|scripts/leak-check) continue ;;
     esac
+    # Git says what is binary, a zero byte in the first 8000, so every system agrees. It is asked
+    # about the copy being searched, so no attribute of the repo can hide a file.
     if [ -s "$work/text" ]; then
-      grep -Iq '' "$work/text"
+      git -c core.attributesFile=/dev/null diff --no-index --numstat --no-ext-diff --no-textconv \
+        -- /dev/null "$work/text" > "$work/stat"
       status=$?
-      [ "$status" -le 1 ] || fail "can't read $f"
-      if [ "$status" -eq 1 ]; then skip "$f"; continue; fi
+      # It exits with 1 both for a difference and for a failure, which prints nothing.
+      [ "$status" -le 1 ] && [ -s "$work/stat" ] || fail "git can't tell whether $f is text"
+      case "$(cat "$work/stat")" in
+        -*) skip "$f"; continue ;;
+      esac
     fi
   fi
   # -a: it is text by now, and GNU grep would otherwise stop at a zero byte further down.
