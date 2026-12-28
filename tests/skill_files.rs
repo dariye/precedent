@@ -194,6 +194,33 @@ fn the_skill_file_stays_short() {
     );
 }
 
+// Many fixes never get past the first screen, so the rule for an edit comes first (§24).
+#[test]
+fn the_rule_for_an_edit_comes_before_anything_that_needs_the_command() {
+    let start = file("SKILL.md");
+    let rule = start.find("## Before you change a file");
+    let command = start.find("## Start here");
+    assert!(rule.is_some() && rule < command, "{rule:?} {command:?}");
+}
+
+// The skill offers these lines and the README shows them, for an agent that never loads a skill (§24).
+#[test]
+fn the_readme_shows_the_lines_the_skill_offers() {
+    let (_, lines) = blocks(file("references/formats.md"))
+        .into_iter()
+        .find(|(info, _)| info.ends_with(" AGENTS.md"))
+        .expect("formats.md has the lines for AGENTS.md");
+    let readme = Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md");
+    let readme = fs::read_to_string(readme).unwrap();
+    assert!(readme.contains(&lines), "README.md doesn't hold:\n{lines}");
+    for job in ["references/adopt.md", "references/handoff.md"] {
+        assert!(
+            file(job).contains("in `references/formats.md`, to the project's own agent file"),
+            "{job} doesn't offer them"
+        );
+    }
+}
+
 // The text rules of this repo hold for the skill too, and a reader's repo numbers its own decisions.
 #[test]
 fn the_skill_has_no_em_dash() {
@@ -834,6 +861,46 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/adopt.md",
         "What the user drops goes on a list, so it isn't asked again.",
         "the job says that drops are kept",
+    ),
+    (
+        "SKILL.md",
+        "Before you change a file with a `\u{a7}` in it or in its tests, bug fixes included, read those entries",
+        "the header carries the rule to an agent that never loads the skill",
+    ),
+    (
+        "SKILL.md",
+        "Every change, bug fixes included. It needs no command and nothing below.",
+        "bug fixes are covered, with no command",
+    ),
+    (
+        "SKILL.md",
+        "Search the file, and the tests that cover it, for `\u{a7}`, even if you won't run them.",
+        "a citation only in a test is found before the edit",
+    ),
+    (
+        "SKILL.md",
+        "If the change would undo one, leave it out, say which, and go on with the rest.",
+        "a change that undoes a decision is left out",
+    ),
+    (
+        "SKILL.md",
+        "Find an entry by searching the whole decisions file for its heading, `## 7.`.",
+        "a long file cut short isn't read as holding no entry",
+    ),
+    (
+        "SKILL.md",
+        "A fix that restores what was meant needs nothing more: no entry, no RFC, no questions.",
+        "a fix gets no ceremony",
+    ),
+    (
+        "references/adopt.md",
+        "Add them only on a yes.",
+        "the project's agent file changes only on a yes",
+    ),
+    (
+        "references/handoff.md",
+        "Add them only on a yes.",
+        "the project's agent file changes only on a yes",
     ),
 ];
 

@@ -39,3 +39,5 @@ Open questions: none.
 ```
 
 Then commit the page.
+
+Then offer once to add the two lines under "A line for the project's agent file", in `references/formats.md`, to the project's own agent file, such as `AGENTS.md`. Add them only on a yes. Don't offer if the file already has them.

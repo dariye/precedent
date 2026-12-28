@@ -1,13 +1,27 @@
 ---
 name: precedent
-description: "Turn a rough product idea into a buildable, rules-only spec and keep it buildable as the product changes: PRODUCT.md (rules), DECISIONS.md (what was settled and why), rfcs/ (how it changes), gated so no RFC silently overrides a rule or decision. Use whenever the user says 'spec out', 'write a spec for', 'flesh out this idea', 'plan this before we build', 'what do we need to decide', 'what did we decide about X', 'is this allowed by the product', 'does the code still match the spec', or proposes a feature or change in a repo with a precedent.toml or PRODUCT.md (offer to write it as an RFC). Also offer once, then back off, when a new 'build X' is more than a script. Also use to keep iterating on the spec until it is ready to build ('keep speccing', 'iterate until ready', 'loop on the spec'). Also for a project that already has code ('adopt precedent here', 'before we migrate'). Triggers on '/precedent'. Not for bug fixes, or in a repo with no rules file when the user says they just want to build."
-argument-hint: "[product <idea> | adopt | decide <topic> | rfc <idea> | rfc accept <number> | review | continuity | handoff | refine]"
+description: "Keep a product's rules (PRODUCT.md) and decisions (DECISIONS.md) true as it is built. `§7` in code or a test cites decision 7 in DECISIONS.md, or in the file precedent.toml names. Before you change a file with a `§` in it or in its tests, bug fixes included, read those entries: an odd limit may be deliberate. No such heading in the file: carry on. If a test that cites one fails, read the entry before you touch the test. If your change would undo one, leave it out and say which. None of that needs this skill loaded. Load it when the user asks 'what did we decide about X', 'why is it this way', 'is this allowed', 'does the code still match' or 'what do we need to decide', says 'adopt precedent here', 'before we migrate', 'spec out' or 'plan this before we build', wants a change that would undo a decision, or proposes a feature in a repo with a precedent.toml or PRODUCT.md. Offer once, then back off, when a new 'build X' is more than a script. Not for a repo with no rules file when the user just wants to build."
+argument-hint: "[adopt | decide <topic> | product <idea> | rfc <idea> | rfc accept <number> | review | continuity | handoff | refine]"
 allowed-tools: Bash(precedent status:*), Bash(precedent check:*), Bash(precedent impact:*), Bash(precedent coverage:*), Bash(precedent --version)
 ---
 
 # precedent
 
 The rules file says what is true, the decisions file why, and an RFC how the rules change. Each rule cites its decision, as `§7`. Where anything disagrees, the decisions file wins. Only an accepted RFC is built.
+
+## Before you change a file
+
+Every change, bug fixes included. It needs no command and nothing below.
+
+Search the file, and the tests that cover it, for `§`, even if you won't run them. `§7` is entry 7 of the decisions file: `DECISIONS.md`, or the one the nearest `precedent.toml` above the file names. Read the entries cited near your change. If the change would undo one, leave it out, say which, and go on with the rest.
+
+- A test that cites a decision fails: read the entry before you touch the test.
+- Keep each citation and its reason with the code it guards.
+- Find an entry by searching the whole decisions file for its heading, `## 7.`. Only when that finds nothing is there no entry: carry on, and never write one for it.
+- Changing a limit or a default that cites nothing: read the decision headings first.
+- The user still wants a change that undoes an entry: `decide`.
+
+A fix that restores what was meant needs nothing more: no entry, no RFC, no questions. If that is all you came for, stop here.
 
 ## Start here
 
@@ -55,4 +69,3 @@ Read the job's file before you start it. Before any job, read `references/guide.
 - "Does the code still match?": `continuity`.
 - Building, from a tracker issue or not: check each choice as it lands. Is it decided already, by a decision or a rule? Then does it still hold? If it does, build what it says, and if the change contradicts it: `rfc`. If it no longer holds: `decide`, which rewrites the entry and the rules that rely on it. If it isn't decided, does it matter: would the user want a say in it? Then `decide`. If not, it's how the code does it: build.
 - Building or reviewing a change: run `precedent impact`. Read every place in the first list, and every decision in the second. Compare each decision with the change: does the code still do what it says? A builder does this before handing over. The change that finishes an RFC's work, or a part of it, adds or updates its `Built:` line, and the reviewer checks that it is true.
-- Bug fixes: stay out.

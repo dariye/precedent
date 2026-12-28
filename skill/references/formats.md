@@ -25,6 +25,15 @@ rfcs = "rfcs"
 
 Code and tests take a list, such as `code = ["src"]` and `tests = ["tests"]`. When tests sit beside the code, `tests` can hold a file name pattern, such as `"*_test.go"`. A listed path has to exist, and a pattern has to match a file.
 
+## A line for the project's agent file
+
+Some agents never load a skill. These two lines carry the rule for edits to them. Use the repo's own decisions file name, and leave the rest as it is.
+
+```markdown AGENTS.md
+- Before you change a file, search it and the tests that cover it for `§`, even if you won't run them. `§7` is the entry headed `## 7.` in `DECISIONS.md`. Search the whole file for that heading and read the entry first: a long file gets cut short when you print it. If your change would undo it, leave the change out and say which entry.
+- If a test that cites a decision fails, read the entry before you touch the test.
+```
+
 ## The rules file
 
 ```markdown PRODUCT.md
