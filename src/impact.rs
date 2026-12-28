@@ -484,7 +484,7 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
         }
         all.extend(places);
     }
-    // The last instruction, when the first list is all there is.
+    // Where the second copy goes, when the first list is all there is.
     let mut instruction = None;
     if !changes.is_empty() {
         out.push(String::new());
