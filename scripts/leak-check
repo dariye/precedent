@@ -18,7 +18,9 @@
 set -uo pipefail
 # Nothing of the user's shell or clone changes what is read or how it is
 # searched. Every grep runs as LC_ALL=C: elsewhere macOS grep passes over a line
-# that isn't valid UTF-8. So -i ignores case for ASCII letters only.
+# that isn't valid UTF-8. For a repo's own patterns that means -i ignores case
+# for ASCII letters only, and outside ASCII \s, \b, a dot, ? and a bracket work
+# on single bytes, not on letters or spaces.
 unset GREP_OPTIONS
 export GIT_NO_REPLACE_OBJECTS=1
 
@@ -30,6 +32,10 @@ fail() {
 top="$(git rev-parse --show-toplevel)" && [ -n "$top" ] || fail "not in a git repository"
 cd "$top" || fail "can't go to the top of the repository"
 
+# As LC_ALL=C, \s is ASCII only. SP adds the other spaces it takes in a UTF-8
+# locale, as their bytes.
+SP=$'(\\s|\xc2\xa0|\xe1\x9a\x80|\xe2\x80[\x80-\x8a\xa8\xa9\xaf]|\xe2\x81\x9f|\xe3\x80\x80)'
+
 PATTERNS=(
   # harness config that is machine- or employer-specific
   '"environment": \['          # claude autoMode environment block
@@ -37,7 +43,7 @@ PATTERNS=(
   'ghp_[A-Za-z0-9]{20,}' 'gh[ousr]_[A-Za-z0-9]{20,}' 'sk-[A-Za-z0-9_-]{16,}'
   'github_pat_[A-Za-z0-9_]{20,}' 'npm_[A-Za-z0-9]{30,}' 'cio[A-Za-z0-9]{32,}'
   'AKIA[0-9A-Z]{16}' 'BEGIN (RSA |OPENSSH |EC |ENCRYPTED )?PRIVATE KEY'
-  '(api[_-]?key|secret|token|password)["'"'"']?\s*[:=]\s*["'"'"']?[A-Za-z0-9/+_-]{12,}'
+  "(api[_-]?key|secret|token|password)[\"']?$SP*[:=]$SP*[\"']?[A-Za-z0-9/+_-]{12,}"
   # machine / identity specific
   '/Users/[a-z]' '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}'
   '[0-9]{8,}'                  # account numbers, ids

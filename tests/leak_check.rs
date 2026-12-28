@@ -566,3 +566,38 @@ fn a_staged_file_git_cannot_read_is_not_clean() {
     fs::remove_file(t.path().join(".git/objects").join(folder).join(rest)).unwrap();
     not_checked(&leak_check(&t, &["--staged"]));
 }
+
+/// Every line of `a.txt` is reported, in the tree and as staged.
+fn every_line_caught(t: &Temp, lines: &[String]) {
+    t.write(
+        "a.txt",
+        lines.iter().map(|l| format!("{l}\n")).collect::<String>(),
+    );
+    git(t, &["add", "-A"]);
+    for args in [&[][..], &["--staged"]] {
+        let ran = leak_check_in(t, args, &[("LC_ALL", "en_US.UTF-8")]);
+        assert_eq!(ran.code, 1, "{args:?}: {}", ran.all);
+        for (n, line) in lines.iter().enumerate() {
+            let at = format!("a.txt:{}:", n + 1);
+            assert!(ran.all.contains(&at), "{args:?}: {line:?} {}", ran.all);
+        }
+    }
+}
+
+// Spaces that are easy to type, or to paste, without seeing that they aren't the usual one.
+#[test]
+fn a_value_after_a_space_outside_ascii_is_read() {
+    let spaces = "\u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\
+                  \u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}";
+    let value = "Ab3dE".repeat(3);
+    let lines: Vec<String> = spaces
+        .chars()
+        .flat_map(|space| {
+            [
+                format!("token:{space}{value}"),
+                format!("password{space}={space}{value}"),
+            ]
+        })
+        .collect();
+    every_line_caught(&repo("leak-spaces"), &lines);
+}
