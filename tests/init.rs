@@ -384,6 +384,17 @@ fn a_copy_that_git_ignores_is_not_named() {
     no_skill_is_named(&w);
 }
 
+// The folder is reached without a link, and `check` reads what is in it, so it is named.
+#[test]
+fn a_copy_whose_skill_file_is_a_link_is_named() {
+    let w = flat("linkedfile");
+    install_skill(&w, CLAUDE);
+    let outside = w.root.join("SKILL.md");
+    fs::rename(w.repo().join(CLAUDE).join("SKILL.md"), &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, w.repo().join(CLAUDE).join("SKILL.md")).unwrap();
+    follow_the_hint(&w, &format!("[\"{CLAUDE}\"]"));
+}
+
 // An installer may link one agent's folder to another's, and `check` doesn't follow the link.
 #[test]
 fn a_linked_copy_is_not_named_beside_the_real_one() {
