@@ -8,7 +8,7 @@
 - Reading a very long line of links or lists, or a rules file with very many code fences, takes time in step with its size, and very long names no longer stop `check`, `status` or `coverage`.
 - In the library, `Citation.file`, `Citation.range` and `Found.range` are now `Arc<str>`.
 - `skill install` names files in the skill's folder that aren't part of the skill.
-- Before it changes a file, bug fixes included, the skill reads the decisions the file and its tests cite, and leaves out a change that would undo one.
+- Before it changes a file, bug fixes included, the skill reads the decisions cited in the file and in the tests that cover it, and leaves out a change that would undo one.
 - `adopt` and `handoff` offer to add that rule to `AGENTS.md` or another agent file, and add it only on a yes.
 - The skill's main file is less than half as long. Each job is in a file of its own, read when the job starts.
 - The skill no longer offers an RFC for every feature. A change that contradicts a decision goes to `decide`, or to an RFC when it changes more than one decision or you want it written up first.
