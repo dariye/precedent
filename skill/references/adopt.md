@@ -24,7 +24,7 @@ List what looks like a decision, with where you found each: a file and line, or 
 
 Check each one against the code and anything newer. Where they disagree, show both with where you found them, and ask which holds when you reach it in the list. The user says whether a record still holds.
 
-Run `precedent check` before you write anything. If old code already uses `§` for something else, such as a contract, show the user the places before you write any entry, because a new entry with the same number would match them. On a yes, put a space after the sign, as in `§ 4`, and write "sections" for `§§`. On a no, offer to list those paths under `ignore` in `precedent.toml`, which stops `check` reading them at all. Never add an entry to make the error go away.
+Run `precedent check` before you write anything. Errors in the skill's own folder, such as `.claude/skills/precedent`, come from its examples. Don't edit its files: suggest adding that folder to `ignore` in `precedent.toml`, and add it only on a yes. If old code already uses `§` for something else, such as a contract, show the user the places before you write any entry, because a new entry with the same number would match them. On a yes, put a space after the sign, as in `§ 4`, and write "sections" for `§§`. On a no, offer to list those paths under `ignore` in `precedent.toml`, which stops `check` reading them at all. Never add an entry to make the error go away.
 
 ## Rank
 

@@ -300,10 +300,10 @@ fn flat_hint(folders: &Folders, skills: Vec<String>) -> String {
     if names.is_empty() {
         return hint.to_string();
     }
+    let them = if names.len() == 1 { "it" } else { "those" };
     format!(
-        "{hint}. Add ignore = {} with it, or check reads {} too",
-        list(&names),
-        and(&names)
+        "{hint}. Add ignore = {} with it, or check reads {them} too",
+        list(&names)
     )
 }
 

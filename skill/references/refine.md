@@ -6,7 +6,7 @@ Before the first review, agree with the user how many reviews to run this sessio
 
 Each round:
 
-1. Run `precedent status --json`. Fix what `precedent check` finds.
+1. Run `precedent status --json`. Fix what `precedent check` finds. `references/next.md` step 1 says what to do about the skill's own folder.
 2. With no rules file, do `product`. Otherwise `decide` the open questions, about six a round. Don't ask a question the user put off again in this session. Don't run `rfc accept` or `continuity` here.
 3. Commit what you wrote, if anything.
 4. When no question is open, or the round changed several parts of the rules, do `review` and commit its log, unless a review that found nothing serious still counts.

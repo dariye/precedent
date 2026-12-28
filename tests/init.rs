@@ -221,6 +221,32 @@ fn the_hint_names_ignore(w: &World, folders: &[&str], ignored: &str) {
     check_passes(w);
 }
 
+// The list is said once, and what follows it fits one folder or several.
+#[test]
+fn the_hint_says_each_folder_once() {
+    for (folders, end) in [
+        (
+            &["docs"][..],
+            "Add ignore = [\"docs\"] with it, or check reads it too\n",
+        ),
+        (
+            &["docs", "examples"],
+            "Add ignore = [\"docs\", \"examples\"] with it, or check reads those too\n",
+        ),
+    ] {
+        let w = World::new("flatonce");
+        w.git_init();
+        w.write("DECISIONS.md", DECISIONS);
+        w.write("app.py", "x = 1\n");
+        for folder in folders {
+            w.write(&format!("{folder}/notes.md"), "Notes.\n");
+        }
+        let ran = w.init();
+        ok(&ran);
+        says(&ran, end);
+    }
+}
+
 // §23: the hint also names the folders that only show citations or hold precedent's notes.
 #[test]
 fn the_hint_names_docs_examples_and_precedent_as_they_are_on_disk() {
