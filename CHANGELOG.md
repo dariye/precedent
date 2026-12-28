@@ -10,7 +10,7 @@ These are what the skill now tells an agent to do. A smaller model may not load 
 - In `adopt` and `handoff`: offer to add that rule to `AGENTS.md` or another agent file, and add it only on a yes.
 - The skill's main file is less than half as long. Each job is in a file of its own, read when the job starts.
 - No longer offer an RFC for every feature. A change that contradicts a decision goes to `decide`, or to an RFC when it changes more than one decision or you want it written up first.
-- With no job named: suggest a review and a hand-over page only when the rules file names a goal.
+- With no job named: suggest a review and a hand-over page only when the rules file names a goal. Bring up an entry of yours with no reason and ask once. When you say nobody remembers why, write that in the entry and don't ask again.
 - A decision you state and ask to have written down: write it without a second yes, ask only for what is missing, never fill in a reason, and keep yours in your words. Still restate and wait when the choice was the agent's own, when it had to guess, or when it changes or contradicts a decision. `adopt` still asks for a yes to each one.
 - Asked to decide: mark each entry as an agent's and don't take the guide role. When your words cover a whole goal, offer the `**Guide:**` line once.
 - Before a goal counts as reached: show you what was decided in your place and you haven't kept, `by the guide` or `by an agent the user asked to decide`.

@@ -389,6 +389,26 @@ const RULES: &[(&str, &str, &str)] = &[
         "a doubt about the four things goes to the user",
     ),
     (
+        "references/next.md",
+        "An entry that says \"The reason wasn't recorded.\" counts as answered.",
+        "a reason nobody remembers isn't asked for again",
+    ),
+    (
+        "references/next.md",
+        "or an entry of the user's with no reason: `decide`. Ask once for what is missing.",
+        "a missing reason comes up, and is asked for once",
+    ),
+    (
+        "references/decide.md",
+        "If they say nobody remembers why, the entry says \"The reason wasn't recorded.\" If they don't answer, add nothing.",
+        "that line records an answer, never a silence",
+    ),
+    (
+        "references/decide.md",
+        "Don't propose one in an ignored file.",
+        "`decide` cites where `check` reads",
+    ),
+    (
         "references/formats.md",
         "When asked to decide in their place, write your own reason and refused options.",
         "an agent that decides gives its reasons",

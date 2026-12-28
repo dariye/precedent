@@ -4,7 +4,7 @@ Say in a few lines where things stand: decisions, RFCs, open questions, what `pr
 
 1. `precedent check` finds errors: fix them. If the only errors are citations with no entry behind them, ask what they refer to first.
 2. Code, no decisions and no `precedent/dropped.md`: `adopt`. Go by `decisions`, and `paths.code` or code you can see. If the user has nothing to keep, go on down.
-3. Open questions: `decide`. A guide skips those marked `for the user`.
+3. Open questions, or an entry of the user's with no reason: `decide`. Ask once for what is missing. An entry that says "The reason wasn't recorded." counts as answered. A guide skips those marked `for the user`.
 4. No code and no rules file: `product`.
 5. A draft RFC: `rfc accept`, in a session that didn't draft it.
 6. The rules file names a goal: `review` if none that found nothing serious still counts (`references/review.md`), then `handoff` if there is no `precedent/README.md`.
