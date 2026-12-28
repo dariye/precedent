@@ -16,6 +16,11 @@
 #   scripts/leak-check --staged   # files staged for commit, as they are staged
 #   scripts/leak-check <file>...  # given files
 set -uo pipefail
+# Nothing of the user's shell or clone changes what is read or how it is
+# searched. Every grep runs as LC_ALL=C: elsewhere macOS grep passes over a line
+# that isn't valid UTF-8. So -i ignores case for ASCII letters only.
+unset GREP_OPTIONS
+export GIT_NO_REPLACE_OBJECTS=1
 
 fail() {
   echo "leak-check: $1, so this wasn't checked." >&2
@@ -48,14 +53,14 @@ printf '%s\n' "${PATTERNS[@]}" > "$work/patterns" || fail "can't write the patte
 # Adds a file's patterns. A line with none is left out, because an empty
 # pattern would match every line.
 add_patterns() {
-  grep -vE '^[[:space:]]*(#|$)' "$1" >> "$work/patterns"
+  LC_ALL=C grep -vE '^[[:space:]]*(#|$)' "$1" >> "$work/patterns"
   [ $? -le 1 ] || fail "can't read $1"
 }
 [ -e .leak-patterns ] && add_patterns .leak-patterns
 LOCAL="$HOME/.config/leak-check/patterns"
 [ -e "$LOCAL" ] && add_patterns "$LOCAL"
 
-grep -i -E -f "$work/patterns" < /dev/null > /dev/null
+LC_ALL=C grep -i -E -f "$work/patterns" < /dev/null > /dev/null
 [ $? -le 1 ] || fail "a pattern is broken"
 
 # One list of what to read. For staged files it carries each one's kind and the
@@ -154,7 +159,7 @@ if [ -s "$work/todo" ]; then
   # -a: these are text by now, and GNU grep would otherwise stop at a zero byte further down.
   (cd "$work/in" && xargs -0 sh -c '
     patterns=$1; shift
-    grep -a -i -n -H -E -f "$patterns" "$@"
+    LC_ALL=C grep -a -i -n -H -E -f "$patterns" "$@"
     [ $? -le 1 ] || exit 255
   ' sh "$work/patterns" < ../todo > ../found) || fail "the search failed"
 fi

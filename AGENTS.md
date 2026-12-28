@@ -31,7 +31,7 @@ precedent checks that rules, decisions, RFCs, code and tests agree. It is built 
 
 Run all of these before review. CI runs the same, in two workflows. `.github/workflows/precedent.yml` runs `check --strict`, and prints `impact` on pull requests. `.github/workflows/ci.yml` runs the rest, in this order:
 
-- `scripts/leak-check`
+- `scripts/leak-check`: it needs `perl` on the PATH, and so does `tests/leak_check.rs`.
 - `cargo fmt --check`
 - `cargo clippy --all-targets --locked -- -D warnings`
 - `cargo test --locked`: `tests/release.rs` also needs `jq` on the PATH, and `tests/look.rs` needs `script`.

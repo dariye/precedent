@@ -482,3 +482,87 @@ fn a_name_that_looks_like_a_record_does_not_move_the_contents() {
     git(&t, &["add", "-A"]);
     caught(&leak_check(&t, &["--staged"]), "b.txt");
 }
+
+/// Runs the script as a shell with these set would.
+fn leak_check_in(t: &Temp, args: &[&str], env: &[(&str, &str)]) -> Ran {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/leak-check");
+    let out = clean("/bin/bash", t)
+        .arg(script)
+        .args(args)
+        .envs(env.iter().copied())
+        .output()
+        .unwrap();
+    Ran {
+        code: out.status.code().unwrap_or(-1),
+        all: format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    }
+}
+
+// A letter saved as one byte, as Latin-1 has it, is not valid UTF-8.
+#[test]
+fn a_line_that_is_not_valid_utf8_is_read() {
+    let t = repo("leak-latin1");
+    let mut line = b"caf\xe9 ".to_vec();
+    line.extend_from_slice(format!("{}\n", made_up("ghp_")).as_bytes());
+    t.write("a.txt", line);
+    git(&t, &["add", "-A"]);
+    let utf8 = [("LC_ALL", "en_US.UTF-8")];
+    for args in [&[][..], &["--staged"]] {
+        caught(&leak_check_in(&t, args, &utf8), "a.txt");
+    }
+    // A pattern holding such a byte is searched for the same way.
+    t.write(".leak-patterns", b"zanzib\xe9r\n");
+    t.write("b.txt", b"from zanzib\xe9r\n");
+    git(&t, &["add", "-A"]);
+    for args in [&[][..], &["--staged"]] {
+        caught(&leak_check_in(&t, args, &utf8), "b.txt");
+    }
+}
+
+#[test]
+fn grep_options_of_the_users_shell_change_nothing() {
+    let t = repo("leak-grep-options");
+    t.write("a.txt", format!("{}\n", made_up("ghp_")));
+    git(&t, &["add", "-A"]);
+    for args in [&[][..], &["--staged"]] {
+        caught(&leak_check_in(&t, args, &[("GREP_OPTIONS", "-v")]), "a.txt");
+    }
+}
+
+/// A replacement is the clone's own, and a commit still holds what is staged.
+#[test]
+fn a_replaced_object_is_read_as_it_is_staged() {
+    let t = repo("leak-replaced");
+    t.write("a.txt", format!("{}\n", made_up("ghp_")));
+    git(&t, &["add", "-A"]);
+    let id = |name: &str| {
+        let out = clean("git", &t)
+            .args(["hash-object", name])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    git(&t, &["replace", &id("a.txt"), &id("clean.txt")]);
+    caught(&leak_check(&t, &["--staged"]), "a.txt");
+}
+
+// git cat-file says an object is missing and still ends as if all had gone well.
+#[test]
+fn a_staged_file_git_cannot_read_is_not_clean() {
+    let t = repo("leak-no-object");
+    t.write("a.txt", format!("{}\n", made_up("ghp_")));
+    t.write("b.txt", "also nothing to see\n");
+    git(&t, &["add", "-A"]);
+    let out = clean("git", &t)
+        .args(["hash-object", "a.txt"])
+        .output()
+        .unwrap();
+    let id = String::from_utf8(out.stdout).unwrap();
+    let (folder, rest) = id.trim().split_at(2);
+    fs::remove_file(t.path().join(".git/objects").join(folder).join(rest)).unwrap();
+    not_checked(&leak_check(&t, &["--staged"]));
+}
