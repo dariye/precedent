@@ -44,7 +44,7 @@ Quote what you report. Put a doubt with nothing to quote in one line at the end.
 - For each serious finding: settle it now with `decide`, or mark the rule `**Proposed**` (with beads, open a decision bead).
 - Worn-out and vague wording: fix it only when a serious finding means another review anyway. After a review with nothing serious, list it for the user instead, because an edit would mean that review no longer counts. If fixing it means choosing, it is a question for `decide`.
 - Show the user what `coverage` and `impact` listed. Those aren't findings.
-- Add one line to `precedent/review.log` with the commit from step 1 (`references/formats.md`).
+- Add one line to `precedent/review.log` with the commit from step 1 (`references/formats.md`). If that creates the `precedent` folder, read "Logs" in `references/formats.md` first.
 
 ## When a review still counts
 

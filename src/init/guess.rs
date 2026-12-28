@@ -394,8 +394,10 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         }));
     }
     let folders = folders(root, &listing, rfcs.as_deref(), &mut notes);
+    // The hint for code at the top says to ignore some folders, so no note offers to list those.
+    let flat = folders.code.is_empty() && holds_other_files(root, &listing);
     if folders.code.is_empty() {
-        let hint = if holds_other_files(root, &listing) {
+        let hint = if flat {
             flat_hint(&folders)
         } else {
             "add it to precedent.toml when you have it".to_string()
@@ -488,11 +490,19 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
             and(hidden)
         ));
     }
-    match texts.len() + skill.len() + hidden.len() {
+    let ignored = if flat { texts.len() + skill.len() } else { 0 };
+    let offered = texts.len() + skill.len() + hidden.len() - ignored;
+    match offered {
         0 => {}
         1 => {
             if let Some(note) = notes.last_mut() {
                 note.push_str("\nAdd it to precedent.toml if you want it checked.");
+            }
+        }
+        // Only the hidden folders, named in the last note.
+        _ if ignored > 0 => {
+            if let Some(note) = notes.last_mut() {
+                note.push_str("\nAdd any of them to precedent.toml if you want them checked.");
             }
         }
         _ => notes.push("Add any of these to precedent.toml if you want them checked.".to_string()),

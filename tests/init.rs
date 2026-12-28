@@ -252,6 +252,60 @@ fn the_hint_names_docs_when_the_records_are_in_it() {
     says(&status, "docs/DECISIONS.md, 1 decision");
 }
 
+// Telling someone to ignore a folder and to add it, in one output, would be opposite advice.
+#[test]
+fn a_folder_the_hint_has_ignored_isnt_also_offered_to_be_checked() {
+    let w = World::new("flatadvice");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("app.py", "x = 1\n");
+    w.write("docs/notes.md", "Notes.\n");
+    w.write("precedent/log.md", "notes\n");
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, "Add ignore = [\"docs\", \"precedent\"] with it");
+    says(
+        &ran,
+        "Left out docs, because its text often shows citations as examples.\n",
+    );
+    says(
+        &ran,
+        "Left out precedent, because it holds precedent's own notes, not code.\n",
+    );
+    assert!(!ran.out.contains("you want"), "{}", ran.both());
+}
+
+// A hidden folder isn't named in the hint, so it keeps its line.
+#[test]
+fn a_hidden_folder_beside_them_is_still_offered() {
+    for (hidden, line) in [
+        (
+            &[".github"][..],
+            "Add it to precedent.toml if you want it checked.",
+        ),
+        (
+            &[".github", ".vscode"],
+            "Add any of them to precedent.toml if you want them checked.",
+        ),
+    ] {
+        let w = World::new("flathidden");
+        w.git_init();
+        w.write("DECISIONS.md", DECISIONS);
+        w.write("app.py", "x = 1\n");
+        w.write("docs/notes.md", "Notes.\n");
+        for folder in hidden {
+            w.write(&format!("{folder}/a.yml"), "on: push\n");
+        }
+        let ran = w.init();
+        ok(&ran);
+        says(
+            &ran,
+            &format!("because hidden folders usually hold settings.\n    {line}\n"),
+        );
+        assert_eq!(ran.out.matches("you want").count(), 1, "{}", ran.both());
+    }
+}
+
 // A folder that a clone wouldn't have can't be listed, or `check` would fail in CI.
 #[test]
 fn the_hint_names_no_folder_that_git_ignores() {

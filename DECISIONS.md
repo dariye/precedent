@@ -86,7 +86,7 @@ Decided 2026-12-23. Reasoning: precedent-6vi.9, and RFC 0002, which an agent acc
 
 ## 15. GitHub remote: **private until the first release, then public**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.10. Draft PRs and CI both need a remote, and nobody else needs to see an unfinished tool. precedent goes public once it passes on the user's own repos, and the user does that. On 2026-12-26 the user settled that the public repo is a new one that takes this one's name, with every commit in a cleaned copy, and that the first repo is renamed and kept private. Old commits held a personal email address and the names of private projects. Commits here use a GitHub no-reply address, because a public repo shows the author's email in every commit.
+Decided 2026-12-23. Reasoning: precedent-6vi.10. Draft PRs and CI both need a remote, and nobody else needs to see an unfinished tool. It was to go public once it passed on the user's own repos, and it did with 0.1.0, on 2026-12-26. That day the user settled that the public repo is a new one that took the first one's name, with every commit in a cleaned copy, and that the first repo is renamed and kept private. Old commits held a personal email address and the names of private projects. Commits here use a GitHub no-reply address, because a public repo shows the author's email in every commit.
 **Refused:** public from the start, staying local, opening the first repo as it is, and starting the public one from a single commit, which would lose the trail (§20).
 
 ## 16. Where it fits: **it checks a product constitution**

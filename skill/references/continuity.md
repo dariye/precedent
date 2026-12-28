@@ -27,4 +27,4 @@ Not serious:
 
 Point at a file and line. Each finding gets one proposal: change the code, change the rules, or settle it with `decide`. Apply nothing until the user picks. Say what you didn't read.
 
-Report as `references/review.md` shows. Then add one line to `precedent/continuity.log` (`references/formats.md`).
+Report as `references/review.md` shows. Then add one line to `precedent/continuity.log` (`references/formats.md`). If that creates the `precedent` folder, read "Logs" in `references/formats.md` first.

@@ -365,7 +365,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/guide.md",
-        "On a yes, show them the entries you already decided for that goal too.",
+        "On a yes, show them the entries you already decided and the RFCs you accepted for that goal too.",
         "naming the guide late hides nothing decided before",
     ),
     (
@@ -835,7 +835,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/guide.md",
-        "With or without the line, the look before the goal counts as reached, below, covers your entries.",
+        "With or without the line, the look before the goal counts as reached, below, covers both.",
         "an asked agent's entries are looked at",
     ),
     (
@@ -1082,6 +1082,26 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/formats.md",
         "When a job creates the `precedent` folder and `code` lists `\".\"`, suggest adding `precedent` to `ignore`, and add it only on a yes.",
         "the skill's own notes aren't read as code unasked",
+    ),
+    (
+        "references/adopt.md",
+        "If that creates the `precedent` folder, read \"Logs\" in `references/formats.md` first.",
+        "whatever creates the `precedent` folder reads what to suggest",
+    ),
+    (
+        "references/review.md",
+        "If that creates the `precedent` folder, read \"Logs\" in `references/formats.md` first.",
+        "whatever creates the `precedent` folder reads what to suggest",
+    ),
+    (
+        "references/continuity.md",
+        "If that creates the `precedent` folder, read \"Logs\" in `references/formats.md` first.",
+        "whatever creates the `precedent` folder reads what to suggest",
+    ),
+    (
+        "references/handoff.md",
+        "If that creates the `precedent` folder, read \"Logs\" in `references/formats.md` first.",
+        "whatever creates the `precedent` folder reads what to suggest",
     ),
     (
         "references/formats.md",
