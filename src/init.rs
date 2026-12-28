@@ -184,7 +184,7 @@ fn setup(root: &Path, with_beads: bool, with_ci: bool, said: &mut Said) {
             ));
             if let Some(branch) = checks {
                 said.next.push(format!(
-                    "It checks pushes to {branch}. If that isn't your main branch, change the name in that file, under branches and in the set-head step if there is one."
+                    "It checks pushes to {branch}. If that isn't your main branch, change the name under branches in that file. Any name but main or master also needs a step that runs git remote set-head origin <name>, and those two need none."
                 ));
             }
             said.next.push(

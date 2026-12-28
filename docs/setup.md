@@ -252,7 +252,7 @@ jobs:
           exit "$status"
 ```
 
-For a main branch with another name, `init --ci` writes that name, and adds a step that runs `git remote set-head origin <branch>` before "List what to reread". If you change your main branch's name later, change both.
+For a main branch with another name, `init --ci` writes that name, and adds a step that runs `git remote set-head origin <branch>` before "List what to reread". If you change the branch under `branches`, or your main branch's name later, make that step match: it names the branch, and `main` and `master` need none.
 
 To show a badge, add this to your README, with your own owner and repo:
 

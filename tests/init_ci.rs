@@ -488,6 +488,8 @@ fn set_head_argument(w: &World, text: &str) -> String {
         .lines()
         .find(|l| l.contains("remote set-head"))
         .unwrap_or_else(|| panic!("no set-head step:\n{text}"));
+    // GitHub would read this as an expression of its own, whatever the shell does with it.
+    assert!(!line.contains("${{"), "{line}");
     let script = format!("git() {{ printf %s \"$4\"; }}\n{}\n", line.trim());
     w.run_in(&w.repo(), "sh", &["-c", &script]).out
 }
@@ -549,7 +551,7 @@ fn next_names_the_branch_the_workflow_checks_and_how_to_change_it() {
         says(
             &ran,
             &format!(
-                "It checks pushes to {name}. If that isn't your main branch, change the name in that file, under branches and in the set-head step if there is one.\n"
+                "It checks pushes to {name}. If that isn't your main branch, change the name under branches in that file. Any name but main or master also needs a step that runs git remote set-head origin <name>, and those two need none.\n"
             ),
         );
     }
