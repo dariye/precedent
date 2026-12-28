@@ -470,15 +470,17 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
 /// run hooks kept in the main checkout.
 fn to_commit(repo: &Repo, path: &Path, name: &str) -> Option<String> {
     let folder = path.parent().and_then(real)?;
-    if real(&repo.common).is_some_and(|git| folder.starts_with(git)) {
-        return None;
-    }
     // One checkout can be inside another, and the inner one holds the file.
     let holder = std::iter::once(&repo.top)
         .chain(&repo.worktrees)
         .filter_map(|root| real(root))
         .filter(|root| folder.starts_with(root))
         .max_by_key(|root| root.components().count())?;
+    // Git's own files are in no commit. A checkout can still sit inside git's folder, as a worktree
+    // of a bare repo may, and its files are.
+    if real(&repo.common).is_some_and(|git| folder.starts_with(&git) && !holder.starts_with(&git)) {
+        return None;
+    }
     let file = folder.strip_prefix(&holder).ok()?.join(path.file_name()?);
     let file = file.display().to_string();
     let ask = |args: &[&str]| git::run(&holder, args).ok().and_then(|o| o.status.code());

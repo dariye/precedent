@@ -527,6 +527,50 @@ fn an_untracked_hook_in_another_checkout_is_not_said_to_need_a_commit() {
     assert!(!ran.out.contains("others get it"), "{}", ran.both());
 }
 
+// Git reads `h[x]` as a pattern that matches a tracked `hx`, unless the path is asked literally.
+#[test]
+fn a_hooks_folder_that_reads_as_a_pattern_is_asked_about_as_it_is_named() {
+    let w = repo("pattern");
+    write_hook(&w.repo().join("hx/pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    let dir = w.repo().join("h[x]");
+    write_hook(&dir.join("pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["config", "core.hooksPath", &dir.display().to_string()]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let ran = w.precedent_in(&w.root.join("tree"), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(ran.out.contains("runs precedent check"), "{}", ran.both());
+    assert!(!ran.out.contains("others get it"), "{}", ran.both());
+}
+
+// The worktree's files are in git's folder by where it sits, and are still committed like any other.
+#[test]
+fn a_tracked_hook_in_a_worktree_inside_a_bare_repo_is_to_be_committed() {
+    let w = repo("inbare");
+    write_hook(&w.repo().join(".githooks/pre-commit"), BEADS_HOOK, 0o755);
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["clone", "-q", "--bare", ".", "../in.git"]);
+    let bare = w.root.join("in.git");
+    w.git_in(&bare, &["worktree", "add", "-q", "one", "-b", "work"]);
+    let tree = bare.join("one");
+    // The bare repo's own hooks folder is in no commit.
+    let ran = w.precedent_in(&tree, &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(ran.out.contains("runs precedent check"), "{}", ran.both());
+    assert!(!ran.out.contains("others get it"), "{}", ran.both());
+    w.git_in(&tree, &["config", "core.hooksPath", ".githooks"]);
+    let ran = w.precedent_in(&tree, &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.out
+            .contains("Commit .githooks/pre-commit so others get it too."),
+        "{}",
+        ran.both()
+    );
+}
+
 // A hook runs with these set. Following them would put the hook in some other repo.
 #[test]
 fn variables_left_by_a_hook_do_not_point_init_at_another_repo() {
