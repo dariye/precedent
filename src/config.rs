@@ -1,7 +1,7 @@
 //! `precedent.toml`: where the rules, decisions, RFCs, code and tests are.
 
 use serde::Deserialize;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use toml::Spanned;
 
 /// A path as written in `precedent.toml`, with its line there.
@@ -47,11 +47,31 @@ pub fn load(root: &Path) -> Result<Config, String> {
             if root.join("precedent.toml").is_symlink() {
                 return format!("precedent.toml in {} is a link to a file that doesn't exist. Point it at a file that does, or remove it and run precedent init.", root.display());
             }
+            if let Some(above) = above(root) {
+                return format!("there is no precedent.toml in {}, but there is one in {above}. Run this from {above}.", root.display(), above = above.display());
+            }
             return format!("there is no precedent.toml in {}. Run precedent init to create one, or go to the repo root and try again.", root.display());
         }
         format!("can't read precedent.toml in {}: {}. Make it a file you can read, or go to the repo root and try again.", root.display(), e.kind())
     })?;
     parse(&text)
+}
+
+/// The nearest folder above `root` with a `precedent.toml`, looking no higher than the top of the
+/// git repo `root` is in. It is only named in an error, never used (§8, §21).
+fn above(root: &Path) -> Option<PathBuf> {
+    let root = std::fs::canonicalize(root).ok()?;
+    let mut found = None;
+    for folder in root.ancestors() {
+        if found.is_none() && folder != root && folder.join("precedent.toml").is_file() {
+            found = Some(folder.to_path_buf());
+        }
+        // The top of a repo. Outside one, nothing above is named.
+        if folder.join(".git").symlink_metadata().is_ok() {
+            return found;
+        }
+    }
+    None
 }
 
 /// Reads the text of a `precedent.toml`, wherever it came from.

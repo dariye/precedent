@@ -122,6 +122,8 @@ pub struct Repo {
     pub decisions_path: String,
     /// The entries in file order, duplicates kept. `None` when the file is missing or can't be read.
     pub decisions: Option<Vec<Decision>>,
+    /// The number and line of each heading in the decisions file that is almost an entry.
+    pub almost: Vec<(String, usize)>,
     pub rfcs: RfcFolder,
     /// The `rfcs` path as shown, empty when there is no key.
     pub rfcs_path: String,
@@ -718,6 +720,9 @@ impl Repo {
             .decisions
             .and_then(|_| record(root, &decisions_path, Record::Decisions, &mut problems));
         let decisions = decisions_text.as_deref().map(records::decisions);
+        let almost = decisions_text
+            .as_deref()
+            .map_or_else(Vec::new, records::almost_entries);
 
         let rules = present.rules.map(|l| {
             let path = shown(l);
@@ -774,6 +779,7 @@ impl Repo {
             rules,
             decisions_path,
             decisions,
+            almost,
             rfcs,
             rfcs_path,
             folders,

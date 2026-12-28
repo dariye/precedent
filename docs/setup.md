@@ -168,6 +168,7 @@ Rewrite its entry. Here, with the work committed on main, a branch changes the l
 ```console
 $ precedent impact
 Compared with d536451, where this branch left main.
+Changed: §1
 
 §1 changed: Loan length
   code
@@ -177,6 +178,7 @@ Compared with d536451, where this branch left main.
   records
     PRODUCT.md:3
 
+Changed: §1
 1 decision changed, cited in 3 places. Check that each place still holds.
 
 What this branch changed cites no other decision.
