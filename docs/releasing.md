@@ -82,7 +82,7 @@ Any job that can get an identity token for `release.yml` could probably publish 
 
 A version with a suffix, such as `0.2.0-rc.1`, is marked as a pre-release and goes to neither Homebrew nor crates.io.
 
-If a release is bad, delete the GitHub release and its tag, revert the formula in the tap, yank the version on crates.io, and release a fixed version with a higher number. By then the first token is revoked and you are signed out, so to yank, make a new token that is allowed to yank and run `cargo login`, then `cargo yank precedent --version <version>`, then `cargo logout` and revoke the token.
+If a release is bad: a ruleset on GitHub stops `v*` tags being moved or deleted, so the maintainer switches that ruleset off first, deletes the GitHub release and its tag, then switches it on again. Then revert the formula in the tap, yank the version on crates.io, and release a fixed version with a higher number. By then the first token is revoked and you are signed out, so to yank, make a new token that is allowed to yank and run `cargo login`, then `cargo yank precedent --version <version>`, then `cargo logout` and revoke the token.
 
 ## Changing the release setup
 

@@ -209,7 +209,7 @@ jobs:
           fetch-depth: 0
       - name: Install precedent
         run: |
-          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.1.1/precedent-installer.sh | sh
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.1.2/precedent-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: List what to reread
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -249,6 +249,6 @@ To undo `init`, delete `precedent.toml` and the block marked `precedent` in your
 
 ## Optional
 
-**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.1` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
+**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.2` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
 
 **Track tasks.** `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git. If `bd` is missing, it prints the command that installs it.
