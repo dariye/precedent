@@ -194,7 +194,7 @@ The job is called `precedent`. A failing job stops a merge only when your branch
 
 `init --ci` never writes over a file or through a link, and never edits a workflow. It writes nothing and says why when:
 
-- a `.yml` or `.yaml` file in `.github/workflows` already holds `precedent check` outside a comment. A check run through a script or `make` isn't seen, so you then get a second one.
+- a `.yml` or `.yaml` file in `.github/workflows` already holds `precedent check` outside a comment. A check run through a script or `make` isn't seen, so you then get a second one. A `#` after a space that isn't a comment, such as a quoted one, can also hide a check later on the same line, as in `sed -e's/ #.*//' f && precedent check`. The cost is again a second workflow.
 - `.github/workflows/precedent.yml` is there and doesn't run the check.
 - the folder is inside a bigger git repo, or isn't in one.
 - a workflow there can't be read.

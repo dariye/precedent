@@ -264,10 +264,14 @@ fn another_workflow_that_runs_the_check_is_named_and_nothing_is_written() {
         ("ci.yml", "  run: ./bin/precedent check && echo ok"),
         ("ci.yml", "  run: precedent check # lint"),
         // A `#` inside quotes, or inside a word, starts no comment.
-        ("ci.yml", r#"  run: echo "a # b"; precedent check"#),
-        ("ci.yml", "  run: echo 'a # b'; precedent check"),
-        ("ci.yml", "  run: echo 'it''s # b'; precedent check"),
-        ("ci.yml", r#"  run: echo "say \"a # b\""; precedent check"#),
+        // In a block, YAML starts no comment of its own, so the shell's quotes are what count.
+        ("ci.yml", "  run: |\n    echo \"a # b\"; precedent check"),
+        ("ci.yml", "  run: |\n    echo 'a # b'; precedent check"),
+        ("ci.yml", "  run: |\n    echo 'it''s # b'; precedent check"),
+        (
+            "ci.yml",
+            "  run: |\n    echo \"say \\\"a # b\\\"\"; precedent check",
+        ),
         ("ci.yml", "  run: echo a#b; precedent check"),
     ]
     .into_iter()
