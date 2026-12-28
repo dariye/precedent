@@ -7,8 +7,8 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - **Problem:** a product built by many agents has a big organisation's communication problem. Decisions and taste don't reach whoever is doing the work, and nothing notices when the code drifts from them. The more agents there are, the worse it gets (§19).
 - **For:** the user first, then other people who build with coding agents (§3).
 - **What it is:** a framework for keeping many agents building to one product constitution (§16, §19). It has three parts: a way of writing down rules, decisions and RFCs, a command-line tool that checks they still agree with the code and tests, and a skill for judgement, such as interviewing, writing decisions, classifying RFCs and review (§7).
-- **Goal:** 0.2. precedent is easy to live with every day: agents record decisions as they work, and a new project is checked in CI from the start (§20).
-- **Done when:** a decision can be added with one command that never changes or removes one, `init` writes the CI workflow, and three of the user's own projects have each used both in real work with no known false alarms (§20).
+- **Goal:** precedent is easy to live with every day: agents record decisions as they work, and real use shows it (§20).
+- **Done when:** three of the user's own projects have each used precedent in real work with no known false alarms (§20).
 
 ## Rules
 
@@ -52,7 +52,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - Every finding points at a file, and a line where there is one, and says how to fix it (§18).
 - The CLI never calls a model, uses the network or sends telemetry. The same files always give the same result (§7).
 - precedent runs git so that a repo's own git settings can't run a program or fetch anything (§7).
-- The CLI never changes or removes a decision, and never edits a rule. From 0.2 it may add a decision (§7).
+- The CLI never adds, changes or removes a decision, and never edits a rule. It has no command that adds one or shows one (§7).
 - Beads is optional. A bead id is plain text to the CLI, never looked up and never reported. `init --beads` sets beads up with its files kept out of git and no agent files written, does nothing when `.beads` exists, and prints the install command when `bd` is missing. The skill offers to run that command (§14).
 - `init` never replaces or deletes a file. The one file it adds to is a git hook that is already there. It prints what it wrote, what it left alone and why, and what to do next. A second run changes nothing (§23).
 - `init` looks for `PRODUCT.md`, `DECISIONS.md` and an `rfcs` folder, in any case, at the root and then in `docs`. Every other top-level folder with a file git doesn't ignore is listed as code, or as tests when it is named `test`, `tests`, `spec` or `specs`. When a file `check` would read in a code folder, and git doesn't ignore, is named like `*_test.go`, `*.test.*`, `*.spec.*`, `test_*.py` or `*_test.py`, `init` lists that pattern under `tests`. Hidden folders, `docs`, `examples` and `precedent` aren't listed, and `init` names what it left out. The last holds the skill's logs and hand-over page. Links to folders and git repos at the top aren't listed either, and are named. With no code folder, and a file at the top that isn't hidden and isn't a record, `init` says files at the top aren't listed and that `code = ["."]` checks them, the README included. It also names an `ignore` list of whichever of `docs`, `examples` and `precedent` hold a file git doesn't ignore and aren't git repos of their own. The list also names the skill where it is in the project: each folder `skills/precedent` that holds a `SKILL.md` git doesn't ignore, isn't reached through a link and isn't a git repo of its own. With this advice, `init` says that `code = ["."]` reads hidden folders too, and doesn't offer to add any folder it left out. It never writes `"."` itself (§23).

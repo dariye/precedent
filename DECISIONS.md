@@ -31,11 +31,11 @@ Decided 2026-12-23. Reasoning: precedent-6vi.1, precedent-8a1, precedent-wkm. It
 
 ## 7. CLI and skill: **facts in the CLI, judgement in the skill**
 
-Decided 2026-12-23, and changed by the user 2026-12-26. Reasoning: precedent-6vi.2, precedent-p8c. The same files always give the same result, so CI can block a merge on it. A pass means the links and records hold up, not that the code follows the decision.
+Decided 2026-12-23, and changed by the user 2026-12-28. Reasoning: precedent-6vi.2, precedent-p8c. The same files always give the same result, so CI can block a merge on it. A pass means the links and records hold up, not that the code follows the decision.
 
-From 0.2, the CLI may add a new decision, but never changes or removes one, and never edits a rule. Agents building a product need one reliable way to record a decision as they go. It can't tell who was allowed to decide, so that stays with the skill and the people using it.
+On 2026-12-28 the user settled that the CLI gets no command that adds a decision, and no `show`. The CLI never adds, changes or removes a decision, and never edits a rule. It can't tell who was allowed to decide, so that stays with the skill and the people using it.
 On 2026-12-27 the user approved with the plan that precedent runs git so that a repo's own git settings can't run a program or fetch anything, because reading a repo shouldn't run what it holds.
-**Refused:** model calls, network access, telemetry, editing or removing entries or rules from the CLI, and leaving all writing to the skill.
+**Refused:** model calls, network access, telemetry, a command that adds a decision, a `show` command, and editing or removing entries or rules from the CLI.
 
 ## 8. Repo layout: **declared in `precedent.toml`, written by `init`**
 
@@ -108,9 +108,9 @@ Decided 2026-12-23. Reasoning: precedent-094. Whoever reads a finding, person or
 Decided 2026-12-23. Reasoning: precedent-mup. The problem is the one big organisations have: decisions and taste don't reach whoever is doing the work. The answer is a way of writing down the product constitution, a command-line tool that checks it, and a skill for the judgement calls. It doesn't promise alignment, because a pass can't prove it (§7).
 **Refused:** describing it as only a command-line tool.
 
-## 20. Goal: **0.2, easy to live with every day, and a trail of how we got here**
+## 20. Goal: **easy to live with every day, and a trail of how we got here**
 
-Decided 2026-12-23, and the goal 2026-12-28, when the user chose it. Reasoning: precedent-mup, precedent-atf. precedent is easy to live with every day: agents record decisions as they work, and a new project is checked in CI from the start. The first goal was 0.1, a first public release a stranger can trust, and it went out on 2026-12-26. The command that adds a decision (§7) needs its own RFC first, which the user was told. How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The `Done when:` line in `PRODUCT.md` says what shows the goal is reached. Every rule `check` enforces has an example that fails without its check. On 2026-12-26 the user agreed that such an example is asked for only for those rules, because some rules are about what people do and no command can check them. The skill asks for the trail, and `check` stays quiet when it's missing (§6).
+Decided 2026-12-23, and the goal 2026-12-28, when the user chose it. Reasoning: precedent-mup, precedent-atf. precedent is easy to live with every day: agents record decisions as they work, and real use shows it. The user settled on 2026-12-28 that CI is in neither the goal nor `Done when:`, because it is an option: some projects only run locally. The first goal was 0.1, a first public release a stranger can trust, and it went out on 2026-12-26. How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The `Done when:` line in `PRODUCT.md` says what shows the goal is reached. Every rule `check` enforces has an example that fails without its check. On 2026-12-26 the user agreed that such an example is asked for only for those rules, because some rules are about what people do and no command can check them. The skill asks for the trail, and `check` stays quiet when it's missing (§6).
 **Refused:** a `check` warning for a decision with no reason.
 
 ## 21. Developer experience: **plain, simple and human**

@@ -1,6 +1,6 @@
 # RFC 0001: status, impact and coverage
 
-- **Status**: Accepted 2026-12-23, by an agent the user asked to decide overnight
+- **Status**: Accepted 2026-12-23, by an agent the user asked to decide overnight, kept by the user 2026-12-26
 - **Decision**: §11, §12, §22
 - **Built**: 2026-12-24, all of it
 
