@@ -113,7 +113,7 @@ Then ask:
 | "Fix this bug" | reads the decisions cited in the file and in the tests that cover it, leaves out a change that would undo one, and says which |
 | "Let's build a booking app" | interviews you, then writes the rules and decisions |
 | "Does the code still match?" | compares code with the rules |
-| "You decide until v0 is done" | asks who your guide is, such as a larger model or a person. The guide writes down why, and you check before v0 is done |
+| "You decide until v0 is done" | settles the open questions and marks them as an agent's, and offers once to record a guide. A guide writes down why, and you check before v0 is done |
 
 These always come to you:
 

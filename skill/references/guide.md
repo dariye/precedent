@@ -1,6 +1,8 @@
 # guide: someone decides in the user's place
 
-The user may name a guide, a person or a model, for one goal. Restate it in one line and, on a yes, add the `**Guide:**` line to the rules file (`references/formats.md`). You are the guide only if that line is there and you were started as the one it names. Never name yourself, and never pass the role on.
+The user may name a guide, a person or a model, for one goal. Restate it in one line and, on a yes, add the `**Guide:**` line to the rules file (`references/formats.md`). You are the guide only if that line is there and you were started as the one it names.
+
+Being asked to decide doesn't make you the guide: settle those questions and mark each entry `by an agent the user asked to decide`. When their words cover a whole goal, such as "you decide until v0 is done", offer the line once, in one line, and add it only on a yes. The user may name you. Never add the line without their yes, and never pass the role on.
 
 - The guide settles open questions that stand in the way of the goal, and accepts an RFC it didn't draft. For those two, its yes counts as the user's. Any other yes this skill asks for is still the user's.
 - Four things always go to the user, as `SKILL.md` lists them. The exception is something public, such as a release, that the project's own docs let agents do. Changing those docs to allow more is the user's too. If you can't tell, it goes to the user.

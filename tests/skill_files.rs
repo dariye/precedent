@@ -244,13 +244,28 @@ fn the_hand_over_page_shows_no_made_up_citation() {
 const RULES: &[(&str, &str, &str)] = &[
     (
         "SKILL.md",
-        "Write a decision only when the user said yes to it restated in one line, or asked someone to decide in their place, once or as the guide.",
+        "Write a decision only on the user's yes, or when the user asked someone to decide in their place, once or as the guide.",
         "only the user, someone they asked or their guide settles a decision",
     ),
     (
+        "SKILL.md",
+        "Restate it in one line and wait when the choice was your idea, you had to guess what they meant, or it changes or contradicts a decision.",
+        "the agent's own pick, a guess and a change wait for a yes",
+    ),
+    (
         "references/decide.md",
-        "Restate it in one line, in the user's words. Write only on a yes.",
-        "`decide` writes nothing without a yes",
+        "When the user states a decision and asks for it to be written down, that is the yes",
+        "a decision the user states and asks for isn't asked for twice",
+    ),
+    (
+        "references/decide.md",
+        "Never fill in a reason.",
+        "a reason is the user's own",
+    ),
+    (
+        "references/decide.md",
+        "restate it in one line, name any decision it changes or contradicts, and write only on a yes.",
+        "`decide` writes nothing of its own, guessed or contradicting without a yes",
     ),
     ("SKILL.md", "Never skip a git hook.", "no hook is skipped"),
     (
@@ -350,8 +365,13 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "Never name yourself, and never pass the role on.",
+        "Being asked to decide doesn't make you the guide. Never add a `**Guide:**` line without the user's yes, and never pass the role on.",
         "only the user names a guide",
+    ),
+    (
+        "references/guide.md",
+        "When their words cover a whole goal, such as \"you decide until v0 is done\", offer the line once, in one line, and add it only on a yes.",
+        "an agent asked to decide offers the guide line and doesn't take the role",
     ),
     (
         "references/guide.md",

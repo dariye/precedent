@@ -15,7 +15,7 @@ The examples are from a made-up library. Each fence names the file its example g
 
 ## precedent.toml
 
-`precedent init` writes this file with a commented line for each thing it didn't find. Remove the `#` when the file or folder exists.
+`precedent init` writes this file with a commented line for each thing it didn't find. Remove the `#` in the change that creates the file or folder.
 
 ```toml precedent.toml
 rules = "PRODUCT.md"
