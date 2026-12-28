@@ -400,7 +400,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/decide.md",
-        "If they say nobody remembers why, the entry says \"The reason wasn't recorded.\" If they don't answer, add nothing.",
+        "If they say nobody remembers why, the entry says \"The reason wasn't recorded.\" If they don't answer, add nothing as theirs.",
         "that line records an answer, never a silence",
     ),
     (
@@ -575,7 +575,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "If nobody remembers why, the entry says \"The reason wasn't recorded.\" Never make up a reason.",
+        "If nobody remembers why, the entry says \"The reason wasn't recorded.\" Never make up a reason, not even a marked one.",
         "a reason is never made up",
     ),
     (
