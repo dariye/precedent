@@ -40,6 +40,15 @@ fn the_tests_see_no_bd_and_no_settings_from_this_machine() {
     assert!(outside.is_empty(), "{outside:?}");
 }
 
+// Git would otherwise tidy a repo after a test's own commit, while a test compares `.git`.
+#[test]
+fn a_new_repo_never_tidies_itself_behind_a_test() {
+    let w = World::new("still");
+    w.git_init();
+    assert_eq!(w.git(&["config", "maintenance.auto"]).out, "false\n");
+    assert_eq!(w.git(&["config", "gc.auto"]).out, "0\n");
+}
+
 /// A repo with each kind of folder `init` has to tell apart.
 fn library(w: &World) {
     w.write("PRODUCT.md", "# Product\n");
@@ -177,6 +186,294 @@ fn a_flat_repo_is_told_its_files_at_the_top_are_not_listed() {
         );
         check_passes(&w);
     }
+}
+
+/// A flat repo with one file at the top and, in each of `folders`, a citation of no decision, as an
+/// example would have it. Runs what the hint says to write, which has to name `ignored`.
+fn the_hint_names_ignore(w: &World, folders: &[&str], ignored: &str) {
+    w.git_init();
+    w.write("app.py", "x = 1\n");
+    for folder in folders {
+        w.write(&format!("{folder}/notes.md"), format!("See §{}.\n", 99));
+    }
+    let ran = w.init();
+    ok(&ran);
+    says(
+        &ran,
+        &format!("code = [\".\"] checks them, the README included. Add ignore = {ignored} with it"),
+    );
+    let toml = w.read("precedent.toml");
+    assert!(toml.contains("\n# code = [\"src\"]\n"), "{toml}");
+    // `code` alone reads the examples too.
+    w.write(
+        "precedent.toml",
+        toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+    );
+    let alone = w.precedent_in(&w.repo(), &["check"]);
+    assert_eq!(alone.code, 1, "{}", alone.both());
+    w.write(
+        "precedent.toml",
+        toml.replace(
+            "# code = [\"src\"]",
+            &format!("code = [\".\"]\nignore = {ignored}"),
+        ),
+    );
+    check_passes(w);
+}
+
+// The list is said once, and what follows it fits one folder or several.
+#[test]
+fn the_hint_says_each_folder_once() {
+    for (folders, end) in [
+        (
+            &["docs"][..],
+            "Add ignore = [\"docs\"] with it, or check reads it too\n",
+        ),
+        (
+            &["docs", "examples"],
+            "Add ignore = [\"docs\", \"examples\"] with it, or check reads those too\n",
+        ),
+    ] {
+        let w = World::new("flatonce");
+        w.git_init();
+        w.write("DECISIONS.md", DECISIONS);
+        w.write("app.py", "x = 1\n");
+        for folder in folders {
+            w.write(&format!("{folder}/notes.md"), "Notes.\n");
+        }
+        let ran = w.init();
+        ok(&ran);
+        says(&ran, end);
+    }
+}
+
+// §23: the hint also names the folders that only show citations or hold precedent's notes.
+#[test]
+fn the_hint_names_docs_examples_and_precedent_as_they_are_on_disk() {
+    let w = World::new("flatfolders");
+    w.write("DECISIONS.md", DECISIONS);
+    the_hint_names_ignore(
+        &w,
+        &["Docs", "examples", "precedent"],
+        "[\"Docs\", \"examples\", \"precedent\"]",
+    );
+}
+
+#[test]
+fn the_hint_names_only_the_folders_that_are_there() {
+    let w = World::new("flatnotes");
+    w.write("DECISIONS.md", DECISIONS);
+    the_hint_names_ignore(&w, &["precedent"], "[\"precedent\"]");
+}
+
+// The records are read by their own paths, so ignoring `docs` doesn't hide them.
+#[test]
+fn the_hint_names_docs_when_the_records_are_in_it() {
+    let w = World::new("flatrecords");
+    w.write("docs/PRODUCT.md", "# Product\n");
+    w.write("docs/DECISIONS.md", DECISIONS);
+    w.write("docs/rfcs/README.md", "# RFCs\n");
+    the_hint_names_ignore(&w, &["docs"], "[\"docs\"]");
+    let status = w.precedent_in(&w.repo(), &["status"]);
+    says(&status, "docs/DECISIONS.md, 1 decision");
+}
+
+// Telling someone to ignore a folder and to add it, in one output, would be opposite advice.
+#[test]
+fn a_folder_the_hint_has_ignored_isnt_also_offered_to_be_checked() {
+    let w = World::new("flatadvice");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("app.py", "x = 1\n");
+    w.write("docs/notes.md", "Notes.\n");
+    w.write("precedent/log.md", "notes\n");
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, "Add ignore = [\"docs\", \"precedent\"] with it");
+    says(
+        &ran,
+        "Left out docs, because its text often shows citations as examples.\n",
+    );
+    says(
+        &ran,
+        "Left out precedent, because it holds precedent's own notes, not code.\n",
+    );
+    assert!(!ran.out.contains("you want"), "{}", ran.both());
+}
+
+// `code = ["."]` reads hidden folders, so the note mustn't offer them as something to add.
+#[test]
+fn a_flat_repo_is_told_that_hidden_folders_are_read_anyway() {
+    for hidden in [&[".github"][..], &[".github", ".vscode"]] {
+        let w = World::new("flathidden");
+        w.git_init();
+        w.write("DECISIONS.md", DECISIONS);
+        w.write("app.py", "x = 1\n");
+        w.write("docs/notes.md", "Notes.\n");
+        for folder in hidden {
+            w.write(&format!("{folder}/a.yml"), "on: push\n");
+        }
+        let ran = w.init();
+        ok(&ran);
+        says(
+            &ran,
+            "because hidden folders usually hold settings.\n    code = [\".\"] reads hidden folders too, apart from what ignore names.\n",
+        );
+        assert!(!ran.out.contains("you want"), "{}", ran.both());
+    }
+}
+
+/// The skill's own files, as an installer would copy them into the folder `at`.
+fn install_skill(w: &World, at: &str) {
+    for (name, text) in precedent::skill::FILES {
+        w.write(&format!("{at}/{name}"), text);
+    }
+}
+
+const CLAUDE: &str = ".claude/skills/precedent";
+const AGENTS: &str = ".agents/skills/precedent";
+
+/// A flat repo with one decision, so the skill's examples cite what isn't there.
+fn flat(tag: &str) -> World {
+    let w = World::new(tag);
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("app.py", "x = 1\n");
+    w
+}
+
+/// Runs what the hint says to write, which has to name `ignored`: `code` alone fails.
+fn follow_the_hint(w: &World, ignored: &str) {
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, &format!("Add ignore = {ignored} with it"));
+    let toml = w.read("precedent.toml");
+    w.write(
+        "precedent.toml",
+        toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+    );
+    let alone = w.precedent_in(&w.repo(), &["check"]);
+    assert_eq!(alone.code, 1, "{}", alone.both());
+    w.write(
+        "precedent.toml",
+        toml.replace(
+            "# code = [\"src\"]",
+            &format!("code = [\".\"]\nignore = {ignored}"),
+        ),
+    );
+    check_passes(w);
+}
+
+// §23: the skill's examples cite decisions this repo doesn't have.
+#[test]
+fn the_hint_names_the_skill_installed_in_the_project() {
+    let w = flat("oneskill");
+    install_skill(&w, CLAUDE);
+    follow_the_hint(&w, &format!("[\"{CLAUDE}\"]"));
+}
+
+#[test]
+fn the_hint_names_each_copy_of_the_skill_after_the_other_folders() {
+    let w = flat("twoskills");
+    install_skill(&w, CLAUDE);
+    install_skill(&w, AGENTS);
+    w.write("docs/notes.md", format!("See §{}.\n", 99));
+    follow_the_hint(&w, &format!("[\"docs\", \"{AGENTS}\", \"{CLAUDE}\"]"));
+}
+
+// A folder that is already named covers what is in it.
+#[test]
+fn a_copy_inside_a_named_folder_is_not_named_twice() {
+    let w = flat("skillindocs");
+    install_skill(&w, &format!("docs/{CLAUDE}"));
+    follow_the_hint(&w, "[\"docs\"]");
+}
+
+/// `init` names nothing to ignore, and `check` passes with `code` alone.
+fn no_skill_is_named(w: &World) {
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, TOP_FILES);
+    let toml = w.read("precedent.toml");
+    w.write(
+        "precedent.toml",
+        toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+    );
+    check_passes(w);
+}
+
+#[test]
+fn a_copy_that_git_ignores_is_not_named() {
+    let w = flat("ignoredskill");
+    w.write(".gitignore", ".claude\n");
+    install_skill(&w, CLAUDE);
+    no_skill_is_named(&w);
+}
+
+// The folder is reached without a link, and `check` reads what is in it, so it is named.
+#[test]
+fn a_copy_whose_skill_file_is_a_link_is_named() {
+    let w = flat("linkedfile");
+    install_skill(&w, CLAUDE);
+    let outside = w.root.join("SKILL.md");
+    fs::rename(w.repo().join(CLAUDE).join("SKILL.md"), &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, w.repo().join(CLAUDE).join("SKILL.md")).unwrap();
+    follow_the_hint(&w, &format!("[\"{CLAUDE}\"]"));
+}
+
+// An installer may link one agent's folder to another's, and `check` doesn't follow the link.
+#[test]
+fn a_linked_copy_is_not_named_beside_the_real_one() {
+    let w = flat("linkedskill");
+    install_skill(&w, AGENTS);
+    fs::create_dir_all(w.repo().join(".claude/skills")).unwrap();
+    std::os::unix::fs::symlink("../../.agents/skills/precedent", w.repo().join(CLAUDE)).unwrap();
+    follow_the_hint(&w, &format!("[\"{AGENTS}\"]"));
+}
+
+// Git still lists the files by their old path, which now leads through a link out of the repo.
+#[test]
+fn a_copy_reached_through_a_link_is_not_named() {
+    let w = flat("movedskill");
+    install_skill(&w, CLAUDE);
+    w.git(&["add", ".claude"]);
+    let outside = w.root.join("moved");
+    fs::rename(w.repo().join(".claude"), &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, w.repo().join(".claude")).unwrap();
+    no_skill_is_named(&w);
+}
+
+// Only a folder that is the skill: by its name, the folder it is in and the file it holds.
+#[test]
+fn another_folder_of_the_same_name_is_not_named() {
+    let w = flat("lookalike");
+    w.write(".tool/precedent/SKILL.md", "Another.\n");
+    w.write(".tool/skills/precedent/notes.md", "Notes.\n");
+    w.write(".tool/skills/other/SKILL.md", "Another.\n");
+    no_skill_is_named(&w);
+}
+
+#[test]
+fn the_skill_is_found_without_git() {
+    let w = World::new("skillnogit");
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("app.py", "x = 1\n");
+    install_skill(&w, CLAUDE);
+    follow_the_hint(&w, &format!("[\"{CLAUDE}\"]"));
+}
+
+// A folder that a clone wouldn't have can't be listed, or `check` would fail in CI.
+#[test]
+fn the_hint_names_no_folder_that_git_ignores() {
+    let w = World::new("flatignored");
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("app.py", "x = 1\n");
+    w.write(".gitignore", "examples\n");
+    w.write("examples/a.py", "x = 1\n");
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, TOP_FILES);
 }
 
 #[test]

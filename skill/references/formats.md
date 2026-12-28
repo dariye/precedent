@@ -155,7 +155,7 @@ A member may renew a loan twice on the library's site.
 ```
 
 - The list at the top holds only Status, Decision and Built. Every `§N` in it is read as a decision the RFC became, so name other decisions in the text.
-- Status is Draft, Accepted or Refused. A withdrawn RFC is Refused, with the reason.
+- Status is Draft, Accepted or Refused. A withdrawn RFC is Refused, with the reason. When the guide or an agent the user asked to decide accepted it, the Status says which.
 - Add Decision when it is accepted. Add or update `Built:` in the change that finishes the work or a part of it, with the date and what shipped.
 
 ## The RFC index
@@ -170,6 +170,8 @@ A member may renew a loan twice on the library's site.
 ```
 
 ## Logs
+
+When a job creates the `precedent` folder and `code` lists `"."`, suggest adding `precedent` to `ignore`, and add it only on a yes. Otherwise the review log and the hand-over page count as code from then on.
 
 One line for each review or comparison: the date, the commit it read, how many findings and how many serious.
 

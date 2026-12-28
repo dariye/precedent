@@ -24,7 +24,7 @@ List what looks like a decision, with where you found each: a file and line, or 
 
 Check each one against the code and anything newer. Where they disagree, show both with where you found them, and ask which holds when you reach it in the list. The user says whether a record still holds.
 
-Run `precedent check` before you write anything. If old code already uses `§` for something else, such as a contract, show the user the places before you write any entry, because a new entry with the same number would match them. On a yes, put a space after the sign, as in `§ 4`, and write "sections" for `§§`. On a no, offer to list those paths under `ignore` in `precedent.toml`, which stops `check` reading them at all. Never add an entry to make the error go away.
+Run `precedent check` before you write anything. Errors in the skill's own folder, such as `.claude/skills/precedent`, come from its examples. Don't edit its files: suggest adding that folder to `ignore` in `precedent.toml`, and add it only on a yes. If old code already uses `§` for something else, such as a contract, show the user the places before you write any entry, because a new entry with the same number would match them. On a yes, put a space after the sign, as in `§ 4`, and write "sections" for `§§`. On a no, offer to list those paths under `ignore` in `precedent.toml`, which stops `check` reading them at all. Never add an entry to make the error go away.
 
 ## Rank
 
@@ -43,7 +43,7 @@ Take them one at a time. Restate each in one line, saying what was chosen and, i
 - Each one needs its own yes. A yes to the whole list isn't enough. Here, unlike "Always", the user's own wording isn't a yes either: restate it and wait.
 - Write only a kept one.
 - The user decides each one, even with a guide.
-- For each one the user drops, add a line to `precedent/dropped.md`: the date, what it was in a few words and where you found it, as in `2026-03-04 Late fees, docs/loans.md:12`. A new `precedent/dropped.md` starts with a line saying what the list is, as `references/formats.md` shows. A drop means don't record this, not that it may be removed. Commit it with the rest.
+- For each one the user drops, add a line to `precedent/dropped.md`: the date, what it was in a few words and where you found it, as in `2026-03-04 Late fees, docs/loans.md:12`. A new `precedent/dropped.md` starts with a line saying what the list is, as `references/formats.md` shows. A drop means don't record this, not that it may be removed. Commit it with the rest. If that creates the `precedent` folder, read "Logs" in `references/formats.md` first.
 - When the docs don't say why, or what was refused, ask, once for all of them together. If nobody remembers why, the entry says "The reason wasn't recorded." Never make up a reason. If nobody remembers what was refused, leave that line out.
 - Before you write one, compare it with the goal, `Done when:` and those already kept. Where they disagree, show both and ask.
 
@@ -65,7 +65,7 @@ Citations come last. For each entry, propose the one or two places in the code w
 
 Then run `precedent check`.
 
-At the very end, offer once to add the two lines under "A line for the project's agent file", in `references/formats.md`, to the project's own agent file, such as `AGENTS.md`. Add them only on a yes. Don't offer if the file already has them.
+At the very end, offer, once in a session, to add the two lines under "A line for the project's agent file", in `references/formats.md`, to the project's own agent file, such as `AGENTS.md`. Add them only on a yes. Don't offer if the file already has them.
 
 ## A migration
 

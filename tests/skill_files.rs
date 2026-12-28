@@ -249,8 +249,8 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "Restate it in one line and wait when the choice was your idea, you had to guess what they meant, or it changes or contradicts a decision.",
-        "the agent's own pick, a guess and a change wait for a yes",
+        "Restate it in one line and wait when the choice was yours and nobody asked you to decide, you had to guess what they meant, or it changes or contradicts a decision.",
+        "the agent's unasked pick, a guess and a change wait for a yes",
     ),
     (
         "references/decide.md",
@@ -350,7 +350,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/handoff.md",
-        "Add no decision without a yes from the user or that guide.",
+        "Add no decision without a yes from the user, that guide or someone the user asked to decide.",
         "a builder settles nothing",
     ),
     (
@@ -365,7 +365,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/guide.md",
-        "On a yes, show them the entries you already decided for that goal too.",
+        "On a yes, show them the entries you already decided and the RFCs you accepted for that goal too.",
         "naming the guide late hides nothing decided before",
     ),
     (
@@ -395,7 +395,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/next.md",
-        "An entry of the user's with no reason: `decide`. Ask once, in one question, for what is missing.",
+        "An entry of the user's with no reason: `decide`. Ask once in a session, in one question, for what is missing.",
         "a missing reason comes up, and is asked for once",
     ),
     (
@@ -460,8 +460,13 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/handoff.md",
-        "Ask only about a choice the user would want a say in that nothing covers",
-        "a builder stops only for a choice the user would want a say in",
+        "Stop for the four things that always go to the user: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo. Ask the user about those.",
+        "a builder stops for the four things and asks the user",
+    ),
+    (
+        "references/handoff.md",
+        "Stop too for a choice the user would want a say in that nothing covers",
+        "a builder also stops for a choice the user would want a say in",
     ),
     (
         "references/guide.md",
@@ -470,8 +475,8 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/guide.md",
-        "Before the goal counts as reached, show the user every entry that says `by the guide` or `by an agent the user asked to decide`, and every accepted RFC that says `by the guide`, unless it says `kept by the user`",
-        "the user is shown every decision the guide made",
+        "Before the goal counts as reached, show the user every entry that says `by the guide` or `by an agent the user asked to decide`, and every accepted RFC that says either, unless it says `kept by the user`",
+        "the user is shown everything decided in their place",
     ),
     (
         "references/guide.md",
@@ -485,8 +490,8 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/rfc.md",
-        "A guide's yes isn't enough for an RFC that touches one of the four things that go to the user.",
-        "a guide can't accept an RFC that goes to the user",
+        "For an RFC that touches one of the four things that go to the user, neither a guide's yes nor an asked agent's is enough.",
+        "neither a guide nor an asked agent can accept an RFC that goes to the user",
     ),
     (
         "references/guide.md",
@@ -825,12 +830,12 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/next.md",
-        "The goal is reached or near, there is no `**Guide:**` line, and entries `by an agent the user asked to decide` aren't `kept by the user`: show the user those entries (`references/guide.md`).",
+        "The goal is reached or near, there is no `**Guide:**` line, and entries or accepted RFCs `by an agent the user asked to decide` aren't `kept by the user`: show the user those (`references/guide.md`).",
         "the look comes up without a guide line",
     ),
     (
         "references/guide.md",
-        "With or without the line, the look before the goal counts as reached, below, covers your entries.",
+        "With or without the line, the look before the goal counts as reached, below, covers both.",
         "an asked agent's entries are looked at",
     ),
     (
@@ -1047,6 +1052,76 @@ const RULES: &[(&str, &str, &str)] = &[
         "references/next.md",
         "Otherwise say nothing is waiting, and that `continuity` compares the code with the rules.",
         "a team with nothing waiting isn't walked on to more work",
+    ),
+    (
+        "references/rfc.md",
+        "When the guide or an agent the user asked to decide accepted it, the Status says which",
+        "an RFC says who accepted it in the user's place",
+    ),
+    (
+        "references/guide.md",
+        "You may also accept an RFC you didn't draft, unless it touches one of the four things that always go to the user.",
+        "an agent asked to decide may accept another's RFC",
+    ),
+    (
+        "references/decide.md",
+        "When the choice was your idea and nobody asked you to decide",
+        "an asked agent's own choice doesn't wait",
+    ),
+    (
+        "references/adopt.md",
+        "offer, once in a session, to add the two lines",
+        "a no to the agent-file lines lasts the session",
+    ),
+    (
+        "references/handoff.md",
+        "Then offer, once in a session, to add the two lines",
+        "a no to the agent-file lines lasts the session",
+    ),
+    (
+        "references/formats.md",
+        "When a job creates the `precedent` folder and `code` lists `\".\"`, suggest adding `precedent` to `ignore`, and add it only on a yes.",
+        "the skill's own notes aren't read as code unasked",
+    ),
+    (
+        "references/adopt.md",
+        "If that creates the `precedent` folder, read \"Logs\" in `references/formats.md` first.",
+        "whatever creates the `precedent` folder reads what to suggest",
+    ),
+    (
+        "references/review.md",
+        "If that creates the `precedent` folder, read \"Logs\" in `references/formats.md` first.",
+        "whatever creates the `precedent` folder reads what to suggest",
+    ),
+    (
+        "references/continuity.md",
+        "If that creates the `precedent` folder, read \"Logs\" in `references/formats.md` first.",
+        "whatever creates the `precedent` folder reads what to suggest",
+    ),
+    (
+        "references/handoff.md",
+        "If that creates the `precedent` folder, read \"Logs\" in `references/formats.md` first.",
+        "whatever creates the `precedent` folder reads what to suggest",
+    ),
+    (
+        "references/next.md",
+        "Errors in the skill's own folder, such as `.claude/skills/precedent`, come from its examples: suggest adding that folder to `ignore` in `precedent.toml`, and add it only on a yes.",
+        "the skill's own examples are ignored only on a yes",
+    ),
+    (
+        "references/setup.md",
+        "If `check` finds errors in the skill's own folder, suggest adding that folder to `ignore`, and add it only on a yes.",
+        "the skill's own examples are ignored only on a yes",
+    ),
+    (
+        "references/adopt.md",
+        "Errors in the skill's own folder, such as `.claude/skills/precedent`, come from its examples. Don't edit its files: suggest adding that folder to `ignore` in `precedent.toml`, and add it only on a yes.",
+        "`adopt` never edits the skill's files to pass `check`",
+    ),
+    (
+        "references/refine.md",
+        "`references/next.md` step 1 says what to do about the skill's own folder.",
+        "`refine` doesn't edit the skill's files to pass `check`",
     ),
     (
         "references/formats.md",

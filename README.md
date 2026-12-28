@@ -132,7 +132,7 @@ This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in
 - Before you change a file, search it and the tests that cover it for `§`, even if you won't run them. `§7` is the entry headed `## 7.` in `DECISIONS.md`. Search the whole file for that heading and read the entry first: a long file gets cut short when you print it. If your change would undo it, leave the change out and say which entry.
 - If a test that cites a decision fails, read the entry before you touch the test.
 - When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
-- Never add a decision without a yes from the user, or from the guide the rules file names, if it names one. Only the user can change a decision the user made.
+- Never add a decision without a yes from the user, someone the user asked to decide, or the guide the rules file names, if it names one. Only the user can change a decision the user made.
 - Cite a decision in code only where someone might undo it by mistake, with the reason beside it.
 - Before you hand over, run `precedent check`. Then run `precedent impact` and reread what it lists. If you work on main, run both before you commit.
 ```
@@ -170,7 +170,7 @@ In a small project, searching for `§1` does the same job.
 
 precedent reads the markdown files you already have, lists what cites a decision you change, and lists the decisions no test cites. Neither statute nor LLP works from those files as they are, or has a command for either list.
 
-precedent checks its own [rules](PRODUCT.md) and [decisions](DECISIONS.md).
+precedent checks its own [rules](PRODUCT.md) and [decisions](DECISIONS.md). The [`precedent`](precedent) folder holds the skill's own notes on this repo, such as `review.log`, a line for each fresh review of the rules.
 
 ## Contributing
 

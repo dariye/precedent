@@ -54,6 +54,8 @@ At the end it offers to add two lines to your `AGENTS.md`, or another file your 
 
 If your code already uses `§` for something else, such as a contract, `check` reads it as a citation. Put a space after the sign, as in `§ 4`, and write "sections" for `§§`. Or list those files under `ignore` in `precedent.toml`, and `check` won't read them at all.
 
+The skill's own examples cite decisions your repo doesn't have. If the skill is installed in the project and `code` covers its folder, as `code = ["."]` does, add that folder, such as `.claude/skills/precedent`, to `ignore`.
+
 ## Add folders later
 
 If you add `PRODUCT.md`, an RFC folder, or a code or test folder later, add its line to `precedent.toml` too. `check` doesn't read what isn't listed.
@@ -209,7 +211,7 @@ jobs:
           fetch-depth: 0
       - name: Install precedent
         run: |
-          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.1.3/precedent-installer.sh | sh
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.1.4/precedent-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: List what to reread
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -249,6 +251,6 @@ To undo `init`, delete `precedent.toml` and the block marked `precedent` in your
 
 ## Optional
 
-**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.3` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
+**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.1.4` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
 
 **Track tasks.** `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git. If `bd` is missing, it prints the command that installs it.
