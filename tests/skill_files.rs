@@ -373,6 +373,17 @@ const RULES: &[(&str, &str, &str)] = &[
         "Before a goal counts as reached, show the user these (`references/guide.md`).",
         "what was decided in the user's place is seen without a guide",
     ),
+    ("SKILL.md", "Run `precedent init` only on a yes.", "no init without a yes"),
+    (
+        "SKILL.md",
+        "Don't accept an RFC this session drafted.",
+        "no session accepts its own RFC",
+    ),
+    (
+        "references/guide.md",
+        "If you can't tell, it goes to the user.",
+        "a doubt about the four things goes to the user",
+    ),
     (
         "references/formats.md",
         "When asked to decide in their place, write your own reason and refused options.",
@@ -755,7 +766,7 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/adopt.md",
-        "The user's own wording isn't a yes either: restate it and wait.",
+        "Here, unlike \"Always\", the user's own wording isn't a yes either: restate it and wait.",
         "the user's own wording still needs a yes",
     ),
     (

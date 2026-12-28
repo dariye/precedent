@@ -40,7 +40,7 @@ After the list, ask once what else would hurt if someone undid it. If you can't 
 
 Take them one at a time. Restate each in one line, saying what was chosen and, if you found it, why. Ask the user to keep it, change it or drop it. Several answers in one message are fine when each has its own. For a migration, sort it at the same time, before you write anything (see "A migration").
 
-- Each one needs its own yes. A yes to the whole list isn't enough. The user's own wording isn't a yes either: restate it and wait.
+- Each one needs its own yes. A yes to the whole list isn't enough. Here, unlike "Always", the user's own wording isn't a yes either: restate it and wait.
 - Write only a kept one.
 - The user decides each one, even with a guide.
 - For each one the user drops, add a line to `precedent/dropped.md`: the date, what it was in a few words and where you found it, as in `2026-03-04 Late fees, docs/loans.md:12`. A new `precedent/dropped.md` starts with a line saying what the list is, as `references/formats.md` shows. A drop means don't record this, not that it may be removed. Commit it with the rest.

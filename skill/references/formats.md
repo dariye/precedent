@@ -6,7 +6,7 @@ The examples are from a made-up library. Each fence names the file its example g
 
 `N` is a decision's number.
 
-- Ask for the reason and the refused options, and write both in the entry. Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to. With none of these, leave it out (`references/adopt.md` has its own line for a reason nobody remembers): one they haven't seen never goes in. When asked to decide in their place, write your own reason and refused options.
+- Once "Always" in `SKILL.md` lets you write it, write what the user stated, then ask for what is missing, such as the reason or the refused options, and add it. Unless you are deciding for the user, the reason is theirs: one they gave, in their words, with nothing added; one you found in a doc, a commit or an RFC, showed them and they kept; or one you suggested that they saw and said yes to. With none of these, leave it out (`references/adopt.md` has its own line for a reason nobody remembers): one they haven't seen never goes in. When asked to decide in their place, write your own reason and refused options.
 - A new decision takes the number one above the highest heading. Don't count the entries, reuse a number or renumber.
 - A decision says what was chosen and why. Leave out how it's built: the code is the record of that.
 - A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision. The guide is the exception (see `references/guide.md`).
