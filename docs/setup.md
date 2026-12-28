@@ -54,6 +54,8 @@ At the end it offers to add two lines to your `AGENTS.md`, or another file your 
 
 If your code already uses `§` for something else, such as a contract, `check` reads it as a citation. Put a space after the sign, as in `§ 4`, and write "sections" for `§§`. Or list those files under `ignore` in `precedent.toml`, and `check` won't read them at all.
 
+The skill's own examples cite decisions your repo doesn't have. If the skill is installed in the project and `code` covers its folder, as `code = ["."]` does, add that folder, such as `.claude/skills/precedent`, to `ignore`.
+
 ## Add folders later
 
 If you add `PRODUCT.md`, an RFC folder, or a code or test folder later, add its line to `precedent.toml` too. `check` doesn't read what isn't listed.

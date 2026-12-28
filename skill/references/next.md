@@ -2,7 +2,7 @@
 
 Say in a few lines where things stand: decisions, RFCs, open questions, what `precedent check` finds, and the last review and comparison (the last line of `precedent/review.log` and `precedent/continuity.log`). Write nothing. Suggest one next job, the first that applies:
 
-1. `precedent check` finds errors: fix them. If the only errors are citations with no entry behind them, ask what they refer to first.
+1. `precedent check` finds errors: fix them. Errors in the skill's own folder, such as `.claude/skills/precedent`, come from its examples: suggest adding that folder to `ignore` in `precedent.toml`, and add it only on a yes. If the only errors are citations with no entry behind them, ask what they refer to first.
 2. Code, no decisions and no `precedent/dropped.md`: `adopt`. Go by `decisions`, and `paths.code` or code you can see. If the user has nothing to keep, go on down.
 3. Open questions: `decide`. A guide skips those marked `for the user`.
 4. No code and no rules file: `product`.

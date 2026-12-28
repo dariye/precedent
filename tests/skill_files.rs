@@ -1104,6 +1104,16 @@ const RULES: &[(&str, &str, &str)] = &[
         "whatever creates the `precedent` folder reads what to suggest",
     ),
     (
+        "references/next.md",
+        "Errors in the skill's own folder, such as `.claude/skills/precedent`, come from its examples: suggest adding that folder to `ignore` in `precedent.toml`, and add it only on a yes.",
+        "the skill's own examples are ignored only on a yes",
+    ),
+    (
+        "references/setup.md",
+        "If `check` finds errors in the skill's own folder, suggest adding that folder to `ignore`, and add it only on a yes.",
+        "the skill's own examples are ignored only on a yes",
+    ),
+    (
         "references/formats.md",
         "use a number the decisions file has in place of 7, both times. Run `precedent check` after adding them.",
         "the offered lines don't fail the user's commit hook",

@@ -258,16 +258,45 @@ fn folders(
     found
 }
 
+/// Where the skill is installed in the project: each folder `skills/precedent` with a `SKILL.md`
+/// that git doesn't ignore, reached without following a link, as `check` would reach it.
+fn installed_skills(root: &Path, listing: &BTreeSet<PathBuf>) -> Vec<String> {
+    let named = |path: &Path, name: &str| path.file_name().is_some_and(|n| n == name);
+    listing
+        .iter()
+        .filter(|file| named(file, "SKILL.md"))
+        .filter_map(|file| file.parent())
+        .filter(|folder| {
+            named(folder, "precedent") && folder.parent().is_some_and(|up| named(up, "skills"))
+        })
+        // Git still lists a file whose folder has since become a link.
+        .filter(|folder| {
+            folder
+                .ancestors()
+                .filter(|a| !a.as_os_str().is_empty())
+                .all(|a| is_real_folder(&root.join(a)))
+        })
+        .filter_map(|folder| folder.to_str().map(str::to_string))
+        .collect()
+}
+
 /// What to do when the code is in files at the top. Listing `.` also reads the folders whose text
-/// shows citations as examples, or holds precedent's notes, so those are named to be ignored.
-fn flat_hint(folders: &Folders) -> String {
+/// shows citations as examples, or holds precedent's notes, and the skill where it is installed,
+/// so those are named to be ignored.
+fn flat_hint(folders: &Folders, skills: Vec<String>) -> String {
     let hint = "files at the top aren't listed. code = [\".\"] checks them, the README included";
-    let names: Vec<String> = folders
+    let mut names: Vec<String> = folders
         .texts
         .iter()
         .chain(&folders.skill)
         .cloned()
         .collect();
+    // A folder that is named already covers a copy inside it.
+    let skills: Vec<String> = skills
+        .into_iter()
+        .filter(|s| !names.iter().any(|n| Path::new(s).starts_with(n)))
+        .collect();
+    names.extend(skills);
     if names.is_empty() {
         return hint.to_string();
     }
@@ -398,7 +427,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
     let flat = folders.code.is_empty() && holds_other_files(root, &listing);
     if folders.code.is_empty() {
         let hint = if flat {
-            flat_hint(&folders)
+            flat_hint(&folders, installed_skills(root, &listing))
         } else {
             "add it to precedent.toml when you have it".to_string()
         };
@@ -485,24 +514,28 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         ));
     }
     if !hidden.is_empty() {
-        notes.push(format!(
+        let mut note = format!(
             "Left out {}, because hidden folders usually hold settings.",
             and(hidden)
-        ));
+        );
+        if flat {
+            note.push_str(
+                "\ncode = [\".\"] reads hidden folders too, apart from what ignore names.",
+            );
+        }
+        notes.push(note);
     }
-    let ignored = if flat { texts.len() + skill.len() } else { 0 };
-    let offered = texts.len() + skill.len() + hidden.len() - ignored;
+    // In a flat repo the hint covers all of these: it names them for `ignore`, or `.` reads them.
+    let offered = if flat {
+        0
+    } else {
+        texts.len() + skill.len() + hidden.len()
+    };
     match offered {
         0 => {}
         1 => {
             if let Some(note) = notes.last_mut() {
                 note.push_str("\nAdd it to precedent.toml if you want it checked.");
-            }
-        }
-        // Only the hidden folders, named in the last note.
-        _ if ignored > 0 => {
-            if let Some(note) = notes.last_mut() {
-                note.push_str("\nAdd any of them to precedent.toml if you want them checked.");
             }
         }
         _ => notes.push("Add any of these to precedent.toml if you want them checked.".to_string()),

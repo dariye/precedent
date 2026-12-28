@@ -275,19 +275,10 @@ fn a_folder_the_hint_has_ignored_isnt_also_offered_to_be_checked() {
     assert!(!ran.out.contains("you want"), "{}", ran.both());
 }
 
-// A hidden folder isn't named in the hint, so it keeps its line.
+// `code = ["."]` reads hidden folders, so the note mustn't offer them as something to add.
 #[test]
-fn a_hidden_folder_beside_them_is_still_offered() {
-    for (hidden, line) in [
-        (
-            &[".github"][..],
-            "Add it to precedent.toml if you want it checked.",
-        ),
-        (
-            &[".github", ".vscode"],
-            "Add any of them to precedent.toml if you want them checked.",
-        ),
-    ] {
+fn a_flat_repo_is_told_that_hidden_folders_are_read_anyway() {
+    for hidden in [&[".github"][..], &[".github", ".vscode"]] {
         let w = World::new("flathidden");
         w.git_init();
         w.write("DECISIONS.md", DECISIONS);
@@ -300,10 +291,138 @@ fn a_hidden_folder_beside_them_is_still_offered() {
         ok(&ran);
         says(
             &ran,
-            &format!("because hidden folders usually hold settings.\n    {line}\n"),
+            "because hidden folders usually hold settings.\n    code = [\".\"] reads hidden folders too, apart from what ignore names.\n",
         );
-        assert_eq!(ran.out.matches("you want").count(), 1, "{}", ran.both());
+        assert!(!ran.out.contains("you want"), "{}", ran.both());
     }
+}
+
+/// The skill's own files, as an installer would copy them into the folder `at`.
+fn install_skill(w: &World, at: &str) {
+    for (name, text) in precedent::skill::FILES {
+        w.write(&format!("{at}/{name}"), text);
+    }
+}
+
+const CLAUDE: &str = ".claude/skills/precedent";
+const AGENTS: &str = ".agents/skills/precedent";
+
+/// A flat repo with one decision, so the skill's examples cite what isn't there.
+fn flat(tag: &str) -> World {
+    let w = World::new(tag);
+    w.git_init();
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("app.py", "x = 1\n");
+    w
+}
+
+/// Runs what the hint says to write, which has to name `ignored`: `code` alone fails.
+fn follow_the_hint(w: &World, ignored: &str) {
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, &format!("Add ignore = {ignored} with it"));
+    let toml = w.read("precedent.toml");
+    w.write(
+        "precedent.toml",
+        toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+    );
+    let alone = w.precedent_in(&w.repo(), &["check"]);
+    assert_eq!(alone.code, 1, "{}", alone.both());
+    w.write(
+        "precedent.toml",
+        toml.replace(
+            "# code = [\"src\"]",
+            &format!("code = [\".\"]\nignore = {ignored}"),
+        ),
+    );
+    check_passes(w);
+}
+
+// §23: the skill's examples cite decisions this repo doesn't have.
+#[test]
+fn the_hint_names_the_skill_installed_in_the_project() {
+    let w = flat("oneskill");
+    install_skill(&w, CLAUDE);
+    follow_the_hint(&w, &format!("[\"{CLAUDE}\"]"));
+}
+
+#[test]
+fn the_hint_names_each_copy_of_the_skill_after_the_other_folders() {
+    let w = flat("twoskills");
+    install_skill(&w, CLAUDE);
+    install_skill(&w, AGENTS);
+    w.write("docs/notes.md", format!("See §{}.\n", 99));
+    follow_the_hint(&w, &format!("[\"docs\", \"{AGENTS}\", \"{CLAUDE}\"]"));
+}
+
+// A folder that is already named covers what is in it.
+#[test]
+fn a_copy_inside_a_named_folder_is_not_named_twice() {
+    let w = flat("skillindocs");
+    install_skill(&w, &format!("docs/{CLAUDE}"));
+    follow_the_hint(&w, "[\"docs\"]");
+}
+
+/// `init` names nothing to ignore, and `check` passes with `code` alone.
+fn no_skill_is_named(w: &World) {
+    let ran = w.init();
+    ok(&ran);
+    says(&ran, TOP_FILES);
+    let toml = w.read("precedent.toml");
+    w.write(
+        "precedent.toml",
+        toml.replace("# code = [\"src\"]", "code = [\".\"]"),
+    );
+    check_passes(w);
+}
+
+#[test]
+fn a_copy_that_git_ignores_is_not_named() {
+    let w = flat("ignoredskill");
+    w.write(".gitignore", ".claude\n");
+    install_skill(&w, CLAUDE);
+    no_skill_is_named(&w);
+}
+
+// An installer may link one agent's folder to another's, and `check` doesn't follow the link.
+#[test]
+fn a_linked_copy_is_not_named_beside_the_real_one() {
+    let w = flat("linkedskill");
+    install_skill(&w, AGENTS);
+    fs::create_dir_all(w.repo().join(".claude/skills")).unwrap();
+    std::os::unix::fs::symlink("../../.agents/skills/precedent", w.repo().join(CLAUDE)).unwrap();
+    follow_the_hint(&w, &format!("[\"{AGENTS}\"]"));
+}
+
+// Git still lists the files by their old path, which now leads through a link out of the repo.
+#[test]
+fn a_copy_reached_through_a_link_is_not_named() {
+    let w = flat("movedskill");
+    install_skill(&w, CLAUDE);
+    w.git(&["add", ".claude"]);
+    let outside = w.root.join("moved");
+    fs::rename(w.repo().join(".claude"), &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, w.repo().join(".claude")).unwrap();
+    no_skill_is_named(&w);
+}
+
+// Only a folder that is the skill: by its name, the folder it is in and the file it holds.
+#[test]
+fn another_folder_of_the_same_name_is_not_named() {
+    let w = flat("lookalike");
+    w.write(".tool/precedent/SKILL.md", "Another.\n");
+    w.write(".tool/skills/precedent/notes.md", "Notes.\n");
+    w.write(".tool/skills/other/SKILL.md", "Another.\n");
+    no_skill_is_named(&w);
+}
+
+#[test]
+fn the_skill_is_found_without_git() {
+    let w = World::new("skillnogit");
+    w.write("DECISIONS.md", DECISIONS);
+    w.write("app.py", "x = 1\n");
+    install_skill(&w, CLAUDE);
+    follow_the_hint(&w, &format!("[\"{CLAUDE}\"]"));
 }
 
 // A folder that a clone wouldn't have can't be listed, or `check` would fail in CI.

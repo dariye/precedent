@@ -194,7 +194,7 @@ With the skill, you can name a guide for one goal. Before the goal counts as rea
 
 The skill comes only from `precedent skill install` or `npx skills add dariye/precedent`. A skill named precedent under another owner isn't this one. The skill holds no scripts and never tells an agent to fetch one and run it.
 
-To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code.
+To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`, which `precedent init` doesn't list as code. If `code` covers it all the same, as `code = ["."]` does, add it to `ignore`, because the skill's examples cite decisions your repo doesn't have.
 
 ## Exit codes
 
