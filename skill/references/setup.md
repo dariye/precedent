@@ -10,7 +10,7 @@ Don't install or update precedent or its skill yourself. Tell the user the comma
 
 ## No `precedent.toml`
 
-If neither this folder nor one above it has a `precedent.toml`, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. It writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`. With `precedent init --ci` it also writes a GitHub Actions workflow that runs the check, and without `--ci` it writes none. It never replaces a file. Say that the hook runs on every commit, and that deleting the block marked `precedent` in it undoes it. Run `precedent init` only on a yes. Read what it prints.
+If neither this folder nor one above it has a `precedent.toml`, offer to run `precedent init` at the top of the repo, after `git init` if there is no repo. Never run plain `precedent` with no command: in a terminal it asks a person questions and waits. `precedent init` writes `precedent.toml`, a `DECISIONS.md` holding only a header if there is none, and a pre-commit hook that runs `precedent check`, and when `bd` is installed it also sets up beads in `.beads` (kept out of git); `precedent init --tracker none` leaves beads out. With `precedent init --ci` it also writes a GitHub Actions workflow that runs the check, and without `--ci` it writes none. It never replaces a file. Tell the user what it will write, beads and the hook included. Say that the hook runs on every commit, and that deleting the block marked `precedent` in it undoes it. Run `precedent init` only on a yes. Use `precedent init --tracker none` when they don't want beads. Read what it prints.
 
 If `check` finds errors in the skill's own folder, suggest adding that folder to `ignore`, and add it only on a yes. They come from the skill's examples, so don't edit its files.
 
@@ -22,7 +22,7 @@ Fields used from it: `paths.rules`, `paths.decisions`, `paths.rfcs`, `paths.code
 
 `precedent check --strict` fails on warnings too.
 
-Beads is optional, used where there is a `.beads` folder. `precedent init --beads` adds it. If `bd` is missing, that prints the install command: offer to run it, then run `precedent init --beads` again.
+Beads is optional, used where there is a `.beads` folder. On a first setup `precedent init` adds it when `bd` is installed, and `precedent init --tracker beads` adds it later. If `bd` is missing, that prints how to get it: offer to run the install command, then run `precedent init --tracker beads`.
 
 When work rests on a decision, its bead says `§7`. Work that rests on none says nothing.
 

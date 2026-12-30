@@ -4,24 +4,57 @@
 mod common;
 
 use common::Temp;
-use std::path::Path;
+use std::fs;
+use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_precedent");
 
+fn find_tool(name: &str) -> PathBuf {
+    let path = std::env::var_os("PATH").expect("PATH is set");
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{name} is needed for tests"))
+}
+
+fn script_bin() -> &'static Path {
+    static SCRIPT: OnceLock<PathBuf> = OnceLock::new();
+    SCRIPT.get_or_init(|| find_tool("script"))
+}
+
+/// A pinned `PATH` folder holding only `git`, `sh` and `mkdir`, so host `bd` or `brew` is never seen.
+fn pinned_tools() -> Temp {
+    static FOUND: OnceLock<(PathBuf, PathBuf, PathBuf)> = OnceLock::new();
+    let (git, sh, mkdir) =
+        FOUND.get_or_init(|| (find_tool("git"), find_tool("sh"), find_tool("mkdir")));
+    let tools = Temp::new("look-tools");
+    std::os::unix::fs::symlink(git, tools.path().join("git")).unwrap();
+    std::os::unix::fs::symlink(sh, tools.path().join("sh")).unwrap();
+    std::os::unix::fs::symlink(mkdir, tools.path().join("mkdir")).unwrap();
+    tools
+}
+
 struct Ran {
-    code: i32,
+    code: Option<i32>,
+    signal: Option<i32>,
     out: String,
     err: String,
 }
 
-/// A clean environment, so nothing on this machine picks the colour.
-fn clean(command: &mut Command, cwd: &Path, env: &[(&str, &str)]) {
+/// A clean environment, so nothing on this machine picks the colour or tools.
+fn clean(command: &mut Command, cwd: &Path, tools: &Path, env: &[(&str, &str)]) {
     for name in ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "CI"] {
         command.env_remove(name);
     }
     command
         .current_dir(cwd)
+        .env("PATH", tools)
         .env("HOME", cwd.join(".home"))
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -32,38 +65,171 @@ fn clean(command: &mut Command, cwd: &Path, env: &[(&str, &str)]) {
 
 fn ran(out: std::process::Output) -> Ran {
     Ran {
-        code: out.status.code().unwrap(),
+        code: out.status.code(),
+        signal: out.status.signal(),
         out: String::from_utf8(out.stdout).unwrap(),
         err: String::from_utf8(out.stderr).unwrap(),
     }
 }
 
 fn piped(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Ran {
+    let tools = pinned_tools();
     let mut command = Command::new(BIN);
     command.args(args);
-    clean(&mut command, cwd, env);
+    clean(&mut command, cwd, tools.path(), env);
     ran(command.output().unwrap())
 }
 
-/// Runs precedent with a terminal on stdout and stderr, through `script`. Gives back what the
-/// terminal showed, both streams together.
-fn terminal(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, String) {
-    let mut command = Command::new("script");
+fn script_command_for(program: &str, args: &[&str]) -> Command {
+    let mut command = Command::new(script_bin());
     if cfg!(target_os = "macos") {
-        command.args(["-q", "/dev/null", BIN]).args(args);
+        command.args(["-q", "/dev/null", program]).args(args);
     } else {
         let quoted = |word: &str| format!("'{}'", word.replace('\'', r"'\''"));
-        let line: Vec<String> = std::iter::once(BIN)
+        let line: Vec<String> = std::iter::once(program)
             .chain(args.iter().copied())
             .map(quoted)
             .collect();
         command.args(["-qec", &line.join(" "), "/dev/null"]);
     }
-    clean(&mut command, cwd, env);
+    command
+}
+
+fn script_command(args: &[&str]) -> Command {
+    script_command_for(BIN, args)
+}
+
+fn clean_pty_text(raw: &str) -> String {
+    raw.replace("^D\u{8}\u{8}", "").replace("\r\n", "\n")
+}
+
+/// Runs precedent with a terminal on stdout and stderr, through `script`. Gives back how it ended
+/// (`code`, `signal`) and what the terminal showed, both streams together.
+fn terminal_status(
+    cwd: &Path,
+    args: &[&str],
+    env: &[(&str, &str)],
+) -> (Option<i32>, Option<i32>, String) {
+    let tools = pinned_tools();
+    let mut command = script_command(args);
+    clean(&mut command, cwd, tools.path(), env);
     let ran = ran(command.output().unwrap());
     // A terminal ends lines with a carriage return, and a Mac's `script` echoes its end of input.
-    let shown = ran.out.replace("^D\u{8}\u{8}", "").replace("\r\n", "\n");
-    (ran.code, shown)
+    (ran.code, ran.signal, clean_pty_text(&ran.out))
+}
+
+fn terminal(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> (Option<i32>, String) {
+    let (code, _, shown) = terminal_status(cwd, args, env);
+    (code, shown)
+}
+
+/// Runs `precedent` in a pseudo-terminal through `script`, waiting for each substring in `steps`
+/// before sending its bytes, with a strict time limit so a stuck prompt never hangs the suite.
+fn terminal_interactive_with(
+    cwd: &Path,
+    extra_bin: Option<&Path>,
+    env: &[(&str, &str)],
+    mut command: Command,
+    steps: &[(&str, &[u8])],
+) -> (Option<i32>, Option<i32>, String) {
+    let tools = pinned_tools();
+    let path = match extra_bin {
+        Some(extra) => std::env::join_paths([extra, tools.path()]).unwrap(),
+        None => tools.path().as_os_str().to_os_string(),
+    };
+    clean(&mut command, cwd, tools.path(), env);
+    command
+        .env("PATH", path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = command.spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    let reader = std::thread::spawn(move || {
+        let mut buf = [0u8; 256];
+        while let Ok(n) = stdout.read(&mut buf) {
+            if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut captured = Vec::new();
+
+    for (wait_for, send) in steps {
+        if let Some(ms) = wait_for.strip_prefix(":sleep_ms:") {
+            std::thread::sleep(Duration::from_millis(ms.parse().unwrap()));
+            let _ = stdin.write_all(send);
+            let _ = stdin.flush();
+            continue;
+        }
+        loop {
+            let text = String::from_utf8_lossy(&captured);
+            if plain(&clean_pty_text(&text)).contains(wait_for) {
+                break;
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!(
+                    "timed out waiting for {wait_for:?} in PTY output:\n{}",
+                    String::from_utf8_lossy(&captured)
+                );
+            }
+            match rx.recv_timeout(remaining.min(Duration::from_millis(50))) {
+                Ok(chunk) => captured.extend_from_slice(&chunk),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!(
+                        "PTY closed before showing {wait_for:?}:\n{}",
+                        String::from_utf8_lossy(&captured)
+                    );
+                }
+            }
+        }
+        let _ = stdin.write_all(send);
+        let _ = stdin.flush();
+    }
+
+    let status = loop {
+        while let Ok(chunk) = rx.try_recv() {
+            captured.extend_from_slice(&chunk);
+        }
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "timed out waiting for precedent in PTY to exit:\n{}",
+                String::from_utf8_lossy(&captured)
+            );
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    drop(stdin);
+    let _ = reader.join();
+    while let Ok(chunk) = rx.try_recv() {
+        captured.extend_from_slice(&chunk);
+    }
+    let shown = clean_pty_text(&String::from_utf8_lossy(&captured));
+    (status.code(), status.signal(), shown)
+}
+
+fn terminal_interactive(
+    cwd: &Path,
+    extra_bin: Option<&Path>,
+    steps: &[(&str, &[u8])],
+) -> (Option<i32>, Option<i32>, String) {
+    terminal_interactive_with(cwd, extra_bin, &[], script_command(&[]), steps)
 }
 
 fn plain(text: &str) -> String {
@@ -164,7 +330,7 @@ fn json_is_never_coloured() {
     let t = repo("json", 1);
     for command in ["status", "entries"] {
         let (code, shown) = terminal(t.path(), &[command, "--json"], &[]);
-        assert_eq!(code, 0, "{command}: {shown}");
+        assert_eq!(code, Some(0), "{command}: {shown}");
         assert!(!shown.contains('\u{1b}'), "{command}: {shown:?}");
         assert_eq!(shown, piped(t.path(), &[command, "--json"], &[]).out);
     }
@@ -186,7 +352,7 @@ fn listed(help: &str) -> Vec<String> {
 fn the_start_screen_names_every_command() {
     let t = Temp::new("start");
     let bare = piped(t.path(), &[], &[]);
-    assert_eq!(bare.code, 2);
+    assert_eq!(bare.code, Some(2));
     assert_eq!(bare.out, "");
     let top = listed(&piped(t.path(), &["--help"], &[]).out);
     assert!(top.len() > 5, "{top:?}");
@@ -212,7 +378,7 @@ fn the_start_screen_names_every_command() {
 
 #[test]
 fn the_start_screen_is_grouped_by_what_you_are_doing() {
-    let t = Temp::new("groups");
+    let t = repo("groups", 1);
     let version = env!("CARGO_PKG_VERSION");
     let expected = format!(
         "precedent {version}
@@ -235,12 +401,21 @@ precedent help <command> says more about one.
 "
     );
     assert_eq!(piped(t.path(), &[], &[]).err, expected);
+
+    let nogit = Temp::new("groups-nogit");
+    let err = piped(nogit.path(), &[], &[]).err;
+    assert!(
+        err.contains(
+            "This isn't a git repo. Run git init, then precedent init at the top of the repo.\n"
+        ),
+        "{err}"
+    );
 }
 
 #[test]
 fn check_lists_findings_then_what_it_scanned_then_the_result() {
     let failing = piped(repo("layout-fail", 4).path(), &["check"], &[]);
-    assert_eq!(failing.code, 1);
+    assert_eq!(failing.code, Some(1));
     assert_eq!(
         failing.out,
         "src/reminders.py:1: error: \u{a7}4 is cited but DECISIONS.md has no entry 4.
@@ -274,7 +449,7 @@ Not listed in precedent.toml: rules, rfcs, tests, ignore.
     );
 
     let strict = piped(warned("layout-strict").path(), &["check", "--strict"], &[]);
-    assert_eq!(strict.code, 1);
+    assert_eq!(strict.code, Some(1));
     assert!(
         strict.out.ends_with(
             "\n✗ 0 errors, 1 warning.\nFailed only because of --strict, which fails on warnings. Without it, this passes.\n"
@@ -297,7 +472,7 @@ fn init_says_what_it_wrote_what_it_missed_and_what_is_next() {
     t.write("src/loans.py", "x = 1\n");
     t.write("tests/test_loans.py", "x = 1\n");
     let ran = piped(t.path(), &["init"], &[]);
-    assert_eq!(ran.code, 0, "{}{}", ran.out, ran.err);
+    assert_eq!(ran.code, Some(0), "{}{}", ran.out, ran.err);
     assert_eq!(
         ran.out,
         "Wrote
@@ -311,6 +486,9 @@ fn init_says_what_it_wrote_what_it_missed_and_what_is_next() {
 
 Not found
   - an rfcs folder         if you add one, list it in precedent.toml
+
+Note
+  - Beads isn't installed. Install it from https://github.com/gastownhall/beads, then run precedent init --tracker beads.
 
 Next
   1. Read precedent.toml and correct anything it got wrong.
@@ -341,4 +519,369 @@ fn init_says_what_it_left_alone() {
         "{}",
         ran.out
     );
+}
+
+fn fresh_git_repo(tag: &str) -> (Temp, PathBuf, PathBuf) {
+    let t = Temp::new(tag);
+    let repo = t.path().join("repo");
+    fs::create_dir_all(repo.join(".home/.claude")).unwrap();
+    let stub = t.path().join("stub");
+    fs::create_dir_all(&stub).unwrap();
+    let git = Command::new("git")
+        .args(["init", "-qb", "main"])
+        .current_dir(&repo)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("HOME", repo.join(".home"))
+        .status()
+        .unwrap();
+    assert!(git.success());
+    t.write("repo/src/loans.py", "x = 1\n");
+    t.write("repo/tests/test_loans.py", "x = 1\n");
+    (t, repo, stub)
+}
+
+#[test]
+fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
+    // 1. Enter sets up repo, beads and skill.
+    let (_t, repo, stub) = fresh_git_repo("pty-enter");
+    let bd = stub.join("bd");
+    fs::write(&bd, "#!/bin/sh\nmkdir .beads\n").unwrap();
+    fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, signal, shown) =
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"\n")]);
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(
+        shown.contains('\u{1b}'),
+        "expected colour in PTY: {shown:?}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(repo.join("DECISIONS.md").is_file(), "{shown}");
+    assert!(repo.join(".git/hooks/pre-commit").is_file(), "{shown}");
+    assert!(repo.join(".beads").is_dir(), "{shown}");
+    assert!(
+        repo.join(".home/.claude/skills/precedent/SKILL.md")
+            .is_file(),
+        "{shown}"
+    );
+
+    // 2. `c` chooses: no beads, yes CI, yes skill.
+    let (_t, repo, stub) = fresh_git_repo("pty-choose");
+    let bd = stub.join("bd");
+    fs::write(&bd, "#!/bin/sh\nmkdir .beads\n").unwrap();
+    fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"c\n"),
+            ("Track open work with beads? [Y/n] ", b"n\n"),
+            (
+                "Add a GitHub Actions workflow that runs the check? [y/N] ",
+                b"y\n",
+            ),
+            ("Install the skill for Claude Code? [Y/n] ", b"\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(!repo.join(".beads").exists(), "{shown}");
+    assert!(
+        repo.join(".github/workflows/precedent.yml").is_file(),
+        "{shown}"
+    );
+    assert!(
+        repo.join(".home/.claude/skills/precedent/SKILL.md")
+            .is_file(),
+        "{shown}"
+    );
+
+    // 3. `n` cancels without writing anything.
+    let (_t, repo, stub) = fresh_git_repo("pty-leave");
+    let (code, signal, shown) =
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"n\n")]);
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(!repo.join("precedent.toml").exists(), "{shown}");
+    assert!(!repo.join("DECISIONS.md").exists(), "{shown}");
+    assert!(!repo.join(".home/.claude/skills").exists(), "{shown}");
+
+    // 4. Ctrl-C at the prompt ends by signal and writes nothing.
+    let (_t, repo, stub) = fresh_git_repo("pty-ctrlc");
+    let (code, signal, shown) =
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"\x03")]);
+    assert!(
+        matches!((code, signal), (Some(2 | 130), _) | (_, Some(2))),
+        "unexpected Ctrl-C status ({code:?}, {signal:?}):\n{shown}"
+    );
+    assert!(!repo.join("precedent.toml").exists(), "{shown}");
+    assert!(!repo.join("DECISIONS.md").exists(), "{shown}");
+}
+
+#[test]
+fn ctrl_c_during_slow_brew_in_real_terminal_leaves_repo_whole_and_stops_brew() {
+    let (t, repo, stub) = fresh_git_repo("pty-brew-ctrlc");
+    let pid_file = t.path().join("brew.pid");
+    struct Guard(PathBuf);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            if let Ok(pid) = fs::read_to_string(&self.0) {
+                let pid = pid.trim();
+                if !pid.is_empty() {
+                    let _ = Command::new("/bin/kill")
+                        .args(["-KILL", pid])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status();
+                }
+            }
+        }
+    }
+    let _guard = Guard(pid_file.clone());
+
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!(
+            "#!/bin/sh\necho $$ > '{}'\nprintf 'brew-running\\n'\ni=0\nwhile [ \"$i\" -lt 100 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone\n",
+            pid_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"\n"),
+            ("brew-running", b"\x03"),
+        ],
+    );
+    assert!(
+        matches!((code, signal), (Some(2 | 130), _) | (_, Some(2))),
+        "unexpected Ctrl-C status ({code:?}, {signal:?}):\n{shown}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(repo.join("DECISIONS.md").is_file(), "{shown}");
+    assert!(repo.join(".git/hooks/pre-commit").is_file(), "{shown}");
+    assert!(
+        repo.join(".home/.claude/skills/precedent/SKILL.md")
+            .is_file(),
+        "{shown}"
+    );
+    assert!(!repo.join(".beads").exists(), "{shown}");
+
+    let pid = fs::read_to_string(&pid_file).expect("stand-in brew recorded its pid");
+    let pid = pid.trim();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        let alive = Command::new("/bin/kill")
+            .args(["-0", pid])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        if !alive {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("stand-in brew pid {pid} is still running after Ctrl-C");
+}
+
+#[test]
+fn typing_ahead_in_a_real_terminal_does_not_answer_the_brew_question() {
+    // 1. Two Enters sent at once at the first prompt: the second Enter is dropped before the brew
+    // question is printed, so setup waits at the brew question and a subsequent `n` leaves brew
+    // untouched.
+    let (t, repo, stub) = fresh_git_repo("pty-typeahead-at-prompt");
+    let ran_brew = t.path().join("brew-ran");
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!("#!/bin/sh\necho ran > '{}'\nexit 0\n", ran_brew.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n\n"),
+            ("(brew install beads) [Y/n] ", b"n\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(
+        !ran_brew.exists(),
+        "type-ahead answered brew question:\n{shown}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(!repo.join(".beads").exists(), "{shown}");
+
+    // 2. Two Enters sent before anything is printed at all: both are dropped before the first
+    // prompt, so setup still waits for an explicit answer at the first prompt and then at brew.
+    let (t, repo, stub) = fresh_git_repo("pty-typeahead-early");
+    let ran_brew = t.path().join("brew-ran");
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!("#!/bin/sh\necho ran > '{}'\nexit 0\n", ran_brew.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("", b"\n\n"),
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"n\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(
+        !ran_brew.exists(),
+        "early type-ahead answered brew question:\n{shown}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+
+    // 3. A second Enter sent 100 ms after the first (a fast human double-press): the 500 ms pause
+    // before the brew question catches and flushes it, so brew still waits for an explicit answer.
+    let (t, repo, stub) = fresh_git_repo("pty-double-enter-100ms");
+    let ran_brew = t.path().join("brew-ran");
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!("#!/bin/sh\necho ran > '{}'\nexit 0\n", ran_brew.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n"),
+            (":sleep_ms:100", b"\n"),
+            ("(brew install beads) [Y/n] ", b"n\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(
+        !ran_brew.exists(),
+        "second Enter 100 ms later started brew:\n{shown}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(!repo.join(".beads").exists(), "{shown}");
+}
+
+#[test]
+fn real_terminal_checks_ci_dumb_term_piped_stdout_brew_args_and_brew_signal() {
+    // 1. In a real PTY with `CI` set (non-empty or empty) or `TERM=dumb`, plain `precedent` in an
+    // uninitialized repo exits 2 immediately without waiting and writes nothing.
+    for (tag, env) in [
+        ("pty-ci-true", &[("CI", "true")][..]),
+        ("pty-ci-empty", &[("CI", "")][..]),
+        ("pty-term-dumb", &[("TERM", "dumb")][..]),
+    ] {
+        let (_t, repo, stub) = fresh_git_repo(tag);
+        let (code, signal, shown) =
+            terminal_interactive_with(&repo, Some(&stub), env, script_command(&[]), &[]);
+        assert_eq!((code, signal), (Some(2), None), "{tag}:\n{shown}");
+        assert!(
+            plain(&shown).contains("There is no terminal here to ask in, so nothing was written."),
+            "{tag}:\n{shown}"
+        );
+        assert!(!repo.join("precedent.toml").exists(), "{tag}");
+    }
+
+    // 2. Real PTY on stdin and stderr, with stdout redirected to a file (not a terminal):
+    // plain `precedent` exits 2 immediately without waiting and writes nothing.
+    let (t, repo, stub) = fresh_git_repo("pty-piped-stdout");
+    let out_file = t.path().join("stdout.txt");
+    let sh = find_tool("sh");
+    let wrap = script_command_for(
+        sh.to_str().unwrap(),
+        &[
+            "-c",
+            "exec \"$1\" > \"$2\"",
+            "sh",
+            BIN,
+            out_file.to_str().unwrap(),
+        ],
+    );
+    let (code, signal, shown) = terminal_interactive_with(&repo, Some(&stub), &[], wrap, &[]);
+    assert_eq!((code, signal), (Some(2), None), "{shown}");
+    assert!(
+        plain(&shown).contains("There is no terminal here to ask in, so nothing was written."),
+        "{shown}"
+    );
+    assert_eq!(fs::read_to_string(&out_file).unwrap(), "");
+    assert!(!repo.join("precedent.toml").exists());
+
+    // 3. Real PTY running `guide::run()` passes exact `install beads` arguments to `brew`.
+    let (t, repo, stub) = fresh_git_repo("pty-brew-args");
+    let calls = t.path().join("brew.calls");
+    let bd = stub.join("bd");
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!(
+            "#!/bin/sh\nprintf 'argc=%d 1=%s 2=%s 3=%s\\n' \"$#\" \"$1\" \"$2\" \"${{3-}}\" > '{}'\nprintf '#!/bin/sh\\nmkdir .beads\\n' > '{}'\n/bin/chmod +x '{}'\n",
+            calls.display(),
+            bd.display(),
+            bd.display(),
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"y\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert_eq!(
+        fs::read_to_string(&calls).unwrap(),
+        "argc=2 1=install 2=beads 3=\n"
+    );
+    assert!(
+        plain(&shown).contains("Setting up beads, which takes a few seconds."),
+        "{shown}"
+    );
+    assert!(repo.join(".beads").is_dir(), "{shown}");
+
+    // 4. Real PTY where `brew` terminates itself by signal (`SIGTERM`): `precedent` propagates
+    // the signal exit instead of returning exit code 1.
+    let (_t, repo, stub) = fresh_git_repo("pty-brew-self-signal");
+    let brew = stub.join("brew");
+    fs::write(&brew, "#!/bin/sh\nkill -TERM $$\n").unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"y\n"),
+        ],
+    );
+    assert!(
+        matches!((code, signal), (Some(15 | 143), _) | (_, Some(15))),
+        "expected SIGTERM exit, got ({code:?}, {signal:?}):\n{shown}"
+    );
+    assert_ne!(code, Some(1), "{shown}");
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(!repo.join(".beads").exists(), "{shown}");
 }

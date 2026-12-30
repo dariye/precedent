@@ -1604,3 +1604,87 @@ fn real_bd_reads_only_this_repo_and_never_connects_or_follows_another_store() {
     snapshot_tree(&other, &mut other_after);
     assert_eq!(other_before, other_after, "other project's files changed");
 }
+
+#[test]
+fn ctrl_c_during_impact_removes_its_temp_folders() {
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    use std::process::Stdio;
+    use std::time::Instant;
+
+    let w = repo("impact-sigint-cleanup");
+    add_store(&w);
+    change_both(&w);
+    let tmp = w.root.join("isolated-tmp");
+    fs::create_dir_all(&tmp).unwrap();
+    let ready = w.root.join("bd-started");
+    stand_in(
+        &w,
+        &format!(
+            "echo $$ > '{}'\ni=0\nwhile [ \"$i\" -lt 100 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone",
+            ready.display()
+        ),
+    );
+    let mut cmd = w.command("precedent", &w.repo());
+    cmd.args(["impact", "1"])
+        .env("TMPDIR", &tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::signal(libc::SIGINT, libc::SIG_DFL);
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !ready.is_file() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("stand-in bd never started");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        fs::read_dir(&tmp).unwrap().count() >= 2,
+        "expected precedent-bd-* folders in {tmp:?}"
+    );
+
+    let pid = i32::try_from(child.id()).unwrap();
+    unsafe {
+        libc::kill(pid, libc::SIGINT);
+    }
+
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("precedent impact did not exit after SIGINT");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(status.signal(), Some(libc::SIGINT), "{status:?}");
+
+    if let Ok(bd_pid) = fs::read_to_string(&ready) {
+        let _ = Command::new("/bin/kill")
+            .args(["-KILL", bd_pid.trim()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+
+    let leftover: Vec<_> = fs::read_dir(&tmp)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert!(
+        leftover.is_empty(),
+        "leftover temp folders after signal: {leftover:?}"
+    );
+}

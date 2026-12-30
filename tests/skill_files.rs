@@ -214,6 +214,12 @@ fn the_readme_shows_the_lines_the_skill_offers() {
     let readme = Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md");
     let readme = fs::read_to_string(readme).unwrap();
     assert!(readme.contains(&lines), "README.md doesn't hold:\n{lines}");
+    let setup = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/setup.md");
+    let setup = fs::read_to_string(setup).unwrap();
+    assert!(
+        setup.contains(&lines),
+        "docs/setup.md doesn't hold:\n{lines}"
+    );
     for job in ["references/adopt.md", "references/handoff.md"] {
         assert!(
             file(job).contains("in `references/formats.md`, to the project's own agent file"),
@@ -1243,6 +1249,16 @@ const RULES: &[(&str, &str, &str)] = &[
         "A bead for work that rests on a decision says `\u{a7}7`, and the end of `references/setup.md` says how to look for open ones.",
         "`decide` points to the rule on work beads and how to search open ones",
     ),
+    (
+        "references/setup.md",
+        "Never run plain `precedent` with no command: in a terminal it asks a person questions and waits.",
+        "agents run precedent init and never plain precedent",
+    ),
+    (
+        "references/setup.md",
+        "`precedent init --tracker none` leaves beads out.",
+        "setup.md names --tracker none before asking to run init",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
@@ -1279,7 +1295,8 @@ fn every_command_the_skill_names_exists() {
         "precedent status --json",
         "precedent check",
         "precedent init",
-        "precedent init --beads",
+        "precedent init --tracker beads",
+        "precedent init --tracker none",
         "precedent coverage",
         "precedent impact",
         "precedent impact N",

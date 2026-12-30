@@ -11,6 +11,8 @@ mod coverage;
 mod entries;
 pub mod files;
 mod git;
+#[cfg(unix)]
+pub mod guide;
 mod impact;
 // `init` and `skill` are Unix only. Left out elsewhere, so the sentence above is the one error.
 #[cfg(unix)]

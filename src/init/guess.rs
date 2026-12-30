@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub const DECISIONS: &str = "# Decisions\n\nWrite one entry for each decision, as `## 1. Title: **choice**`, with the date under it.\n";
 
+#[derive(PartialEq, Eq)]
 pub struct Guess {
     /// There is no decisions file, so an empty one goes at the root.
     pub write_decisions: bool,
@@ -21,6 +22,12 @@ pub struct Guess {
     pub missing: Vec<(&'static str, String)>,
     /// What was left out and anything else to know, one line each.
     pub notes: Vec<String>,
+    /// The chosen or created decisions file path, relative to the repo root.
+    pub decisions_path: String,
+    /// One-line description of `precedent.toml` for the setup preview screen.
+    pub preview_toml: String,
+    /// Mark, path and description of the decisions file for the setup preview screen.
+    pub preview_decisions: (char, String, &'static str),
 }
 
 /// The files that a clone would have, or close to it: everything git doesn't ignore.
@@ -238,7 +245,7 @@ fn folders(
             report.push("A folder whose name isn't UTF-8 was left out.".to_string());
             continue;
         };
-        if name == ".git" || Some(name.as_str()) == rfcs {
+        if name == ".git" || name == ".beads" || Some(name.as_str()) == rfcs {
             continue;
         }
         let is = |other: &str| name.eq_ignore_ascii_case(other);
@@ -434,8 +441,35 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         missing.push(("a code folder", hint));
     }
 
+    let found_patterns = patterns(root, &folders.code, &listing);
     let mut test_items = folders.tests.clone();
-    test_items.extend(patterns(root, &folders.code, &listing));
+    test_items.extend(found_patterns.iter().cloned());
+
+    let mut checked = Vec::new();
+    if let Some(ref r) = rules.listed {
+        checked.push(r.clone());
+    }
+    if let Some(ref r) = rfcs {
+        checked.push(r.clone());
+    }
+    checked.extend(folders.code.iter().cloned());
+    let tests_desc = match (folders.tests.as_slice(), found_patterns.as_slice()) {
+        ([], []) => String::new(),
+        (dirs, []) => format!("tests in {}", and(dirs)),
+        ([], pats) => format!("tests matching {}", and(pats)),
+        (dirs, pats) => format!("tests in {} and matching {}", and(dirs), and(pats)),
+    };
+    let preview_toml = match (!checked.is_empty(), !tests_desc.is_empty()) {
+        (true, true) => format!("your settings (checks {}, {tests_desc})", and(&checked)),
+        (true, false) => format!("your settings (checks {})", and(&checked)),
+        (false, true) => format!("your settings ({tests_desc})"),
+        (false, false) => "your settings".to_string(),
+    };
+    let preview_decisions = if write_decisions {
+        ('+', "DECISIONS.md".to_string(), "where your decisions go")
+    } else {
+        ('-', visible(&decisions_path), "already here, left as it is")
+    };
 
     let mut toml = String::new();
     let some_list = |v: &[String]| (!v.is_empty()).then(|| list(v));
@@ -484,6 +518,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
 
     let code = visible(&folders.code.join(", "));
     let tests = visible(&test_items.join(", "));
+    let shown_decisions = visible(&decisions_path);
     let layout = [
         ("rules", rules.listed.unwrap_or_default()),
         ("decisions", decisions_path),
@@ -565,5 +600,8 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         layout,
         missing,
         notes,
+        decisions_path: shown_decisions,
+        preview_toml,
+        preview_decisions,
     })
 }

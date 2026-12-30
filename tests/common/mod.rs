@@ -84,10 +84,31 @@ pub fn run(cwd: &Path, args: &[&str]) -> Run {
     run_with_home(cwd, args, &std::env::temp_dir().join("precedent-no-home"))
 }
 
+fn find_tool(name: &str) -> PathBuf {
+    let path = std::env::var_os("PATH").expect("PATH is set");
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{name} is needed for tests"))
+}
+
+/// A pinned `PATH` folder holding only `git` and `sh`, so host `bd` or `brew` is never seen.
+fn pinned_tools() -> Temp {
+    use std::sync::OnceLock;
+    static FOUND: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+    let (git, sh) = FOUND.get_or_init(|| (find_tool("git"), find_tool("sh")));
+    let tools = Temp::new("tools");
+    std::os::unix::fs::symlink(git, tools.path().join("git")).unwrap();
+    std::os::unix::fs::symlink(sh, tools.path().join("sh")).unwrap();
+    tools
+}
+
 pub fn run_with_home(cwd: &Path, args: &[&str], home: &Path) -> Run {
+    let tools = pinned_tools();
     let out = Command::new(env!("CARGO_BIN_EXE_precedent"))
         .args(args)
         .current_dir(cwd)
+        .env("PATH", tools.path())
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join(".config"))
         .env("GIT_CONFIG_NOSYSTEM", "1")

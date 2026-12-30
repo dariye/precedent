@@ -4,6 +4,7 @@ Run these at the top of your repo. To start from nothing, see [Set up](setup.md)
 
 Colour shows only in a terminal. Setting `NO_COLOR` to any value that isn't empty turns it off there too.
 
+- [precedent](#precedent)
 - [init](#init)
 - [check](#check)
 - [status](#status)
@@ -13,9 +14,15 @@ Colour shows only in a terminal. Setting `NO_COLOR` to any value that isn't empt
 - [skill install](#skill-install)
 - [Exit codes](#exit-codes)
 
+## precedent
+
+With no command, `precedent` offers guided setup when run in a terminal at the top of a git repo that has no `precedent.toml`. It shows the rows `init` and `skill install` would write and asks once (`Enter` sets up, `c` chooses among beads, CI and the Claude Code skill, `n` leaves). When `bd` isn't installed and Homebrew is on `PATH`, a separate question asks before running `brew install beads`.
+
+Without a terminal (or when `TERM` is `dumb` or `CI` is set), it prints the same rows and the commands for each choice on standard error, writes nothing and exits with 2. In a repo that already has `precedent.toml`, or away from the top of a git repo, it lists the commands (and in a subfolder, outside git or in a bare repo, says where to run `precedent init`) and exits with 2.
+
 ## init
 
-`precedent init` guesses where things are, writes `precedent.toml` and adds `precedent check` to your pre-commit hook. It asks no questions and never replaces a file.
+`precedent init` guesses where things are, writes `precedent.toml`, sets up beads on the first run when `bd` is installed, and adds `precedent check` to your pre-commit hook. It asks no questions and never replaces a file.
 
 ```console
 $ precedent init
@@ -32,6 +39,7 @@ Note
   - Left out docs and examples, because their text often shows citations as examples.
   - Left out .github, because hidden folders usually hold settings.
   - Add any of these to precedent.toml if you want them checked.
+  - Beads isn't installed. Install it from https://github.com/gastownhall/beads, then run precedent init --tracker beads.
 
 Next
   1. Read precedent.toml and correct anything it got wrong.
@@ -47,7 +55,7 @@ When it can't safely change your hook, for example one written in another langua
 
 precedent reads decisions from one file. When `init` writes a new one and finds what looks like a folder of decision records, such as `doc/adr`, it names the folder, so you can add the ones that still hold.
 
-`precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git.
+On a first run in the main checkout of a git repo, `init` sets up [beads](https://github.com/gastownhall/beads), a task tracker, when `bd` is installed, keeping its files out of git. `precedent init --tracker none` leaves beads out, and `precedent init --tracker beads` sets it up explicitly (`--beads` still works as an alias). `init` never installs `bd`, stops `bd` if it takes longer than 30 seconds, and changes nothing more on a later run without `--tracker beads`.
 
 If you add a rules file, an RFC folder, or a code or test folder later, add its line to `precedent.toml`. `check` doesn't read what isn't listed. An RFC is a written proposal to change the product.
 
@@ -227,9 +235,12 @@ To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`
 
 | Command | 0 | 1 | 2 |
 | --- | --- | --- | --- |
+| `precedent` | setup finished, or you left with `n` or end of input | setup finished, and requested beads failed or `bd` still wasn't on `PATH` after `brew` | couldn't write, repo or skill changed while waiting, three answers weren't understood, skill install failed, or no terminal / already set up / not at repo top |
 | `check` | pass | fail | couldn't run |
 | `status`, `impact`, `coverage`, `entries` | ran | not used | couldn't run |
-| `init` | finished | `bd` (beads) failed | couldn't run or couldn't write |
+| `init` | finished (including default beads failing or `bd` missing) | `bd` failed with `--tracker beads` or `--beads` | couldn't run or couldn't write |
 | `skill install` | installed and current | not used | stopped without installing |
+
+Ctrl-C during `precedent`'s questions or while `brew` runs ends the process by the signal (shown as 130 in a shell).
 
 `status`, `impact`, `coverage` and `entries` never fail on what they find. When `check` would find errors, `status`, `impact` and `coverage` say so, because their list may be incomplete. `entries` reads only `precedent.toml` and the decisions file, so it doesn't count `check`'s errors.

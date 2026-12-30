@@ -15,11 +15,39 @@ const FOLDERS: [&str; 2] = [".github", ".github/workflows"];
 /// The one text of the workflow, which `docs/setup.md` shows too.
 const TEMPLATE: &str = include_str!("precedent.yml");
 
+#[derive(PartialEq, Eq)]
 pub enum Plan {
     /// Nothing is written, and this is why.
     Leave(String),
     /// The text of the new workflow, and the branch it checks pushes to.
     Write { text: String, branch: String },
+}
+
+impl Plan {
+    /// One-line summary for the setup preview screen.
+    pub fn preview(&self, offer_choose: bool) -> String {
+        match self {
+            Plan::Write { .. } if offer_choose => "off, press c to add it".to_string(),
+            Plan::Write { .. } => "off".to_string(),
+            Plan::Leave(why) => {
+                if let Some(before) =
+                    why.strip_suffix(" already runs precedent check, so no workflow was written.")
+                {
+                    format!("already runs precedent check in {before}")
+                } else if why.contains("doesn't run precedent check") {
+                    format!("left alone, {PATH} is already here")
+                } else if let Some((before, _)) = why.split_once(", so no workflow was written.") {
+                    format!("left alone, {before}")
+                } else if why.contains("can't be written safely into a workflow") {
+                    "left out, the main branch name can't go in a workflow".to_string()
+                } else if why.contains("can't tell which branch is the main one") {
+                    "left out, git can't tell which branch is main".to_string()
+                } else {
+                    "left out, can't write a workflow here".to_string()
+                }
+            }
+        }
+    }
 }
 
 /// Why there is no workflow, with what to run in CI by hand.

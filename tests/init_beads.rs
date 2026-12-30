@@ -61,7 +61,7 @@ fn calls(w: &World) -> String {
 }
 
 fn beads_in(w: &World, cwd: &Path) -> Ran {
-    w.precedent_in(cwd, &["init", "--beads"])
+    w.precedent_in(cwd, &["init", "--tracker", "beads"])
 }
 
 fn beads(w: &World) -> Ran {
@@ -87,7 +87,7 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     let home_before = fs::read_dir(w.root.join("home")).unwrap().count();
     let mut command = w.command("precedent", &w.repo());
     command
-        .args(["init", "--beads"])
+        .args(["init", "--tracker", "beads"])
         .env("BEADS_DIR", w.root.join("elsewhere"))
         .env("BD_DISABLE_METRICS", "0")
         .env("GIT_SSH_COMMAND", "theirs")
@@ -100,7 +100,7 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     assert!(
         under(&ran.out, "Wrote")
             .contains(&"✓ .beads sets up beads, for your tasks".to_string())
-            && ran.out.contains("  - Setting up beads also told git to ignore some files on this machine, such as *.db. See .git/info/exclude.\n"),
+            && ran.out.contains("  - Git now ignores some files here, such as *.db. To remove beads, delete .beads, the Beads lines in .git/info/exclude and [beads] in .git/config.\n"),
         "{}",
         ran.both()
     );
@@ -184,8 +184,7 @@ fn a_failing_bd_is_shown_and_everything_else_is_still_done() {
     );
 }
 
-const UNFINISHED: &str =
-    "bd left an unfinished .beads folder. Delete it, then run precedent init --beads again.\n";
+const UNFINISHED: &str = "bd left an unfinished .beads folder. Delete it, then run precedent init --tracker beads again.\n";
 
 // A later run would take the folder as set up, so this run has to say what it is.
 #[test]
@@ -211,7 +210,11 @@ fn a_bd_that_fails_half_way_says_to_delete_what_it_left() {
 #[test]
 fn a_failing_bd_on_a_later_run_does_not_claim_that_the_rest_was_just_done() {
     let w = repo("later");
-    assert_eq!(w.init().code, 0);
+    assert_eq!(
+        w.precedent_in(&w.repo(), &["init", "--tracker", "none"])
+            .code,
+        0
+    );
     stand_in(&w, "echo 'Error: no database' >&2\nexit 3");
     let ran = beads(&w);
     assert_eq!(ran.code, 1, "{}", ran.both());
@@ -259,13 +262,26 @@ fn only_the_first_part_of_what_bd_says_is_shown() {
 }
 
 #[test]
-fn a_missing_bd_says_how_to_install_it() {
-    let w = repo("missing");
+fn a_missing_bd_says_how_to_install_it_and_names_brew_only_when_brew_is_there() {
+    let w = repo("missing-nobrew");
     fs::remove_file(w.root.join("stub/bd")).unwrap();
     let ran = not_run(
         &w,
         &w.repo(),
-        "Beads isn't installed. Install it with brew install beads, then run precedent init --beads again. See https://github.com/gastownhall/beads\n",
+        "Beads isn't installed. Install it from https://github.com/gastownhall/beads, then run precedent init --tracker beads.\n",
+    );
+    assert!(!ran.both().contains("brew install beads"), "{}", ran.both());
+    assert!(w.has("precedent.toml"), "{}", ran.both());
+
+    let w = repo("missing-brew");
+    fs::remove_file(w.root.join("stub/bd")).unwrap();
+    let brew = w.root.join("stub/brew");
+    fs::write(&brew, "#!/bin/sh\nexit 99\n").unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+    let ran = not_run(
+        &w,
+        &w.repo(),
+        "Beads isn't installed. Install it with brew install beads, then run precedent init --tracker beads. See https://github.com/gastownhall/beads\n",
     );
     assert!(w.has("precedent.toml"), "{}", ran.both());
 }
@@ -274,12 +290,39 @@ fn a_missing_bd_says_how_to_install_it() {
 fn outside_a_git_repo_bd_is_not_run_because_it_would_make_one() {
     let w = World::new("plain");
     stand_in(&w, "exit 99");
-    not_run(
+    let ran = not_run(
         &w,
         &w.repo(),
-        "This isn't a git repo, so beads wasn't set up. Run git init, then precedent init --beads.\n",
+        "This isn't a git repo, so no hook was added and beads wasn't set up. Run git init, then precedent init --tracker beads.\n",
+    );
+    assert_eq!(
+        ran.out.matches("This isn't a git repo").count(),
+        1,
+        "{}",
+        ran.both()
     );
     assert!(!w.has(".git"));
+
+    let w_default = World::new("plain-default-with-bd");
+    stand_in(&w_default, "exit 99");
+    let ran_default = w_default.init();
+    assert_eq!(ran_default.code, 0, "{}", ran_default.both());
+    assert_eq!(
+        ran_default.out.matches("This isn't a git repo").count(),
+        1,
+        "{}",
+        ran_default.both()
+    );
+
+    let w_nobd = World::new("plain-default-no-bd");
+    let ran_nobd = w_nobd.init();
+    assert_eq!(ran_nobd.code, 0, "{}", ran_nobd.both());
+    assert_eq!(
+        ran_nobd.out.matches("This isn't a git repo").count(),
+        1,
+        "{}",
+        ran_nobd.both()
+    );
 
     let w = World::new("unreadable");
     stand_in(&w, "exit 99");
@@ -298,7 +341,7 @@ fn in_a_worktree_or_a_subfolder_bd_is_not_run() {
     w.git(&["commit", "-q", "-m", "start"]);
     w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
     let from_main = format!(
-        "Run precedent init --beads from the main checkout, {}, because beads keeps its files there.\n",
+        "Run precedent init --tracker beads from the main checkout, {}, because beads keeps its files there.\n",
         w.repo().display()
     );
     not_run(&w, &w.root.join("tree"), &from_main);
@@ -353,10 +396,344 @@ fn a_worktree_of_a_bare_repo_with_its_own_beads_is_already_set_up() {
 }
 
 #[test]
-fn without_the_flag_bd_is_never_run() {
-    let w = repo("noflag");
-    assert_eq!(w.init().code, 0);
+fn without_a_flag_beads_is_set_up_on_the_first_run_and_never_on_a_later_one() {
+    let w = repo("default-first");
+    let first = w.init();
+    assert_eq!(first.code, 0, "{}", first.both());
+    assert!(w.has(".beads"), "{}", first.both());
+    assert!(
+        under(&first.out, "Wrote").contains(&"✓ .beads sets up beads, for your tasks".to_string()),
+        "{}",
+        first.both()
+    );
+
+    // Removing `.beads` after `precedent.toml` exists: a later plain `init` changes nothing more.
+    fs::remove_dir_all(w.repo().join(".beads")).unwrap();
+    let once = calls(&w);
+    let second = w.init();
+    assert_eq!(second.code, 0, "{}", second.both());
+    assert!(
+        second.out.ends_with("Nothing changed.\n"),
+        "{}",
+        second.both()
+    );
+    assert_eq!(calls(&w), once);
+    assert!(!w.has(".beads"));
+}
+
+#[test]
+fn without_a_flag_a_failing_bd_is_a_note_and_exits_0() {
+    let w = repo("default-fails");
+    stand_in(&w, "echo 'Error: no database' >&2\nexit 3");
+    let ran = w.init();
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert_eq!(ran.err, "");
+    assert!(
+        ran.out.contains("Beads wasn't set up.\n    Error: no database\n    Run precedent init --tracker beads to try again.\n"),
+        "{}",
+        ran.both()
+    );
+    assert!(w.has("precedent.toml") && w.has(".git/hooks/pre-commit"));
+
+    let w = repo("default-unfinished");
+    stand_in(&w, "mkdir .beads\necho 'Error: disk full' >&2\nexit 1");
+    let ran = w.init();
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert_eq!(ran.err, "");
+    assert!(
+        ran.out
+            .contains("bd left an unfinished .beads folder. Delete it, then run precedent init --tracker beads."),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn without_a_flag_outside_the_main_checkout_it_leaves_beads_out_and_says_why() {
+    let w = repo("default-worktree");
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-q", "-m", "start"]);
+    w.git(&["worktree", "add", "-q", "../tree", "-b", "work"]);
+    let ran = w.precedent_in(&w.root.join("tree"), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
     assert_eq!(calls(&w), "");
+    let expected = format!(
+        "Run precedent init --tracker beads from the main checkout, {}, because beads keeps its files there.\n",
+        w.repo().display()
+    );
+    assert!(ran.out.contains(&expected), "{}", ran.both());
+}
+
+#[test]
+fn tracker_flags_and_hidden_beads_flag_follow_the_rules() {
+    // `--tracker none` leaves beads out even when `bd` is installed.
+    let w = repo("tracker-none");
+    let ran = w.precedent_in(&w.repo(), &["init", "--tracker", "none"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert_eq!(calls(&w), "");
+    assert!(!w.has(".beads"));
+    assert!(!ran.both().contains("Beads"), "{}", ran.both());
+
+    // `--beads` and `--tracker beads --beads` work the same as `--tracker beads`.
+    for (tag, args) in [
+        ("legacy-beads", &["init", "--beads"][..]),
+        ("both-beads", &["init", "--tracker", "beads", "--beads"]),
+    ] {
+        let w = repo(tag);
+        let ran = w.precedent_in(&w.repo(), args);
+        assert_eq!(ran.code, 0, "{tag}: {}", ran.both());
+        assert!(w.has(".beads"), "{tag}: {}", ran.both());
+    }
+
+    // `--tracker none` with `--beads` is refused.
+    let w = repo("conflict");
+    let ran = w.precedent_in(&w.repo(), &["init", "--tracker", "none", "--beads"]);
+    assert_eq!(ran.code, 2, "{}", ran.both());
+    assert!(!w.has("precedent.toml") && !w.has(".beads"));
+
+    // Unknown tracker is refused with the names it knows.
+    let ran = w.precedent_in(&w.repo(), &["init", "--tracker", "linear"]);
+    assert_eq!(ran.code, 2, "{}", ran.both());
+    assert!(
+        ran.err.contains("beads") && ran.err.contains("none"),
+        "{}",
+        ran.err
+    );
+
+    // `--beads` is hidden from `init --help`, while `--tracker` and the default are shown.
+    let help = w.precedent_in(&w.repo(), &["init", "--help"]);
+    assert_eq!(help.code, 0);
+    assert!(help.out.contains("--tracker"), "{}", help.out);
+    assert!(
+        help.out.contains("with beads when bd is installed"),
+        "{}",
+        help.out
+    );
+    assert!(help.out.contains("beads by default"), "{}", help.out);
+    assert!(!help.out.contains("--beads"), "{}", help.out);
+}
+
+#[test]
+fn empty_and_relative_path_entries_never_run_a_repos_own_bd_or_brew() {
+    let w = repo("rel-path");
+    fs::remove_file(w.root.join("stub/bd")).unwrap();
+    for rel in ["bd", "brew", "bin/bd", "bin/brew"] {
+        w.write(
+            rel,
+            format!(
+                "#!/bin/sh\necho ran > '{}'\nexit 99\n",
+                w.root.join("hijacked").display()
+            ),
+        );
+        fs::set_permissions(w.repo().join(rel), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let abs_tools = std::env::join_paths(["bin", "tools"].map(|d| w.root.join(d))).unwrap();
+    let bad_path = format!(":.:bin:./bin:{}", abs_tools.to_string_lossy());
+    let mut cmd = w.command("precedent", &w.repo());
+    cmd.arg("init").env("PATH", bad_path);
+    let ran = World::finish(cmd);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(!w.root.join("hijacked").exists(), "{}", ran.both());
+    assert!(!w.has(".beads"));
+    assert!(
+        !ran.out.contains("brew install beads"),
+        "relative brew should not be offered:\n{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn existing_beads_folder_is_not_offered_for_precedent_toml() {
+    let w = repo("already-beads-hidden");
+    w.write(".beads/config.yaml", "prefix: test\n");
+    let ran = w.init();
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.out
+            .contains("Beads is already set up, so it was left as it is.\n"),
+        "{}",
+        ran.both()
+    );
+    assert!(!ran.out.contains("Left out .beads"), "{}", ran.both());
+    assert!(
+        !ran.out.contains("Add it to precedent.toml"),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn ctrl_c_during_bd_removes_its_temp_folders() {
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let w = repo("sigint-cleanup");
+    let tmp = w.root.join("isolated-tmp");
+    fs::create_dir_all(&tmp).unwrap();
+    let ready = w.root.join("bd-started");
+    stand_in(
+        &w,
+        &format!(
+            "echo $$ > '{}'\ni=0\nwhile [ \"$i\" -lt 100 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone",
+            ready.display()
+        ),
+    );
+    let mut cmd = w.command("precedent", &w.repo());
+    cmd.arg("init")
+        .env("TMPDIR", &tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::signal(libc::SIGINT, libc::SIG_DFL);
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !ready.is_file() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("stand-in bd never started");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let active_dirs = fs::read_dir(&tmp).unwrap().count();
+    assert!(
+        active_dirs >= 2,
+        "expected precedent-bd-* folders in {tmp:?}"
+    );
+
+    let pid = i32::try_from(child.id()).unwrap();
+    unsafe {
+        libc::kill(pid, libc::SIGINT);
+    }
+
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("precedent did not exit after SIGINT");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(status.signal(), Some(libc::SIGINT), "{status:?}");
+
+    if let Ok(bd_pid) = fs::read_to_string(&ready) {
+        let _ = std::process::Command::new("/bin/kill")
+            .args(["-KILL", bd_pid.trim()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+
+    let leftover: Vec<_> = fs::read_dir(&tmp)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert!(
+        leftover.is_empty(),
+        "leftover temp folders after SIGINT: {leftover:?}"
+    );
+}
+
+#[test]
+fn bd_or_brew_as_a_folder_or_unexecutable_file_is_not_counted_as_installed() {
+    for (tag, make_dir) in [("as-dir", true), ("no-exec", false)] {
+        let w = repo(tag);
+        let bd = w.root.join("stub/bd");
+        let brew = w.root.join("stub/brew");
+        fs::remove_file(&bd).unwrap();
+        if make_dir {
+            fs::create_dir(&bd).unwrap();
+            fs::create_dir(&brew).unwrap();
+        } else {
+            fs::write(&bd, "#!/bin/sh\nmkdir .beads\n").unwrap();
+            fs::set_permissions(&bd, fs::Permissions::from_mode(0o644)).unwrap();
+            fs::write(&brew, "#!/bin/sh\nexit 0\n").unwrap();
+            fs::set_permissions(&brew, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        let ran = w.init();
+        assert_eq!(ran.code, 0, "{tag}: {}", ran.both());
+        assert!(!w.has(".beads"), "{tag}");
+        assert!(
+            ran.out.contains(
+                "Beads isn't installed. Install it from https://github.com/gastownhall/beads, then run precedent init --tracker beads.\n"
+            ),
+            "{tag}: {}",
+            ran.both()
+        );
+    }
+}
+
+#[test]
+fn two_concurrent_inits_with_bd_run_bd_only_once_and_replace_nothing() {
+    use std::sync::{Arc, Barrier};
+
+    let w = Arc::new(repo("race"));
+    stand_in(&w, "/bin/sleep 0.1\nmkdir .beads");
+    let barrier = Arc::new(Barrier::new(2));
+    let spawn = |w: Arc<World>, b: Arc<Barrier>| {
+        std::thread::spawn(move || {
+            let cmd = w.command("precedent", &w.repo());
+            let mut cmd = cmd;
+            cmd.arg("init");
+            b.wait();
+            World::finish(cmd)
+        })
+    };
+    let a = spawn(Arc::clone(&w), Arc::clone(&barrier));
+    let b = spawn(Arc::clone(&w), barrier);
+    let (ra, rb) = (a.join().unwrap(), b.join().unwrap());
+    let mut codes = [ra.code, rb.code];
+    codes.sort();
+    assert_eq!(
+        codes,
+        [0, 2],
+        "one succeeds, one stops:\n{}\n---\n{}",
+        ra.both(),
+        rb.both()
+    );
+    let bd_runs = calls(&w).lines().filter(|l| l.starts_with("args ")).count();
+    assert_eq!(bd_runs, 1, "bd ran {bd_runs} times:\n{}", calls(&w));
+}
+
+#[test]
+fn init_in_a_pipe_with_open_stdin_does_not_wait() {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let w = repo("open-stdin");
+    let mut cmd = w.command("precedent", &w.repo());
+    cmd.arg("init")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+    // Hold stdin open without writing or closing it until `init` finishes.
+    let _held_stdin = child.stdin.take().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("init waited on open stdin");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(status.success());
+    assert!(w.has("precedent.toml") && w.has(".beads"));
 }
 
 #[test]
