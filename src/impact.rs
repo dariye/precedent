@@ -1,6 +1,7 @@
 //! `impact`: what to reread. Every place citing a decision, so someone can check that it still
-//! holds, and the decisions cited by what the branch changed (§11).
+//! holds, the open beads that cite it (§14), and the decisions cited by what the branch changed (§11).
 
+use crate::beads::{self, Bead};
 use crate::citations::Cited;
 use crate::config;
 use crate::files;
@@ -48,8 +49,9 @@ fn places<'a>(repo: &'a Repo, number: &str, entries: &[Numbered]) -> BTreeSet<Pl
         .collect()
 }
 
-/// The places under their group names, each as file and line, or the file alone.
-fn listed(places: &BTreeSet<Place>) -> Vec<String> {
+/// The places under their group names, each as file and line, or the file alone, followed by any
+/// open beads under `open work`.
+fn listed(places: &BTreeSet<Place>, beads: &[Bead]) -> Vec<String> {
     let mut out = Vec::new();
     for group in GROUPS {
         let mut under = places.iter().filter(|p| p.0 == group).peekable();
@@ -63,6 +65,14 @@ fn listed(places: &BTreeSet<Place>) -> Vec<String> {
             };
             format!("    {}", visible(&place))
         }));
+    }
+    if !beads.is_empty() {
+        out.push(paint(QUIET, "  open work"));
+        out.extend(
+            beads
+                .iter()
+                .map(|b| format!("    {}  {}", visible(&b.id), visible(&b.title))),
+        );
     }
     out
 }
@@ -78,8 +88,8 @@ fn number(asked: &str) -> Result<&str, String> {
     Ok(number)
 }
 
-/// The places citing one decision, changed or not. It needs no git.
-fn one(repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Vec<String>, String> {
+/// The places citing one decision, changed or not, and any open beads citing it. It needs no git.
+fn one(root: &Path, repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Vec<String>, String> {
     let number = number(asked)?;
     let path = &repo.decisions_path;
     let Some(decision) = entries.iter().find(|n| n.number == number) else {
@@ -90,12 +100,18 @@ fn one(repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Vec<String>, St
         });
     };
     let places = places(repo, number, entries);
+    let open_work = beads::for_decisions(root, &[number]);
+    let beads = open_work
+        .by_decision
+        .get(number)
+        .map_or(&[][..], Vec::as_slice);
     let heading = format!("§{number}: {}", visible(decision.title));
     let mut out = vec![paint(HEADING, heading)];
-    if places.is_empty() {
+    if places.is_empty() && beads.is_empty() {
         out.push("  Nothing cites it yet.".to_string());
     }
-    out.extend(listed(&places));
+    out.extend(listed(&places, beads));
+    out.extend(open_work.note);
     Ok(out)
 }
 
@@ -225,10 +241,11 @@ fn verb(changes: &[(Change, &Numbered)]) -> &'static str {
 }
 
 /// How many decisions, in how many places, and what to do about them.
-fn total(changes: &[(Change, &Numbered)], places: usize) -> String {
+fn total(changes: &[(Change, &Numbered)], places: usize, open_work: bool) -> String {
     let count = report::count(changes.len(), "decision");
     let found = format!("{count} {}", verb(changes));
     match places {
+        0 if open_work => format!("{found}, cited in no file yet. Check the open work."),
         0 => format!("{found}, cited nowhere yet."),
         1 => format!("{found}, cited in 1 place. Check that it still holds."),
         _ => format!("{found}, cited in {places} places. Check that each place still holds."),
@@ -361,7 +378,7 @@ fn reread<'a>(
         let title = visible(decision.title);
         let heading = format!("§{}: {title}{choice}", decision.number);
         out.push(paint(HEADING, heading));
-        out.extend(listed(places));
+        out.extend(listed(places, &[]));
     }
     out.push(String::new());
     out.push(format!(
@@ -457,10 +474,18 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
         ));
         return Ok(out);
     }
+    let open_work = if changes.is_empty() {
+        beads::OpenWork::default()
+    } else {
+        let wanted: Vec<&str> = changes.iter().map(|(_, d)| d.number).collect();
+        beads::for_decisions(root, &wanted)
+    };
+    out.extend(open_work.note);
     // Where the numbers go once both lists are known.
     let after_base = out.len();
     // Distinct across decisions: one line citing two of them is one place to check.
     let mut all: BTreeSet<Place> = BTreeSet::new();
+    let mut any_beads = false;
     for (change, decision) in &changes {
         let number = decision.number;
         let what = match change {
@@ -472,11 +497,19 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
         let heading = format!("§{number}{what} {}", visible(decision.title));
         out.push(paint(HEADING, heading));
         let places = places(repo, number, entries);
-        out.extend(listed(&places));
-        if places.is_empty() {
+        let beads = open_work
+            .by_decision
+            .get(number)
+            .map_or(&[][..], Vec::as_slice);
+        if !beads.is_empty() {
+            any_beads = true;
+        }
+        out.extend(listed(&places, beads));
+        let cited = places.len() + beads.len();
+        if cited == 0 {
             out.push("  Nothing cites it yet.".to_string());
         } else if *change == Change::Gone {
-            out.push(if places.len() == 1 {
+            out.push(if cited == 1 {
                 "  Point it at another decision.".to_string()
             } else {
                 "  Point these at another decision.".to_string()
@@ -489,7 +522,7 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
     if !changes.is_empty() {
         out.push(String::new());
         instruction = Some(out.len());
-        out.push(total(&changes, all.len()));
+        out.push(total(&changes, all.len(), any_beads));
     }
     if entries.is_empty() {
         out.push(String::new());
@@ -522,7 +555,7 @@ pub fn impact(root: &Path, asked: Option<&str>) -> Result<String, String> {
     let repo = report::open(root)?;
     let entries = report::numbered(repo.decisions.as_deref().unwrap_or_default());
     let mut out = match asked {
-        Some(asked) => one(&repo, &entries, asked)?,
+        Some(asked) => one(root, &repo, &entries, asked)?,
         None => branch(root, &repo, &entries)?,
     };
     out.extend(report::incomplete(&repo.check()));
