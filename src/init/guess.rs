@@ -10,6 +10,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub const DECISIONS: &str = "# Decisions\n\nWrite one entry for each decision, as `## 1. Title: **choice**`, with the date under it.\n";
 
+#[derive(PartialEq, Eq)]
 pub struct Guess {
     /// There is no decisions file, so an empty one goes at the root.
     pub write_decisions: bool,

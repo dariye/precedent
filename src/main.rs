@@ -1,5 +1,5 @@
-use clap::{Parser, Subcommand};
-use precedent::{start, style};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
+use precedent::{init::Tracker, start, style};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -23,8 +23,11 @@ enum Command {
     },
     /// Set up precedent in the current folder. It never replaces a file.
     Init {
+        /// Set up a task tracker, or leave it out.
+        #[arg(long, value_name = "NAME")]
+        tracker: Option<TrackerArg>,
         /// Set up beads too, with its files kept out of git.
-        #[arg(long)]
+        #[arg(long, hide = true)]
         beads: bool,
         /// Write a GitHub Actions workflow that runs the check too.
         #[arg(long)]
@@ -57,6 +60,12 @@ enum Command {
     },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum TrackerArg {
+    Beads,
+    None,
+}
+
 #[derive(Subcommand)]
 enum SkillCommand {
     /// Put the skill in ~/.claude/skills/precedent. It never writes over an edited file.
@@ -86,7 +95,7 @@ fn parse() -> Result<Command, ExitCode> {
         let _ = style::write(std::io::stderr().lock(), &start::screen());
         return Err(ExitCode::from(2));
     }
-    Cli::try_parse().map(|cli| cli.command).map_err(|e| {
+    let command = Cli::try_parse().map(|cli| cli.command).map_err(|e| {
         let text = e.render().ansi().to_string();
         let _ = if e.use_stderr() {
             style::write(std::io::stderr().lock(), &text)
@@ -94,13 +103,35 @@ fn parse() -> Result<Command, ExitCode> {
             style::write(std::io::stdout().lock(), &text)
         };
         ExitCode::from(u8::try_from(e.exit_code()).unwrap_or(2))
-    })
+    })?;
+    if let Command::Init {
+        tracker: Some(TrackerArg::None),
+        beads: true,
+        ..
+    } = command
+    {
+        let err = Cli::command().error(
+            ErrorKind::ArgumentConflict,
+            "the argument '--beads' cannot be used with '--tracker none'",
+        );
+        let text = err.render().ansi().to_string();
+        let _ = style::write(std::io::stderr().lock(), &text);
+        return Err(ExitCode::from(2));
+    }
+    Ok(command)
 }
 
 fn main() -> ExitCode {
     let command = match parse() {
         // init writes its own output and picks its own exit code.
-        Ok(Command::Init { beads, ci }) => return precedent::init::run(beads, ci),
+        Ok(Command::Init { tracker, beads, ci }) => {
+            let tracker = match (tracker, beads) {
+                (Some(TrackerArg::Beads), _) | (None, true) => Tracker::Beads,
+                (Some(TrackerArg::None), _) => Tracker::None,
+                (None, false) => Tracker::Default,
+            };
+            return precedent::init::run(tracker, ci);
+        }
         Ok(other) => other,
         Err(code) => return code,
     };

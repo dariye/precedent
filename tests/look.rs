@@ -4,10 +4,34 @@
 mod common;
 
 use common::Temp;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 const BIN: &str = env!("CARGO_BIN_EXE_precedent");
+
+fn find_tool(name: &str) -> PathBuf {
+    let path = std::env::var_os("PATH").expect("PATH is set");
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{name} is needed for tests"))
+}
+
+fn script_bin() -> &'static Path {
+    static SCRIPT: OnceLock<PathBuf> = OnceLock::new();
+    SCRIPT.get_or_init(|| find_tool("script"))
+}
+
+/// A pinned `PATH` folder holding only `git` and `sh`, so host `bd` or `brew` is never seen.
+fn pinned_tools() -> Temp {
+    static FOUND: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+    let (git, sh) = FOUND.get_or_init(|| (find_tool("git"), find_tool("sh")));
+    let tools = Temp::new("look-tools");
+    std::os::unix::fs::symlink(git, tools.path().join("git")).unwrap();
+    std::os::unix::fs::symlink(sh, tools.path().join("sh")).unwrap();
+    tools
+}
 
 struct Ran {
     code: i32,
@@ -15,13 +39,14 @@ struct Ran {
     err: String,
 }
 
-/// A clean environment, so nothing on this machine picks the colour.
-fn clean(command: &mut Command, cwd: &Path, env: &[(&str, &str)]) {
+/// A clean environment, so nothing on this machine picks the colour or tools.
+fn clean(command: &mut Command, cwd: &Path, tools: &Path, env: &[(&str, &str)]) {
     for name in ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "CI"] {
         command.env_remove(name);
     }
     command
         .current_dir(cwd)
+        .env("PATH", tools)
         .env("HOME", cwd.join(".home"))
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -39,16 +64,18 @@ fn ran(out: std::process::Output) -> Ran {
 }
 
 fn piped(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Ran {
+    let tools = pinned_tools();
     let mut command = Command::new(BIN);
     command.args(args);
-    clean(&mut command, cwd, env);
+    clean(&mut command, cwd, tools.path(), env);
     ran(command.output().unwrap())
 }
 
 /// Runs precedent with a terminal on stdout and stderr, through `script`. Gives back what the
 /// terminal showed, both streams together.
 fn terminal(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, String) {
-    let mut command = Command::new("script");
+    let tools = pinned_tools();
+    let mut command = Command::new(script_bin());
     if cfg!(target_os = "macos") {
         command.args(["-q", "/dev/null", BIN]).args(args);
     } else {
@@ -59,7 +86,7 @@ fn terminal(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, String) {
             .collect();
         command.args(["-qec", &line.join(" "), "/dev/null"]);
     }
-    clean(&mut command, cwd, env);
+    clean(&mut command, cwd, tools.path(), env);
     let ran = ran(command.output().unwrap());
     // A terminal ends lines with a carriage return, and a Mac's `script` echoes its end of input.
     let shown = ran.out.replace("^D\u{8}\u{8}", "").replace("\r\n", "\n");
@@ -311,6 +338,9 @@ fn init_says_what_it_wrote_what_it_missed_and_what_is_next() {
 
 Not found
   - an rfcs folder         if you add one, list it in precedent.toml
+
+Note
+  - Beads isn't installed. Install it from https://github.com/gastownhall/beads, then run precedent init --tracker beads.
 
 Next
   1. Read precedent.toml and correct anything it got wrong.

@@ -77,12 +77,14 @@ fn word(text: &str) -> String {
     }
 }
 
+#[derive(PartialEq, Eq)]
 enum Change {
     New(Vec<u8>),
     Add { before: Vec<u8>, after: Vec<u8> },
 }
 
 /// What to do about the hook, worked out before anything is written.
+#[derive(PartialEq, Eq)]
 pub struct Plan {
     path: PathBuf,
     change: Option<Change>,

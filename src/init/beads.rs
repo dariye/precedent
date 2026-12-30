@@ -1,4 +1,5 @@
-//! `init --beads` (§14): runs `bd` so that nothing outside the repo changes, or says why not.
+//! `init --tracker beads` (§14): looks at preconditions and `PATH` without writing, and runs `bd`
+//! with a 30-second limit so that nothing outside the repo changes, or says why not.
 //!
 //! Left to itself `bd` edits the user's own settings and reports usage, and in a worktree or a
 //! plain folder it writes somewhere unexpected. So it runs only at the main checkout of a git
@@ -7,10 +8,28 @@
 use super::git::Git;
 use crate::beads::{self, TempDir};
 use crate::style::visible;
-use std::fs;
-use std::io;
-use std::path::Path;
-use std::process::Output;
+use std::ffi::OsStr;
+use std::fs::{self, File};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::thread;
+use std::time::{Duration, Instant};
+
+const DEFAULT_LIMIT: Duration = Duration::from_secs(30);
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_LIMIT: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
+}
+
+fn time_limit() -> Duration {
+    #[cfg(test)]
+    if let Some(limit) = TEST_LIMIT.with(std::cell::Cell::get) {
+        return limit;
+    }
+    DEFAULT_LIMIT
+}
 
 pub enum Beads {
     /// `bd` wasn't run, and this is why.
@@ -23,63 +42,202 @@ pub enum Beads {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unavailable {
+    Already,
+    NoGit,
+    GitFailed,
+    NoMainCheckout,
+    Worktree { main: String },
+}
+
+impl Unavailable {
+    pub fn message(&self) -> String {
+        match self {
+            Unavailable::Already => ALREADY.to_string(),
+            Unavailable::NoGit => {
+                "This isn't a git repo, so beads wasn't set up. Run git init, then precedent init --tracker beads."
+                    .to_string()
+            }
+            Unavailable::GitFailed => {
+                "Beads wasn't set up, because git couldn't read this repo.".to_string()
+            }
+            Unavailable::NoMainCheckout => {
+                "Beads wasn't set up, because this repo has no main checkout.".to_string()
+            }
+            Unavailable::Worktree { main } => format!(
+                "Run precedent init --tracker beads from the main checkout, {main}, because beads keeps its files there."
+            ),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Look {
+    Unavailable(Unavailable),
+    Missing { brew: Option<PathBuf> },
+    Ready { bd: PathBuf },
+}
+
+impl Look {
+    pub fn missing_note(has_brew: bool) -> String {
+        if has_brew {
+            "Beads isn't installed. Install it with brew install beads, then run precedent init --tracker beads. See https://github.com/gastownhall/beads"
+                .to_string()
+        } else {
+            "Beads isn't installed. Install it from https://github.com/gastownhall/beads, then run precedent init --tracker beads."
+                .to_string()
+        }
+    }
+}
+
 pub const ALREADY: &str = "Beads is already set up, so it was left as it is.";
-const MISSING: &str = "Beads isn't installed. Install it with brew install beads, then run precedent init --beads again. See https://github.com/gastownhall/beads";
 
 fn has_beads(folder: &Path) -> bool {
     fs::symlink_metadata(folder.join(".beads")).is_ok()
 }
 
-pub fn setup(root: &Path, git: &Git) -> Beads {
+/// Finds a regular executable file named `name` in `path_env`, passing over empty entries,
+/// directories and files without an execute bit.
+pub fn find_runnable(name: &str, path_env: Option<&OsStr>) -> Option<PathBuf> {
+    let path_env = path_env?;
+    for dir in std::env::split_paths(path_env) {
+        if dir.as_os_str().is_empty() {
+            continue;
+        }
+        let candidate = dir.join(name);
+        if fs::metadata(&candidate)
+            .is_ok_and(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
+        {
+            return Some(if candidate.is_relative() {
+                std::env::current_dir()
+                    .ok()
+                    .map_or(candidate.clone(), |cwd| cwd.join(&candidate))
+            } else {
+                candidate
+            });
+        }
+    }
+    None
+}
+
+/// Checks preconditions and `PATH` without writing anything.
+pub fn look(root: &Path, git: &Git, path_env: Option<&OsStr>) -> Look {
     if has_beads(root) {
-        return Beads::Left(ALREADY.to_string());
+        return Look::Unavailable(Unavailable::Already);
     }
     let repo = match git {
         Git::Repo(repo) => repo,
-        Git::None => {
-            return Beads::Left(
-                "This isn't a git repo, so beads wasn't set up. Run git init, then precedent init --beads."
-                    .to_string(),
-            );
-        }
+        Git::None => return Look::Unavailable(Unavailable::NoGit),
         // `init` stops before this inside git's own folder.
-        Git::Failed(_) | Git::NoFiles => {
-            return Beads::Left(
-                "Beads wasn't set up, because git couldn't read this repo.".to_string(),
-            );
-        }
+        Git::Failed(_) | Git::NoFiles => return Look::Unavailable(Unavailable::GitFailed),
     };
     let main = repo.main_checkout();
     if repo.bare && !has_beads(&repo.top) {
-        return Beads::Left(
-            "Beads wasn't set up, because this repo has no main checkout.".to_string(),
-        );
+        return Look::Unavailable(Unavailable::NoMainCheckout);
     }
     if has_beads(&repo.top) || has_beads(main) {
-        return Beads::Left(ALREADY.to_string());
+        return Look::Unavailable(Unavailable::Already);
     }
     if repo.is_linked() || repo.folder().is_some() {
-        return Beads::Left(format!(
-            "Run precedent init --beads from the main checkout, {}, because beads keeps its files there.",
-            visible(&main.display().to_string())
-        ));
+        return Look::Unavailable(Unavailable::Worktree {
+            main: visible(&main.display().to_string()),
+        });
     }
-    match run(root) {
-        Ok(out) if out.status.success() => Beads::SetUp,
-        Ok(out) => Beads::Failed {
-            said: [first_part(&out.stdout), first_part(&out.stderr)]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join("\n"),
-            // There was none before, or `bd` wouldn't have been run.
-            unfinished: has_beads(root),
+    match find_runnable("bd", path_env) {
+        Some(bd) => Look::Ready { bd },
+        None => Look::Missing {
+            brew: find_runnable("brew", path_env),
         },
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Beads::Left(MISSING.to_string()),
-        Err(e) => Beads::Failed {
-            said: format!("bd couldn't be run: {}", e.kind()),
-            unfinished: has_beads(root),
-        },
+    }
+}
+
+/// Runs `bd init` in `root`, stopping it if it takes longer than 30 seconds (§14, §23).
+pub fn run(root: &Path, bd: &Path) -> Beads {
+    let (home, out_dir) = match (TempDir::new(), TempDir::new()) {
+        (Ok(home), Ok(out_dir)) => (home, out_dir),
+        (Err(e), _) | (_, Err(e)) => {
+            return Beads::Failed {
+                said: format!("bd couldn't be run: {}", e.kind()),
+                unfinished: has_beads(root),
+            };
+        }
+    };
+    let out_path = out_dir.path().join("stdout");
+    let err_path = out_dir.path().join("stderr");
+    let (out_file, err_file) = match (File::create(&out_path), File::create(&err_path)) {
+        (Ok(o), Ok(e)) => (o, e),
+        (Err(e), _) | (_, Err(e)) => {
+            return Beads::Failed {
+                said: format!("bd couldn't be run: {}", e.kind()),
+                unfinished: has_beads(root),
+            };
+        }
+    };
+
+    let mut command = beads::command_for(bd, home.path());
+    command
+        .args([
+            "init",
+            "--stealth",
+            "--skip-agents",
+            "--skip-hooks",
+            "--init-if-missing",
+            "--non-interactive",
+        ])
+        .current_dir(root)
+        .stdout(Stdio::from(out_file))
+        .stderr(Stdio::from(err_file));
+
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            return Beads::Failed {
+                said: format!("bd couldn't be run: {}", e.kind()),
+                unfinished: has_beads(root),
+            };
+        }
+    };
+
+    let limit = time_limit();
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if started.elapsed() >= limit {
+                    beads::stop_child(&mut child);
+                    return Beads::Failed {
+                        said: "bd took longer than 30 seconds and was stopped.".to_string(),
+                        unfinished: has_beads(root),
+                    };
+                }
+                thread::sleep(beads::POLL_STEP);
+            }
+            Err(e) => {
+                beads::stop_child(&mut child);
+                return Beads::Failed {
+                    said: format!("bd couldn't be run: {}", e.kind()),
+                    unfinished: has_beads(root),
+                };
+            }
+        }
+    };
+
+    if status.success() {
+        return Beads::SetUp;
+    }
+
+    let stdout = beads::read_up_to(&out_path, beads::MAX_STDERR_BYTES).unwrap_or_default();
+    let stderr = beads::read_up_to(&err_path, beads::MAX_STDERR_BYTES).unwrap_or_default();
+    Beads::Failed {
+        said: [first_part(&stdout), first_part(&stderr)]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        // There was none before, or `bd` wouldn't have been run.
+        unfinished: has_beads(root),
     }
 }
 
@@ -104,20 +262,4 @@ fn first_part(stream: &[u8]) -> String {
         .chain(why)
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-fn run(root: &Path) -> io::Result<Output> {
-    let home = TempDir::new()?;
-    let mut command = beads::command(home.path());
-    command
-        .args([
-            "init",
-            "--stealth",
-            "--skip-agents",
-            "--skip-hooks",
-            "--init-if-missing",
-            "--non-interactive",
-        ])
-        .current_dir(root);
-    command.output()
 }

@@ -15,6 +15,7 @@ const FOLDERS: [&str; 2] = [".github", ".github/workflows"];
 /// The one text of the workflow, which `docs/setup.md` shows too.
 const TEMPLATE: &str = include_str!("precedent.yml");
 
+#[derive(PartialEq, Eq)]
 pub enum Plan {
     /// Nothing is written, and this is why.
     Leave(String),

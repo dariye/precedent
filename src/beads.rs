@@ -26,11 +26,11 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
-const MAX_STDERR_BYTES: u64 = 1024 * 1024;
+pub(crate) const MAX_STDERR_BYTES: u64 = 1024 * 1024;
 const MAX_STDOUT_BYTES: u64 = 64 * 1024 * 1024;
 const DEFAULT_LIMIT: Duration = Duration::from_secs(10);
 const STOP_GRACE: Duration = Duration::from_millis(500);
-const POLL_STEP: Duration = Duration::from_millis(10);
+pub(crate) const POLL_STEP: Duration = Duration::from_millis(10);
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
@@ -93,7 +93,11 @@ impl Drop for TempDir {
 /// Builds a `bd` command stripped of user `BD_`, `BEADS_`, `DOLT_` and `GIT_` variables, with
 /// precedent's git settings (§7), metrics disabled, and `HOME` and `XDG_*` set to `home`.
 pub(crate) fn command(home: &Path) -> Command {
-    let mut command = Command::new(bd_program());
+    command_for(&bd_program(), home)
+}
+
+pub(crate) fn command_for(program: &Path, home: &Path) -> Command {
+    let mut command = Command::new(program);
     command.stdin(Stdio::null());
     // Any of these could point bd, or the git it calls, at files outside the repo.
     for (name, _) in std::env::vars_os() {
@@ -825,7 +829,7 @@ fn list_beads(store: &Store, wanted: &BTreeSet<&str>) -> Result<BTreeMap<String,
 
 /// Asks `child` to stop via `/bin/kill -TERM`, and after half a second forces it to stop and reaps
 /// it. Signals only `child.id()` while `child` is still held unreaped.
-fn stop_child(child: &mut Child) {
+pub(crate) fn stop_child(child: &mut Child) {
     if let Ok(Some(_)) = child.try_wait() {
         return;
     }
@@ -852,7 +856,7 @@ fn stop_child(child: &mut Child) {
     }
 }
 
-fn read_up_to(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+pub(crate) fn read_up_to(path: &Path, max: u64) -> io::Result<Vec<u8>> {
     let mut buf = Vec::new();
     File::open(path)?.take(max).read_to_end(&mut buf)?;
     Ok(buf)

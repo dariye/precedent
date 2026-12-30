@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
+#[derive(PartialEq, Eq)]
 pub enum Git {
     /// No `.git` here or above.
     None,
@@ -14,6 +15,7 @@ pub enum Git {
     Repo(Repo),
 }
 
+#[derive(PartialEq, Eq)]
 pub struct Repo {
     /// The top of the working files this folder is in.
     pub top: PathBuf,
