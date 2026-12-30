@@ -1188,6 +1188,36 @@ const RULES: &[(&str, &str, &str)] = &[
         "A kept detail reads `An agent added the detail, kept by the user 2026-03-20:`.",
         "a kept detail isn't shown again",
     ),
+    (
+        "SKILL.md",
+        "With beads, read what open ones cite, ranges too: `bd list --limit 0 --json | grep -E '\"(id|title)\"|\u{a7}' | grep -B2 \u{a7}`. Say which no longer hold. Ask before changing one.",
+        "changing a decision checks open beads and asks before changing one",
+    ),
+    (
+        "SKILL.md",
+        "Read every place in the first list, every decision in the second and open beads.",
+        "building or reviewing reads open beads with impact",
+    ),
+    (
+        "references/formats.md",
+        "A new decision takes the number one above the highest heading, or above a higher one that was removed: git shows it. Don't count the entries, reuse a number or renumber.",
+        "removed decision numbers aren't reused",
+    ),
+    (
+        "references/setup.md",
+        "When work rests on a decision, its bead says `\u{a7}7`. Work that rests on none says nothing.",
+        "work beads cite the decision they rest on without ceremony",
+    ),
+    (
+        "references/setup.md",
+        "For those that no longer hold, propose new words or closing them, and wait for a yes.",
+        "out-of-date beads wait for a yes before being changed or closed",
+    ),
+    (
+        "references/decide.md",
+        "A bead for work that rests on a decision says `\u{a7}7`, and the end of `references/setup.md` says how to look for open ones.",
+        "`decide` points to the rule on work beads and how to search open ones",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).

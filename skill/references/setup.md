@@ -23,3 +23,7 @@ Fields used from it: `paths.rules`, `paths.decisions`, `paths.rfcs`, `paths.code
 `precedent check --strict` fails on warnings too.
 
 Beads is optional, used where there is a `.beads` folder. `precedent init --beads` adds it. If `bd` is missing, that prints the install command: offer to run it, then run `precedent init --beads` again.
+
+When work rests on a decision, its bead says `§7`. Work that rests on none says nothing.
+
+When a decision changes, look for open beads that rest on it. The command in "Always" in `SKILL.md` prints the id, the title and each field that has a `§` in it, for every open bead. `§§2-4` cites 3 too. A bead that cites nothing isn't found, so look for the subject as well. For those that no longer hold, propose new words or closing them, and wait for a yes.

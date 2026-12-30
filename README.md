@@ -150,6 +150,7 @@ This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in
 | `precedent impact` | list what to reread before you merge |
 | `precedent coverage` | list the decisions no test cites |
 | `precedent status` | show what is in the repo |
+| `precedent entries` | list the decisions |
 | `precedent skill install` | install the skill for Claude Code |
 
 [Every command](docs/commands.md) · [Set up, CI and undo](docs/setup.md)
