@@ -182,14 +182,76 @@ Decided 2026-12-23 by an agent the user asked to decide overnight, kept by the u
 
 Decided 2026-12-23 by an agent the user asked to decide overnight, kept by the user 2026-12-26, and changed by the user 2026-12-27, 2026-12-28 and 2026-12-30. Reasoning: RFC 0002, RFC 0009, precedent-z0u, precedent-7xe.
 
-- **Non-interactive `init`:** `init` asks no questions (§21). Its flags are `--tracker` (§14) and `--ci` (settled 2026-12-28). It guesses the layout, writes `precedent.toml`, and prints what it wrote, what it left alone and what to do next, because the file is meant to be read and corrected (§8). It never replaces or deletes a file. With no decisions file, it writes one with no entry, which is not writing a decision (§7). It edits no agent file, and ends with the addresses of the two lines for the agent file and of how to write a decision. An agent added the reason: most sessions never load the skill. An agent added the detail: after the first run, those two addresses are printed only while the decisions file holds no entry.
-- **Test patterns beside code:** When `init` finds test files beside code, it lists a pattern for their names, using the usual names in Go, JavaScript, TypeScript and Python. Cost: a file such as `api.spec.yaml` can be taken for a test, which is why the guess is printed.
-- **Left-out folders and flat repos:** `init` leaves the skill's `precedent` folder out of `code`, because it holds notes. No other folder is left out for being the skill's (settled 2026-12-27), because in someone else's repo it may be their code. With no code folder and other files at the top, `init` says those files aren't listed and that `code = ["."]` checks them, the README included (settled 2026-12-27), because a flat repo would otherwise pass `check` with its code unread. Cost: a file at the top beside a code folder still goes unsaid. In that advice, `init` also suggests `ignore` paths for whichever of `docs`, `examples` and `precedent` are present (settled 2026-12-28; An agent added the reason: `init` already leaves those folders out when listing code folders, so its advice matches what it does; cost, shown to the user: real citations in those folders aren't checked) and for the skill's folder when present (settled 2026-12-28; An agent added the reason: with `code = ["."]`, `check` reads the skill's own examples and fails). An agent added the detail: the skill folder is found by what it is rather than by one agent's path, as `skills/precedent` holding a `SKILL.md` git doesn't ignore and not reached through a link; that changes only the suggested `ignore` list, not `code`. An agent added the detail: with this advice, `init` offers to add no folder it left out, because the advice ignores it or `.` reads it, and the note on hidden folders says the latter. Cost: a copy hidden only by `.git/info/exclude` or the user's global ignore file, or that is its own git repo, isn't named and `check` then fails; another skill named `precedent` looks the same, so it is named too and its citations aren't checked.
-- **Git hook and beads files:** The only file precedent itself edits is an existing git hook, by adding a marked block. With no hook, it writes one; outside a git repo, it writes none and says so. A hook it can't change safely is left alone with instructions, because a broken hook stops every commit. An agent added the detail: when `init` sets beads up, `bd` also adds lines to `.git/info/exclude` (keeping its files out of git) and to `.git/config`. The hook lets a commit through when `precedent` isn't installed and says nothing was checked (confirmed 2026-12-28; reason approved with the plan: a missing tool shouldn't stop every commit; cost: with no CI, such a commit is never checked). It checks files on disk and says when changes aren't staged (settled 2026-12-26: local checks and CI catch what a commit leaves out; An agent added the detail: with no CI, only that note points at what a commit leaves out).
-- **Optional CI workflow (`--ci`):** CI is optional because some projects are local only, and only `init --ci` writes `.github/workflows/precedent.yml` (settled 2026-12-28). Approved with the plan: `--ci` works on the first run or later, in any git repo with or without a remote, for GitHub Actions only. It never writes over a file or through a link, and decides everything before its first write. It writes nothing when a workflow already runs `precedent check` (in a folder inside or outside a repo), seen as a non-comment line holding `precedent check` as whole words (cost: a check run through a script isn't seen, so a second workflow can be written). The job is called `precedent`, not `check` (An agent added the reason: other workflows use `check` too, and branch rules will hold the name). The workflow uses read-only access and full history, installs the version that wrote it, runs `check` without `--strict`, and targets `origin/HEAD`, else `main` or `master`, else the current branch. An agent added the detail: `origin/HEAD` counts only when that branch exists; `init` prints the branch and how to change it; an unusable branch name or no branch from git writes nothing (An agent added the reason: a guessed branch would leave pushes unchecked with nothing said); a trailing comment doesn't count and `#` inside quotes starts none, though not every quote is seen so a `#` after a space can hide a check later on the line (cost: a second workflow), and a line merely mentioning `precedent check` such as a step name counts; an unreadable workflow stops `--ci` too, and each refusal says what to do; `init` notes that CI is optional only where `--ci` would write a workflow; a source build before its release writes a workflow for a version nobody can download yet, so the job fails until that release is out.
-- **Guided setup by plain `precedent`:** Accepted in RFC 0009 (2026-12-30). Plain `precedent` offers setup in a repo that has none, because otherwise a newcomer sees only a command list and has to discover `init`, `skill install` and beads. In a terminal, it shows `init`'s own plan so the screen can't promise what `init` won't do, asks before writing (§27), and runs and names `init` and `skill install` (§24) so the person learns them. Its short ending (approved 2026-12-30) keeps the commands run, what was written, left alone and noted (including when no code folder was found), whether commits are checked yet, and a link to `docs/setup.md`. Without a terminal, it prints the same rows without offering `c` and writes nothing; every choice has a command, so an agent without a terminal is never asked.
+**What `init` writes**
+- `init` asks no questions (§21). Its only flags are `--tracker` (§14) and `--ci` (settled 2026-12-28).
+- It guesses the repo layout, writes `precedent.toml`, and prints what it wrote, what it left alone and what to do next. The file is meant to be read and corrected (§8).
+- It never replaces or deletes a file.
+- With no decisions file, it writes an empty one with no entry, which is not writing a decision (§7).
+- It edits no agent file. Instead, it ends with the addresses of the two lines for the agent file and of how to write a decision. An agent added the reason: most sessions never load the skill.
+- An agent added the detail: after the first run, those two addresses are printed only while the decisions file holds no entry.
 
-**Refused:** questions in `init`, or in any command but plain `precedent`, because they stop agents and scripts; printing the plan and asking nothing, which leaves a newcomer two commands to copy; a new line on what is set up each time plain `precedent` runs, which `status` already says and which would nag those who chose not to have beads; stopping when there is no decisions file; replacing a hook; editing an existing workflow file; writing a workflow without `--ci`; reading the end of a folder's name, which takes `latest` for tests; writing `code = ["."]` for the user; a list of file endings to find code at the top, which needs one for every language; checking a copy of what is staged, which was built and dropped because it was slow and could stop good commits such as with Git LFS or mise. The agent also refused holding 0.1 back until the CI job is built, because a job that installs precedent can't be tried until there is a release to install.
+**Test patterns beside code**
+- When `init` finds test files beside code, it lists a pattern for their names using the usual names in Go, JavaScript, TypeScript and Python.
+- Cost: a file such as `api.spec.yaml` can be taken for a test, which is why the guess is printed.
+
+**Folders it leaves out**
+- `init` leaves the skill's `precedent` folder out of `code`, because it holds notes.
+- Settled 2026-12-27: it leaves out no other folder for being the skill's, because in someone else's repo that folder may be their code.
+
+**A repo with no code folder**
+- Settled 2026-12-27: when files sit at the top with no code folder, `init` says they aren't listed and that `code = ["."]` checks them and the README too. Otherwise a flat repo would pass `check` with its code unread. Cost: a file at the top beside a code folder still goes unsaid.
+- Settled 2026-12-28: in that advice, `init` also suggests ignoring whichever of `docs`, `examples` and `precedent` are present. An agent added the reason: `init` already leaves them out when listing code folders, so the advice matches. Cost, shown to the user: real citations in those folders aren't checked.
+- Settled 2026-12-28: it also suggests ignoring the skill's folder when present. An agent added the reason: with `code = ["."]`, `check` reads the skill's own examples and fails.
+- An agent added the detail:
+  - The skill folder is found by what it is rather than by one agent's path: `skills/precedent` holding a `SKILL.md` git doesn't ignore, not reached through a link. That changes only the suggested `ignore` list, not `code`.
+  - With this advice, `init` offers to add no folder it left out, because the advice ignores it or `.` reads it, and the note on hidden folders says the latter.
+  - Cost: a copy hidden only by `.git/info/exclude` or the user's global ignore file, or that is its own git repo, isn't named and `check` fails. Another skill named `precedent` looks the same, so it is named too and its citations aren't checked.
+
+**The git hook**
+- The only file precedent itself edits is an existing git hook, by adding a marked block. With no hook, it writes one. Outside a git repo, it writes none and says so.
+- A hook it can't change safely is left alone with instructions, because a broken hook stops every commit.
+- An agent added the detail: when `init` sets beads up, `bd` also adds lines to `.git/info/exclude` (keeping its files out of git) and to `.git/config`.
+- Settled 2026-12-28 (reason approved with the plan): the hook lets a commit through when `precedent` isn't installed and says nothing was checked. A missing tool shouldn't stop every commit. Cost: with no CI, such a commit is never checked.
+- Settled 2026-12-26: the hook checks files on disk and says when changes aren't staged, because local checks and CI catch what a commit leaves out. An agent added the detail: with no CI, only that note points at what a commit leaves out.
+
+**Optional CI workflow (`--ci`)**
+- Settled 2026-12-28: CI is optional because some projects are local only, and only `init --ci` writes `.github/workflows/precedent.yml`.
+- Approved with the plan 2026-12-28:
+  - `--ci` works on the first run or later, in any git repo with or without a remote, for GitHub Actions only.
+  - It never writes over a file or through a link, and decides everything before its first write.
+  - It writes nothing when a workflow already runs `precedent check` (in a folder inside or outside a repo), seen as a non-comment line holding `precedent check` as whole words. Cost: a check run through a script isn't seen, so a second workflow can be written.
+  - The job is called `precedent`, not `check`. An agent added the reason: other workflows use `check` too, and branch rules will hold the name.
+  - The workflow uses read-only access and full history, installs the version that wrote it, and runs `check` without `--strict`.
+  - It targets the branch `origin/HEAD` names, else `main` or `master`, else the current branch.
+- An agent added the detail:
+  - `origin/HEAD` counts only when that branch exists, and `init` prints the chosen branch and how to change it.
+  - An unusable branch name or no branch from git writes nothing. An agent added the reason: a guessed branch would leave pushes unchecked with nothing said.
+  - A trailing comment doesn't count and `#` inside quotes starts none, though not every quote is seen so a `#` after a space can hide a check later on the line. Cost: a second workflow.
+  - A line that only mentions `precedent check`, such as a step name, also counts.
+  - An unreadable workflow stops `--ci` too, and each refusal says what to do.
+  - `init` says CI is optional only where `--ci` would write a workflow.
+  - A build made from source before its release writes a workflow for a version nobody can download yet, so the job fails until that release is out.
+
+**Guided setup by plain `precedent`**
+- Accepted in RFC 0009 (2026-12-30): plain `precedent` offers setup in a repo that has none. Otherwise a newcomer sees only a command list and has to discover `init`, `skill install` and beads.
+- In a terminal, it shows `init`'s own plan so the screen can't promise what `init` won't do, and asks before writing anything (§27).
+- It runs and names `init` and `skill install` (§24), so the person learns both commands.
+- Approved 2026-12-30: its short ending keeps the commands run, what was written, left alone and noted (including when no code folder was found), whether commits are checked yet, and a link to `docs/setup.md`.
+- Without a terminal, it prints the same rows without offering `c` and writes nothing. Every choice has a command, so an agent without a terminal is never asked.
+
+**Refused**
+- Questions in `init`, or in any command but plain `precedent`, because they stop agents and scripts.
+- Printing the plan and asking nothing, which leaves a newcomer two commands to copy.
+- A new line on what is set up each time plain `precedent` runs, which `status` already says and which would nag those who chose not to have beads.
+- Stopping when there is no decisions file.
+- Replacing a hook.
+- Editing an existing workflow file.
+- Writing a workflow without `--ci`.
+- Reading the end of a folder's name, which takes `latest` for tests.
+- Writing `code = ["."]` for the user.
+- A list of file endings to find code at the top, which needs one for every language.
+- Checking a copy of what is staged. It was built and dropped because it was slow and could stop good commits, such as with Git LFS or mise.
+- An agent also refused holding 0.1 back until the CI job is built, because a job that installs precedent can't be tried until there is a release to install.
 
 ## 24. The skill: **nine jobs, with one place for `skill install` and `npx skills add` for every other agent**
 
