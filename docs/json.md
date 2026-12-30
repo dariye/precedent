@@ -1,12 +1,10 @@
 # JSON output
 
-Two commands print JSON: `precedent status --json`, which the skill reads, and `precedent entries --json`, which gives tools outside the project the decisions and their text. No other command prints JSON.
+Two commands output JSON: `precedent status --json` (read by the skill) and `precedent entries --json` (for external tools).
 
-When either command can't run, it prints nothing on standard output, says why on standard error and exits with 2.
+When either command cannot run, it writes nothing to `stdout`, prints the error to `stderr`, and exits with 2.
 
 ## `precedent status --json`
-
-The same facts as `precedent status`, for a program to read.
 
 ### Example
 
@@ -64,34 +62,34 @@ The same facts as `precedent status`, for a program to read.
 
 ### Fields
 
-Decision and RFC numbers are strings, because a leading zero is part of the number. Every field is always there.
+Decision and RFC numbers are strings to preserve leading zeros. Every field is always present.
 
-| Field | What it holds |
+| Field | Value |
 | --- | --- |
-| `paths` | The paths as `precedent.toml` lists them. A key left out of that file is `null`. |
-| `paths.rules` | The rules file, or `null`. |
-| `paths.decisions` | The decisions file. |
-| `paths.rfcs` | The RFC folder, or `null`. |
-| `paths.code` | A list of code paths, or `null`. |
-| `paths.tests` | A list of test paths and file name patterns, or `null`. |
-| `paths.ignore` | A list of paths that aren't read, or `null`. |
-| `decisions` | How many decisions there are. A number used twice counts once. |
-| `rfcs` | One item for each RFC file, in file name order. Empty without an RFC folder. |
-| `rfcs[].number` | The four digits its file name starts with. |
-| `rfcs[].title` | Its first heading, or else its title in the index, or else its file name. |
-| `rfcs[].status` | `draft`, `accepted`, `refused`, or `unknown` when its Status line says none of these or the file can't be read. |
-| `rfcs[].decisions` | The decisions it names, in its header or its index row. |
-| `rfcs[].built` | What its `Built:` line says, or `null`. |
-| `accepted_not_built` | The numbers of accepted RFCs with no `Built:` line. |
-| `check` | What `precedent check` finds. |
-| `check.errors` | How many errors. Above 0, the other fields may be incomplete. |
-| `check.warnings` | How many warnings. |
+| `paths` | Paths from `precedent.toml`; omitted keys are `null`. |
+| `paths.rules` | Rules file path, or `null`. |
+| `paths.decisions` | Decisions file path. |
+| `paths.rfcs` | RFC folder path, or `null`. |
+| `paths.code` | List of code paths, or `null`. |
+| `paths.tests` | List of test paths and filename patterns, or `null`. |
+| `paths.ignore` | List of ignored paths, or `null`. |
+| `decisions` | Number of unique decision numbers. |
+| `rfcs` | One entry per RFC file, sorted by filename. Empty if `paths.rfcs` is `null`. |
+| `rfcs[].number` | Leading four digits of the filename. |
+| `rfcs[].title` | First heading, else index title, else filename. |
+| `rfcs[].status` | `draft`, `accepted`, `refused`, or `unknown` (missing/unrecognized Status line or unreadable file). |
+| `rfcs[].decisions` | Decision numbers named in the RFC header or index row. |
+| `rfcs[].built` | Value of the `Built:` line, or `null`. |
+| `accepted_not_built` | Numbers of accepted RFCs with no `Built:` line. |
+| `check` | Result counts from `precedent check`. |
+| `check.errors` | Error count. Above 0, other fields may be incomplete. |
+| `check.warnings` | Warning count. |
 
 ## `precedent entries --json`
 
-The decisions in the order of the decisions file. It reads only `precedent.toml` and the decisions file, without running `check`.
+Decisions in file order. Reads only `precedent.toml` and the decisions file without running `check`.
 
-Fields are only added here: none is renamed, removed or given another meaning.
+Compatibility: fields are only added, never renamed, removed, or repurposed.
 
 ### Example
 
@@ -141,28 +139,28 @@ Fields are only added here: none is renamed, removed or given another meaning.
 
 ### Fields
 
-Every field is always there. With no numbered entry in the file, `decisions` is `[]`.
+Every field is always present. When the file has no numbered entries, `decisions` is `[]`.
 
-| Field | What it holds |
+| Field | Value |
 | --- | --- |
-| `file` | The decisions file, relative to the folder `precedent.toml` is in, written as `paths.decisions` is in `status --json`. |
-| `decisions` | One item for each entry, in file order. A number used twice appears twice. |
-| `decisions[].number` | The digits in the heading, as a string. |
-| `decisions[].title` | The heading's text between the number and the first colon or em dash. |
-| `decisions[].choice` | The bold text in the heading after the colon or em dash, or `null` when it has none. |
-| `decisions[].date` | The first `YYYY-MM-DD` date in the entry, or `null` when it has none. |
-| `decisions[].line` | The 1-based line of the entry's heading. |
-| `decisions[].end_line` | The 1-based line of the entry's last line that isn't blank. |
-| `decisions[].text` | The entry from its heading to `end_line`, with trailing blank lines left out and `\n` line breaks. An entry ends at the next heading of level 1 or 2, including one inside a quote or a list. |
+| `file` | Decisions file path relative to `precedent.toml`'s folder (same format as `paths.decisions`). |
+| `decisions` | Entries in file order. Duplicate numbers appear twice. |
+| `decisions[].number` | Heading digits as a string. |
+| `decisions[].title` | Heading text between the number and the first colon or em dash. |
+| `decisions[].choice` | Bold text in the heading after the colon or em dash, or `null`. |
+| `decisions[].date` | First `YYYY-MM-DD` date in the entry, or `null`. |
+| `decisions[].line` | 1-based line number of the heading. |
+| `decisions[].end_line` | 1-based line number of the last non-blank line in the entry. |
+| `decisions[].text` | Entry text from `line` to `end_line` with `\n` line breaks, ending before the next level-1 or level-2 heading (including inside a quote or list). |
 
 ### Linking to a decision
 
-A number is a decision's address. It is never given to another decision, even after its entry is gone. Because entries are rewritten in place, a heading link can break when a title or choice changes, while the number stays the same.
+A decision number is its permanent address and is never reused, even after its entry is deleted. Heading anchors can break when a title or choice is rewritten in place, while the number stays the same.
 
-To link to an entry as it stood at one commit, put `file`, `line` and `end_line` together with that commit. When `precedent.toml` isn't at the top of the git repo, put its folder before `file`:
+To link to an entry at a specific commit, combine `file`, `line`, and `end_line` (prefixing `precedent.toml`'s folder if it is not at the repo root):
 
 ```text
 https://github.com/<owner>/<repo>/blob/<commit>/<file>#L<line>-L<end_line>
 ```
 
-On GitHub, a Markdown file needs `?plain=1` before the `#`, as in `https://github.com/<owner>/<repo>/blob/<commit>/<file>?plain=1#L<line>-L<end_line>`, so GitHub highlights the lines instead of rendering the page.
+On GitHub, add `?plain=1` before `#` (`.../<file>?plain=1#L<line>-L<end_line>`) to highlight lines in the raw markdown view.
