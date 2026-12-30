@@ -80,19 +80,23 @@ fn piped(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Ran {
     ran(command.output().unwrap())
 }
 
-fn script_command(args: &[&str]) -> Command {
+fn script_command_for(program: &str, args: &[&str]) -> Command {
     let mut command = Command::new(script_bin());
     if cfg!(target_os = "macos") {
-        command.args(["-q", "/dev/null", BIN]).args(args);
+        command.args(["-q", "/dev/null", program]).args(args);
     } else {
         let quoted = |word: &str| format!("'{}'", word.replace('\'', r"'\''"));
-        let line: Vec<String> = std::iter::once(BIN)
+        let line: Vec<String> = std::iter::once(program)
             .chain(args.iter().copied())
             .map(quoted)
             .collect();
         command.args(["-qec", &line.join(" "), "/dev/null"]);
     }
     command
+}
+
+fn script_command(args: &[&str]) -> Command {
+    script_command_for(BIN, args)
 }
 
 fn clean_pty_text(raw: &str) -> String {
@@ -121,9 +125,11 @@ fn terminal(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> (Option<i32>, St
 
 /// Runs `precedent` in a pseudo-terminal through `script`, waiting for each substring in `steps`
 /// before sending its bytes, with a strict time limit so a stuck prompt never hangs the suite.
-fn terminal_interactive(
+fn terminal_interactive_with(
     cwd: &Path,
     extra_bin: Option<&Path>,
+    env: &[(&str, &str)],
+    mut command: Command,
     steps: &[(&str, &[u8])],
 ) -> (Option<i32>, Option<i32>, String) {
     let tools = pinned_tools();
@@ -131,8 +137,7 @@ fn terminal_interactive(
         Some(extra) => std::env::join_paths([extra, tools.path()]).unwrap(),
         None => tools.path().as_os_str().to_os_string(),
     };
-    let mut command = script_command(&[]);
-    clean(&mut command, cwd, tools.path(), &[]);
+    clean(&mut command, cwd, tools.path(), env);
     command
         .env("PATH", path)
         .stdin(Stdio::piped())
@@ -211,6 +216,14 @@ fn terminal_interactive(
     }
     let shown = clean_pty_text(&String::from_utf8_lossy(&captured));
     (status.code(), status.signal(), shown)
+}
+
+fn terminal_interactive(
+    cwd: &Path,
+    extra_bin: Option<&Path>,
+    steps: &[(&str, &[u8])],
+) -> (Option<i32>, Option<i32>, String) {
+    terminal_interactive_with(cwd, extra_bin, &[], script_command(&[]), steps)
 }
 
 fn plain(text: &str) -> String {
@@ -530,7 +543,7 @@ fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
     fs::write(&bd, "#!/bin/sh\nmkdir .beads\n").unwrap();
     fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
     let (code, signal, shown) =
-        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"\n")]);
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"\n")]);
     assert_eq!((code, signal), (Some(0), None), "{shown}");
     assert!(
         shown.contains('\u{1b}'),
@@ -555,7 +568,7 @@ fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
         &repo,
         Some(&stub),
         &[
-            ("n to leave: ", b"c\n"),
+            ("n to cancel: ", b"c\n"),
             ("Track open work with beads? [Y/n] ", b"n\n"),
             (
                 "Add a GitHub Actions workflow that runs the check? [y/N] ",
@@ -577,10 +590,10 @@ fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
         "{shown}"
     );
 
-    // 3. `n` leaves without writing anything.
+    // 3. `n` cancels without writing anything.
     let (_t, repo, stub) = fresh_git_repo("pty-leave");
     let (code, signal, shown) =
-        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"n\n")]);
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"n\n")]);
     assert_eq!((code, signal), (Some(0), None), "{shown}");
     assert!(!repo.join("precedent.toml").exists(), "{shown}");
     assert!(!repo.join("DECISIONS.md").exists(), "{shown}");
@@ -589,7 +602,7 @@ fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
     // 4. Ctrl-C at the prompt ends by signal and writes nothing.
     let (_t, repo, stub) = fresh_git_repo("pty-ctrlc");
     let (code, signal, shown) =
-        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"\x03")]);
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"\x03")]);
     assert!(
         matches!((code, signal), (Some(2 | 130), _) | (_, Some(2))),
         "unexpected Ctrl-C status ({code:?}, {signal:?}):\n{shown}"
@@ -635,8 +648,8 @@ fn ctrl_c_during_slow_brew_in_real_terminal_leaves_repo_whole_and_stops_brew() {
         &repo,
         Some(&stub),
         &[
-            ("n to leave: ", b"\n"),
-            ("for all your repos. [Y/n] ", b"\n"),
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"\n"),
             ("brew-running", b"\x03"),
         ],
     );
@@ -672,4 +685,168 @@ fn ctrl_c_during_slow_brew_in_real_terminal_leaves_repo_whole_and_stops_brew() {
         std::thread::sleep(Duration::from_millis(20));
     }
     panic!("stand-in brew pid {pid} is still running after Ctrl-C");
+}
+
+#[test]
+fn typing_ahead_in_a_real_terminal_does_not_answer_the_brew_question() {
+    // 1. Two Enters sent at once at the first prompt: the second Enter is dropped before the brew
+    // question is printed, so setup waits at the brew question and a subsequent `n` leaves brew
+    // untouched.
+    let (t, repo, stub) = fresh_git_repo("pty-typeahead-at-prompt");
+    let ran_brew = t.path().join("brew-ran");
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!("#!/bin/sh\necho ran > '{}'\nexit 0\n", ran_brew.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n\n"),
+            ("(brew install beads) [Y/n] ", b"n\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(
+        !ran_brew.exists(),
+        "type-ahead answered brew question:\n{shown}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(!repo.join(".beads").exists(), "{shown}");
+
+    // 2. Two Enters sent before anything is printed at all: both are dropped before the first
+    // prompt, so setup still waits for an explicit answer at the first prompt and then at brew.
+    let (t, repo, stub) = fresh_git_repo("pty-typeahead-early");
+    let ran_brew = t.path().join("brew-ran");
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!("#!/bin/sh\necho ran > '{}'\nexit 0\n", ran_brew.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("", b"\n\n"),
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"n\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(
+        !ran_brew.exists(),
+        "early type-ahead answered brew question:\n{shown}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+}
+
+#[test]
+fn real_terminal_checks_ci_dumb_term_piped_stdout_brew_args_and_brew_signal() {
+    // 1. In a real PTY with `CI` set (non-empty or empty) or `TERM=dumb`, plain `precedent` in an
+    // uninitialized repo exits 2 immediately without waiting and writes nothing.
+    for (tag, env) in [
+        ("pty-ci-true", &[("CI", "true")][..]),
+        ("pty-ci-empty", &[("CI", "")][..]),
+        ("pty-term-dumb", &[("TERM", "dumb")][..]),
+    ] {
+        let (_t, repo, stub) = fresh_git_repo(tag);
+        let (code, signal, shown) =
+            terminal_interactive_with(&repo, Some(&stub), env, script_command(&[]), &[]);
+        assert_eq!((code, signal), (Some(2), None), "{tag}:\n{shown}");
+        assert!(
+            plain(&shown).contains("There is no terminal here to ask in, so nothing was written."),
+            "{tag}:\n{shown}"
+        );
+        assert!(!repo.join("precedent.toml").exists(), "{tag}");
+    }
+
+    // 2. Real PTY on stdin and stderr, with stdout redirected to a file (not a terminal):
+    // plain `precedent` exits 2 immediately without waiting and writes nothing.
+    let (t, repo, stub) = fresh_git_repo("pty-piped-stdout");
+    let out_file = t.path().join("stdout.txt");
+    let sh = find_tool("sh");
+    let wrap = script_command_for(
+        sh.to_str().unwrap(),
+        &[
+            "-c",
+            "exec \"$1\" > \"$2\"",
+            "sh",
+            BIN,
+            out_file.to_str().unwrap(),
+        ],
+    );
+    let (code, signal, shown) = terminal_interactive_with(&repo, Some(&stub), &[], wrap, &[]);
+    assert_eq!((code, signal), (Some(2), None), "{shown}");
+    assert!(
+        plain(&shown).contains("There is no terminal here to ask in, so nothing was written."),
+        "{shown}"
+    );
+    assert_eq!(fs::read_to_string(&out_file).unwrap(), "");
+    assert!(!repo.join("precedent.toml").exists());
+
+    // 3. Real PTY running `guide::run()` passes exact `install beads` arguments to `brew`.
+    let (t, repo, stub) = fresh_git_repo("pty-brew-args");
+    let calls = t.path().join("brew.calls");
+    let bd = stub.join("bd");
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!(
+            "#!/bin/sh\nprintf 'argc=%d 1=%s 2=%s 3=%s\\n' \"$#\" \"$1\" \"$2\" \"${{3-}}\" > '{}'\nprintf '#!/bin/sh\\nmkdir .beads\\n' > '{}'\n/bin/chmod +x '{}'\n",
+            calls.display(),
+            bd.display(),
+            bd.display(),
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"y\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert_eq!(
+        fs::read_to_string(&calls).unwrap(),
+        "argc=2 1=install 2=beads 3=\n"
+    );
+    assert!(
+        plain(&shown).contains("Setting up beads, which takes a few seconds."),
+        "{shown}"
+    );
+    assert!(repo.join(".beads").is_dir(), "{shown}");
+
+    // 4. Real PTY where `brew` terminates itself by signal (`SIGTERM`): `precedent` propagates
+    // the signal exit instead of returning exit code 1.
+    let (_t, repo, stub) = fresh_git_repo("pty-brew-self-signal");
+    let brew = stub.join("brew");
+    fs::write(&brew, "#!/bin/sh\nkill -TERM $$\n").unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"y\n"),
+        ],
+    );
+    assert!(
+        matches!((code, signal), (Some(15 | 143), _) | (_, Some(15))),
+        "expected SIGTERM exit, got ({code:?}, {signal:?}):\n{shown}"
+    );
+    assert_ne!(code, Some(1), "{shown}");
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(!repo.join(".beads").exists(), "{shown}");
 }

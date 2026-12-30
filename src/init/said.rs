@@ -21,6 +21,12 @@ pub struct Said {
     pub notes: Vec<String>,
     /// What to do now, in order.
     pub next: Vec<String>,
+    /// Facts guided setup uses to build its shorter ending.
+    pub commits_checked: bool,
+    pub guide_hook_next: Vec<String>,
+    pub new_workflow: bool,
+    pub decisions_path: String,
+    pub bd_unfinished: bool,
     pub unchanged: bool,
     pub err: String,
     pub code: u8,

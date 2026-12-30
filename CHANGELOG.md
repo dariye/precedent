@@ -2,13 +2,13 @@
 
 ## 0.3.0
 
-Released 2026-12-31.
+Released 2026-12-30.
 
-- On a repo's first setup, `precedent init` now sets up beads by default when `bd` is installed, so `precedent impact` can list open work out of the box. `precedent init --tracker none` leaves beads out, `precedent init --tracker beads` asks for it (`--beads` still works), and a later `precedent init` with no flag still changes nothing more. `bd` is stopped if it takes longer than 30 seconds, and when it fails on a plain `precedent init` a note says so and the exit code stays 0.
-- Plain `precedent` in a terminal, at the top of a git repo with no `precedent.toml`, now shows what setup would write and offers guided setup (`Enter` to set up, `c` to choose, `n` to leave), running `precedent init` and, when `~/.claude` is present with no precedent skill yet, `precedent skill install`. Without a terminal it prints the same plan and the commands to run, writes nothing and exits with 2.
-- When `bd` isn't installed and Homebrew is on `PATH`, guided setup in a terminal asks a separate yes/no question before running `brew install beads`. `precedent` itself still opens no network connection, and nothing without a terminal can start `brew`.
-- The report after setting up beads, and [Set up](docs/setup.md#undo-it), now say how to remove beads from a repo.
-- The skill tells agents to run `precedent init` rather than plain `precedent`, and explains `init`'s beads default and `--tracker none` before asking to run it.
+- On a repo's first setup, `precedent init` now sets up beads by default when `bd` is installed, so `precedent impact` can list open work right away. `--tracker none` leaves beads out, `--tracker beads` (or `--beads`) asks for it and a later `precedent init` with no flag changes nothing more. `bd` is stopped after 30 seconds; if it fails on a plain `precedent init`, a note says so and the exit code stays 0.
+- Plain `precedent` in a terminal at the top of a git repo with no `precedent.toml` now shows what setup will add and offers guided setup (`Enter` to set up, `c` to choose, `n` to cancel), running `precedent init` and, when `~/.claude` exists with no precedent skill yet, `precedent skill install`. Without a terminal it prints the plan and direct commands, writes nothing and exits with 2.
+- When `bd` isn't installed and Homebrew is on `PATH`, guided setup in a terminal asks a separate yes/no question before running `brew install beads`. `precedent` opens no network connection of its own, and nothing without a terminal can start `brew`.
+- Setup output and [Setup](docs/setup.md#undo-it) now say how to remove beads from a repo.
+- The skill tells agents to run `precedent init` instead of plain `precedent`, and explains `init`'s beads default and `--tracker none` before asking to run it.
 - The skill now tells agents to write decisions plain and direct, saying what was chosen, why and what was refused once, without circular reasons, reassurance, slogans or praise.
 
 ## 0.2.0

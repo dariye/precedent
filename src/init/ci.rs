@@ -25,9 +25,10 @@ pub enum Plan {
 
 impl Plan {
     /// One-line summary for the setup preview screen.
-    pub fn preview(&self) -> String {
+    pub fn preview(&self, offer_choose: bool) -> String {
         match self {
-            Plan::Write { .. } => "left out, it is optional".to_string(),
+            Plan::Write { .. } if offer_choose => "off, press c to add it".to_string(),
+            Plan::Write { .. } => "off".to_string(),
             Plan::Leave(why) => {
                 if let Some(before) =
                     why.strip_suffix(" already runs precedent check, so no workflow was written.")

@@ -308,6 +308,7 @@ dependencies = [
  "anstyle",
  "clap",
  "ignore",
+ "libc",
  "pulldown-cmark",
  "regex",
  "serde",

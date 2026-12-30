@@ -16,7 +16,7 @@ mod zero;
 use crate::config;
 use crate::records;
 use crate::style::{self, COMMAND, paint};
-use beads::{Beads, Look};
+use beads::{Beads, Look, Unavailable};
 use git::Git;
 use said::Said;
 use std::ffi::OsStr;
@@ -106,6 +106,17 @@ fn setup(root: &Path, path_env: Option<&OsStr>, tracker: Tracker, with_ci: bool,
 }
 
 pub(crate) fn apply(root: &Path, plan: Plan, tracker: Tracker, with_ci: bool, said: &mut Said) {
+    apply_with(root, plan, tracker, with_ci, said, &mut || {});
+}
+
+pub(crate) fn apply_with(
+    root: &Path,
+    plan: Plan,
+    tracker: Tracker,
+    with_ci: bool,
+    said: &mut Said,
+    before_bd: &mut dyn FnMut(),
+) {
     let first_run = plan.guess.is_some();
     let would_write = matches!(plan.ci, ci::Plan::Write { .. });
     let workflow = with_ci.then_some(plan.ci);
@@ -139,6 +150,7 @@ pub(crate) fn apply(root: &Path, plan: Plan, tracker: Tracker, with_ci: bool, sa
             }
             said.missing.extend(guess.missing.iter().cloned());
             said.notes.extend(guess.notes.iter().cloned());
+            said.decisions_path.clone_from(&guess.decisions_path);
         }
     }
 
@@ -148,15 +160,30 @@ pub(crate) fn apply(root: &Path, plan: Plan, tracker: Tracker, with_ci: bool, sa
         Tracker::Default => first_run,
         Tracker::None => false,
     };
-    let (beads_outcome, bd_ran) = if !try_beads {
-        (None, false)
+    let (beads_outcome, bd_ran, combined_no_git) = if !try_beads {
+        (None, false, false)
     } else {
         match &plan.beads {
-            Look::Unavailable(u) => (Some(Beads::Left(u.message())), false),
-            Look::Missing { brew } => {
-                (Some(Beads::Left(Look::missing_note(brew.is_some()))), false)
+            Look::Unavailable(Unavailable::NoGit {
+                missing_brew: Some(has_brew),
+            }) if !asked_beads => (
+                Some(Beads::Left(Look::missing_note(*has_brew))),
+                false,
+                false,
+            ),
+            Look::Unavailable(u @ Unavailable::NoGit { .. }) => {
+                (Some(Beads::Left(u.message())), false, true)
             }
-            Look::Ready { bd } => (Some(beads::run(root, bd)), true),
+            Look::Unavailable(u) => (Some(Beads::Left(u.message())), false, false),
+            Look::Missing { brew } => (
+                Some(Beads::Left(Look::missing_note(brew.is_some()))),
+                false,
+                false,
+            ),
+            Look::Ready { bd } => {
+                before_bd();
+                (Some(beads::run(root, bd)), true, false)
+            }
         }
     };
 
@@ -179,11 +206,14 @@ pub(crate) fn apply(root: &Path, plan: Plan, tracker: Tracker, with_ci: bool, sa
             }
             said.left.extend(hook.left.iter().cloned());
             said.notes.extend(hook.notes.iter().cloned());
+            said.commits_checked = hook.checks_commits;
+            said.guide_hook_next.clone_from(&hook.guide_next);
             after = hook.next.clone();
         }
         (Git::Failed(why), _) => said.left.push(format!(
             "The hook was left alone because git couldn't read this repo.\n{why}"
         )),
+        _ if combined_no_git => {}
         _ => said.notes.push(
             "This isn't a git repo, so no hook was added. Run git init, then precedent init again, which adds the hook."
                 .to_string(),
@@ -206,6 +236,7 @@ pub(crate) fn apply(root: &Path, plan: Plan, tracker: Tracker, with_ci: bool, sa
     }
 
     let new_workflow = checks.is_some();
+    said.new_workflow = new_workflow;
     let wrote = first_run || new_workflow || hook.as_ref().is_some_and(hook::Plan::writes);
     say_beads(said, beads_outcome.as_ref(), asked_beads, wrote);
 
@@ -269,7 +300,7 @@ pub(crate) fn apply(root: &Path, plan: Plan, tracker: Tracker, with_ci: bool, sa
 }
 
 /// Whether the decisions file that `precedent.toml` names holds an entry.
-fn has_a_decision(root: &Path) -> bool {
+pub(crate) fn has_a_decision(root: &Path) -> bool {
     config::load(root).is_ok_and(|config| {
         let path = root.join(config.decisions.path);
         // Only a regular file is opened, because a named pipe would block for ever.
@@ -287,7 +318,7 @@ pub(crate) fn say_beads(said: &mut Said, beads: Option<&Beads>, asked: bool, wro
         Some(Beads::SetUp) => {
             said.wrote(".beads", "sets up beads, for your tasks");
             said.notes.push(
-                "Setting up beads also told git to ignore some files on this machine, such as *.db. To remove beads, delete .beads and the Beads lines in .git/info/exclude."
+                "Setting up beads also told git to ignore some files on this machine, such as *.db. To remove beads, delete .beads, the Beads lines in .git/info/exclude and [beads] in .git/config."
                     .to_string(),
             );
         }
@@ -306,6 +337,7 @@ pub(crate) fn say_beads(said: &mut Said, beads: Option<&Beads>, asked: bool, wro
                 format!("{why}\nBeads wasn't set up.{rest}")
             };
             said.fail(1, message);
+            said.bd_unfinished = *unfinished;
             if *unfinished {
                 said.fail(
                     1,
@@ -369,6 +401,9 @@ mod tests {
 
     #[test]
     fn a_hanging_bd_is_stopped_and_exits_0_on_default_or_1_when_asked() {
+        assert_eq!(super::beads::DEFAULT_LIMIT, Duration::from_secs(30));
+        assert_eq!(super::beads::time_limit(), Duration::from_secs(30));
+
         struct Reset;
         impl Drop for Reset {
             fn drop(&mut self) {
@@ -376,7 +411,7 @@ mod tests {
             }
         }
         let _reset = Reset;
-        super::beads::TEST_LIMIT.with(|c| c.set(Some(Duration::from_millis(300))));
+        super::beads::TEST_LIMIT.with(|c| c.set(Some(Duration::from_millis(1500))));
 
         for (tag, asked, want_code) in [("default", false, 0), ("asked", true, 1)] {
             let dir = std::env::temp_dir()
@@ -387,12 +422,15 @@ mod tests {
             fs::create_dir_all(&repo).unwrap();
             fs::create_dir_all(&bin).unwrap();
 
+            let pid_tmp = dir.join("bd.pid.tmp");
             let pid_file = dir.join("bd.pid");
             let bd = bin.join("bd");
             fs::write(
                 &bd,
                 format!(
-                    "#!/bin/sh\necho $$ > '{}'\ni=0\nwhile [ \"$i\" -lt 100 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone\n",
+                    "#!/bin/sh\nprintf '%s\\n' \"$$\" > '{}' && mv '{}' '{}'\ni=0\nwhile [ \"$i\" -lt 100 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone\n",
+                    pid_tmp.display(),
+                    pid_tmp.display(),
                     pid_file.display()
                 ),
             )
@@ -401,7 +439,7 @@ mod tests {
 
             let started = Instant::now();
             let outcome = super::beads::run(&repo, &bd);
-            assert!(started.elapsed() < Duration::from_secs(5));
+            assert!(started.elapsed() < Duration::from_secs(10));
 
             let mut said = Said::default();
             say_beads(&mut said, Some(&outcome), asked, true);

@@ -323,11 +323,11 @@ To show a badge in your README, replace `OWNER/REPO`:
 - **During first setup:** `precedent` in a terminal offers to set up beads in the main checkout, and asks before running `brew install beads` when `bd` isn't installed yet and Homebrew is available. `precedent init` sets up beads on the first run in the main checkout when `bd` is already installed, keeping `.beads` out of git.
 - **Skip beads:** run `precedent init --tracker none`.
 - **Add beads later:** install `bd`, then run `precedent init --tracker beads` (`--beads` also works).
-- **Remove beads:** delete `.beads` and remove the Beads lines from `.git/info/exclude`.
+- **Remove beads:** delete `.beads`, the Beads lines in `.git/info/exclude` and `[beads]` in `.git/config`.
 
 ## Undo it
 
-To undo setup, delete `precedent.toml` and remove the block marked `precedent` from `.git/hooks/pre-commit`. Delete `DECISIONS.md` too if `init` created it, and `.github/workflows/precedent.yml` if `init --ci` created it. If beads was set up, delete `.beads` and the Beads lines in `.git/info/exclude`.
+To undo setup, delete `precedent.toml` and remove the block marked `precedent` from `.git/hooks/pre-commit`. Delete `DECISIONS.md` too if `init` created it, and `.github/workflows/precedent.yml` if `init --ci` created it. If beads was set up, delete `.beads`, the Beads lines in `.git/info/exclude` and `[beads]` in `.git/config`.
 
 ## Pin the version
 

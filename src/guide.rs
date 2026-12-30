@@ -33,9 +33,17 @@ pub fn is_terminal(
     stdin_tty && stdout_tty && term != Some(OsStr::new("dumb")) && ci.is_none()
 }
 
+/// Builds the `brew install beads` command (§7), shared by the binary and the tests.
+pub fn brew_command(brew: &Path) -> Command {
+    let mut cmd = Command::new(brew);
+    cmd.args(["install", "beads"]);
+    cmd
+}
+
 trait Sink {
     fn out(&mut self, text: &str) -> io::Result<()>;
     fn err(&mut self, text: &str) -> io::Result<()>;
+    fn drop_waiting_input(&mut self) {}
 }
 
 struct RealSink;
@@ -51,6 +59,15 @@ impl Sink for RealSink {
         let mut err = io::stderr().lock();
         style::write(&mut err, text)?;
         err.flush()
+    }
+
+    fn drop_waiting_input(&mut self) {
+        // Drop any typed-ahead lines waiting in the terminal queue before printing a question (§7).
+        // SAFETY: `tcflush` on file descriptor 0 only discards unread terminal input if fd 0 is a
+        // tty, and returns `-1` harmlessly otherwise.
+        unsafe {
+            let _ = libc::tcflush(libc::STDIN_FILENO, libc::TCIFLUSH);
+        }
     }
 }
 
@@ -106,8 +123,7 @@ pub fn run() -> ExitCode {
     let mut stdin = io::stdin().lock();
     let outcome = guide(&root, &mut stdin, &mut sink, &env, &mut |brew| {
         // Separate arguments, no shell, the terminal's own streams and the person's environment (§7).
-        Command::new(brew)
-            .args(["install", "beads"])
+        brew_command(brew)
             .stdin(Stdio::inherit())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
@@ -116,12 +132,12 @@ pub fn run() -> ExitCode {
     match outcome {
         Outcome::Code(code) => ExitCode::from(code),
         Outcome::Signal(sig) => {
-            let _ = Command::new("/bin/kill")
-                .args([&format!("-{sig}"), &std::process::id().to_string()])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            // SAFETY: restoring default disposition and raising `sig` ends the process by that
+            // signal, as if `sig` had terminated it directly.
+            unsafe {
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+            }
             ExitCode::from(128u8.saturating_add(u8::try_from(sig).unwrap_or(2)))
         }
     }
@@ -139,15 +155,14 @@ pub fn run_with(
     path_env: Option<&OsStr>,
 ) -> u8 {
     let env = Env {
-        terminal,
+        terminal: is_terminal(terminal, terminal, None, None),
         home,
         path: path_env,
     };
     let mut sink = PlainSink { out, err };
     let outcome = guide(root, input, &mut sink, &env, &mut |brew| {
-        let mut cmd = Command::new(brew);
-        cmd.args(["install", "beads"])
-            .current_dir(root)
+        let mut cmd = brew_command(brew);
+        cmd.current_dir(root)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -201,11 +216,12 @@ fn ask_first(
     can_choose: bool,
 ) -> Prompted<FirstAnswer> {
     let prompt = if can_choose {
-        "Press Enter to set up, c to choose, n to leave: "
+        "Enter to set up, c to choose, n to cancel: "
     } else {
-        "Press Enter to set up, n to leave: "
+        "Enter to set up, n to cancel: "
     };
     for attempt in 0..3 {
+        sink.drop_waiting_input();
         let _ = sink.out(prompt);
         match read_one_line(input) {
             Ok(None) => {
@@ -232,6 +248,7 @@ fn ask_yes_no(
     default: bool,
 ) -> Prompted<bool> {
     for attempt in 0..3 {
+        sink.drop_waiting_input();
         let _ = sink.out(question);
         match read_one_line(input) {
             Ok(None) => {
@@ -256,18 +273,17 @@ fn beads_row(beads: &BeadsLook) -> (char, &'static str, String) {
         BeadsLook::Ready { .. } => (
             '+',
             "beads",
-            "a task list for your agents, in .beads, kept out of git".to_string(),
+            "a to-do list your agents share on this machine".to_string(),
         ),
         BeadsLook::Missing { brew: Some(_) } => (
             '?',
             "beads",
-            "a task list for your agents. Not installed yet: brew install beads".to_string(),
+            "a to-do list your agents share on this machine (not installed yet)".to_string(),
         ),
         BeadsLook::Missing { brew: None } => (
             '-',
             "beads",
-            "a task list for your agents. Not installed yet: https://github.com/gastownhall/beads"
-                .to_string(),
+            "not installed yet: https://github.com/gastownhall/beads".to_string(),
         ),
         BeadsLook::Unavailable(Unavailable::Already) => {
             ('-', "beads", "already set up, left as it is".to_string())
@@ -282,7 +298,7 @@ fn beads_row(beads: &BeadsLook) -> (char, &'static str, String) {
             "beads",
             "left out, this repo has no main checkout".to_string(),
         ),
-        BeadsLook::Unavailable(Unavailable::NoGit | Unavailable::GitFailed) => (
+        BeadsLook::Unavailable(Unavailable::NoGit { .. } | Unavailable::GitFailed) => (
             '-',
             "beads",
             "left out, git couldn't read this repo".to_string(),
@@ -290,7 +306,7 @@ fn beads_row(beads: &BeadsLook) -> (char, &'static str, String) {
     }
 }
 
-fn render_preview(plan: &init::Plan, skill_look: SkillLook) -> Option<String> {
+fn render_preview(plan: &init::Plan, skill_look: SkillLook, terminal: bool) -> Option<String> {
     let guess = plan.guess.as_ref()?;
     let mut rows: Vec<(char, String, String)> = Vec::new();
     rows.push((
@@ -311,11 +327,11 @@ fn render_preview(plan: &init::Plan, skill_look: SkillLook) -> Option<String> {
     if skill_look == SkillLook::NothingThere {
         rows.push((
             '+',
-            "the skill".to_string(),
-            "for Claude Code, in ~/.claude/skills/precedent".to_string(),
+            "Claude Code skill".to_string(),
+            "helps Claude write and follow decisions".to_string(),
         ));
     }
-    rows.push(('-', "CI".to_string(), plan.ci.preview()));
+    rows.push(('-', "GitHub check".to_string(), plan.ci.preview(terminal)));
 
     let width = rows
         .iter()
@@ -324,11 +340,7 @@ fn render_preview(plan: &init::Plan, skill_look: SkillLook) -> Option<String> {
         .max()
         .unwrap_or(0);
 
-    let mut text = format!(
-        "{} {}\nKeeps your code and the decisions behind it in step.\n\nThis repo isn't set up. Setup would do this, and replace nothing:\n\n",
-        paint(HEADING, "precedent"),
-        paint(QUIET, env!("CARGO_PKG_VERSION"))
-    );
+    let mut text = format!("{}\n\n", paint(HEADING, "Set up precedent in this repo?"));
     for (mark, name, what) in &rows {
         let painted_mark = match mark {
             '+' => paint(GOOD, "+"),
@@ -337,10 +349,9 @@ fn render_preview(plan: &init::Plan, skill_look: SkillLook) -> Option<String> {
         };
         text.push_str(&format!("  {painted_mark} {name:width$}  {what}\n"));
     }
-    text.push_str(&format!(
-        "\nBeads is optional. With it, agents keep open work in one place on this\nmachine, and {} lists the work a changed decision affects.\n",
-        paint(COMMAND, "precedent impact")
-    ));
+    text.push_str(
+        "\nFiles you already have won't be replaced.\nWith beads, precedent can show which open tasks a changed decision affects.\n",
+    );
     Some(text)
 }
 
@@ -355,12 +366,116 @@ fn non_terminal_footer() -> String {
     )
 }
 
-fn insert_skill_step(next: &mut Vec<String>, step: String) {
-    let pos = next
-        .iter()
-        .position(|s| s.starts_with("Add the two lines at "))
-        .unwrap_or(next.len());
-    next.insert(pos, step);
+fn say_starting_bd(sink: &mut dyn Sink) {
+    let _ = sink.out(&format!(
+        "\nSetting up beads, which takes a few seconds. If you stop it, delete .beads, then run {}.\n",
+        paint(COMMAND, "precedent init --tracker beads")
+    ));
+}
+
+/// Keeps `Wrote`, `Left alone` and single-line `Note` items (including any missing code folder),
+/// dropping `Not found` and `init`'s own `Next` list in favour of guided setup's ending.
+fn prepare_guide_report(said: &mut Said) {
+    let mut code_note = None;
+    for (name, hint) in std::mem::take(&mut said.missing) {
+        if name == "a code folder" {
+            let line = if hint == "add it to precedent.toml when you have it" {
+                "No code folder found yet; add one to precedent.toml when you have it.".to_string()
+            } else {
+                format!("No code folder found: {hint}.")
+            };
+            code_note = Some(line);
+        }
+    }
+    if let Some(line) = code_note {
+        said.notes.insert(0, line);
+    }
+    for note in &mut said.notes {
+        *note = note.lines().map(str::trim).collect::<Vec<_>>().join(" ");
+    }
+    said.next.clear();
+}
+
+fn has_working_skill(home: Option<&OsStr>) -> bool {
+    home.is_some_and(|h| {
+        fs::metadata(Path::new(h).join(".claude/skills/precedent/SKILL.md"))
+            .is_ok_and(|m| m.is_file())
+    })
+}
+
+fn render_ending(
+    root: &Path,
+    home: Option<&OsStr>,
+    said: &Said,
+    fix_step: Option<String>,
+) -> String {
+    let status = if said.commits_checked {
+        "precedent is set up."
+    } else {
+        "precedent is set up, but commits aren't checked yet."
+    };
+
+    let mut steps = Vec::new();
+    if let Some(fix) = fix_step {
+        steps.push(fix);
+    }
+    steps.extend(said.guide_hook_next.iter().cloned());
+    steps.push("Check that precedent.toml looks right.".to_string());
+    if said.new_workflow {
+        let decisions = if said.decisions_path.is_empty() {
+            "DECISIONS.md"
+        } else {
+            &said.decisions_path
+        };
+        steps.push(format!(
+            "Commit precedent.toml, {decisions} and {}.",
+            ci::PATH
+        ));
+    }
+
+    let which = if init::has_a_decision(root) {
+        "a decision"
+    } else {
+        "your first decision"
+    };
+    if has_working_skill(home) {
+        steps.push(format!(
+            "Open Claude Code and type {} to write {which}.",
+            paint(COMMAND, "/precedent")
+        ));
+    } else {
+        steps.push(format!(
+            "Write {which}: https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it"
+        ));
+    }
+
+    let mut out = format!("\n{status}\n\n{}\n", paint(HEADING, "Next"));
+    for (i, step) in steps.iter().enumerate() {
+        out.push_str(&format!("  {}. {step}\n", i + 1));
+    }
+    out.push_str(
+        "\nOther agents, GitHub checks and more: https://github.com/dariye/precedent/blob/main/docs/setup.md\n",
+    );
+    out
+}
+
+fn stop_on_prompt_failure<T>(prompted: Prompted<T>, sink: &mut dyn Sink) -> Result<T, Outcome> {
+    match prompted {
+        Prompted::Answered(v) => Ok(v),
+        Prompted::Eof => Err(Outcome::Code(0)),
+        Prompted::NotUnderstood => {
+            let _ =
+                sink.err("precedent: didn't understand three answers, so nothing was written.\n");
+            Err(Outcome::Code(2))
+        }
+        Prompted::ReadError(e) => {
+            let _ = sink.err(&format!(
+                "precedent: couldn't read your answer ({}), so nothing was written.\n",
+                e.kind()
+            ));
+            Err(Outcome::Code(2))
+        }
+    }
 }
 
 fn guide(
@@ -423,7 +538,7 @@ fn guide(
         }
     };
     let initial_skill = skill::look(home);
-    let Some(preview) = render_preview(&initial_plan, initial_skill) else {
+    let Some(preview) = render_preview(&initial_plan, initial_skill, terminal) else {
         let _ = sink.err(&start::screen());
         return Outcome::Code(2);
     };
@@ -433,9 +548,7 @@ fn guide(
         return Outcome::Code(2);
     }
 
-    let _ = sink.out(&format!(
-        "{preview}\nNothing is written until you answer.\n"
-    ));
+    let _ = sink.out(&format!("{preview}\n"));
 
     let beads_applicable = matches!(
         initial_plan.beads,
@@ -445,52 +558,27 @@ fn guide(
     let skill_applicable = initial_skill == SkillLook::NothingThere;
     let can_choose = beads_applicable || ci_applicable || skill_applicable;
 
-    let first = match ask_first(input, sink, can_choose) {
-        Prompted::Answered(FirstAnswer::Leave) | Prompted::Eof => return Outcome::Code(0),
-        Prompted::Answered(ans) => ans,
-        Prompted::NotUnderstood => {
-            let _ =
-                sink.err("precedent: didn't understand three answers, so nothing was written.\n");
-            return Outcome::Code(2);
-        }
-        Prompted::ReadError(e) => {
-            let _ = sink.err(&format!(
-                "precedent: couldn't read your answer: {}.\n",
-                e.kind()
-            ));
-            return Outcome::Code(2);
-        }
+    let first = match stop_on_prompt_failure(ask_first(input, sink, can_choose), sink) {
+        Ok(FirstAnswer::Leave) => return Outcome::Code(0),
+        Ok(ans) => ans,
+        Err(done) => return done,
     };
 
-    const BREW_QUESTION: &str = "Install beads too? It runs brew install beads, which installs it for all your repos. [Y/n] ";
+    const BREW_QUESTION: &str =
+        "Beads isn't installed yet. Install it with Homebrew? (brew install beads) [Y/n] ";
 
     let mut want_beads = false;
     let mut chose_no_beads = false;
     let mut want_brew = false;
     let mut declined_brew = false;
     let mut want_ci = false;
-    let mut declined_ci = false;
     let mut want_skill = false;
-    let mut declined_skill = false;
 
     macro_rules! check_prompt {
         ($expr:expr) => {
-            match $expr {
-                Prompted::Answered(v) => v,
-                Prompted::Eof => return Outcome::Code(0),
-                Prompted::NotUnderstood => {
-                    let _ = sink.err(
-                        "precedent: didn't understand three answers, so nothing was written.\n",
-                    );
-                    return Outcome::Code(2);
-                }
-                Prompted::ReadError(e) => {
-                    let _ = sink.err(&format!(
-                        "precedent: couldn't read your answer: {}.\n",
-                        e.kind()
-                    ));
-                    return Outcome::Code(2);
-                }
+            match stop_on_prompt_failure($expr, sink) {
+                Ok(v) => v,
+                Err(done) => return done,
             }
         };
     }
@@ -534,29 +622,25 @@ fn guide(
                 }
                 _ => {}
             }
-            if ci_applicable {
-                if check_prompt!(ask_yes_no(
+            if ci_applicable
+                && check_prompt!(ask_yes_no(
                     input,
                     sink,
                     "Add a GitHub Actions workflow that runs the check? [y/N] ",
                     false
-                )) {
-                    want_ci = true;
-                } else {
-                    declined_ci = true;
-                }
+                ))
+            {
+                want_ci = true;
             }
-            if skill_applicable {
-                if check_prompt!(ask_yes_no(
+            if skill_applicable
+                && check_prompt!(ask_yes_no(
                     input,
                     sink,
                     "Install the skill for Claude Code? [Y/n] ",
                     true
-                )) {
-                    want_skill = true;
-                } else {
-                    declined_skill = true;
-                }
+                ))
+            {
+                want_skill = true;
             }
         }
     }
@@ -587,8 +671,11 @@ fn guide(
     };
 
     let mut said = Said::default();
-    init::apply(root, second_plan, tracker, want_ci, &mut said);
+    init::apply_with(root, second_plan, tracker, want_ci, &mut said, &mut || {
+        say_starting_bd(sink);
+    });
     if said.code == 2 {
+        prepare_guide_report(&mut said);
         let rendered = said.render();
         if !rendered.is_empty() {
             let _ = sink.out(&rendered);
@@ -603,9 +690,7 @@ fn guide(
                 .to_string(),
         );
     }
-    if declined_ci {
-        said.next.retain(|s| !s.starts_with("CI is optional."));
-    }
+    prepare_guide_report(&mut said);
 
     let mut init_cmd = "precedent init".to_string();
     if chose_no_beads || declined_brew {
@@ -621,32 +706,14 @@ fn guide(
         match skill_res {
             Ok(_) => {
                 said.wrote("~/.claude/skills/precedent", "the skill, for Claude Code");
-                insert_skill_step(
-                    &mut said.next,
-                    format!(
-                        "In Claude Code, type {} to start. For another agent, run {}.",
-                        paint(COMMAND, "/precedent"),
-                        paint(COMMAND, "npx skills add dariye/precedent")
-                    ),
-                );
                 let _ = sink.out(&format!(
                     "\nRan {}, then {}.\n\n{}",
                     paint(COMMAND, &init_cmd),
                     paint(COMMAND, "precedent skill install"),
                     said.render()
                 ));
-                if !said.err.is_empty() {
-                    let _ = sink.err(&said.err);
-                }
             }
             Err(skill_why) => {
-                insert_skill_step(
-                    &mut said.next,
-                    format!(
-                        "For another agent, run {}.",
-                        paint(COMMAND, "npx skills add dariye/precedent")
-                    ),
-                );
                 let _ = sink.out(&format!(
                     "\nRan {}.\n\n{}",
                     paint(COMMAND, &init_cmd),
@@ -668,36 +735,35 @@ fn guide(
             }
         }
     } else {
-        let step = if declined_skill {
-            format!(
-                "For another agent, run {}.",
-                paint(COMMAND, "npx skills add dariye/precedent")
-            )
-        } else if initial_skill == SkillLook::SomethingThere {
-            format!(
-                "To update the skill for Claude Code, run {}. For another agent, run {}.",
-                paint(COMMAND, "precedent skill install"),
-                paint(COMMAND, "npx skills add dariye/precedent")
-            )
-        } else {
-            format!(
-                "Give your agent the skill with {}, or {} for Claude Code.",
-                paint(COMMAND, "npx skills add dariye/precedent"),
-                paint(COMMAND, "precedent skill install")
-            )
-        };
-        insert_skill_step(&mut said.next, step);
         let _ = sink.out(&format!(
             "\nRan {}.\n\n{}",
             paint(COMMAND, &init_cmd),
             said.render()
         ));
-        if !said.err.is_empty() {
-            let _ = sink.err(&said.err);
-        }
     }
 
+    let bd_fix = |unfinished: bool| {
+        if unfinished {
+            format!(
+                "Delete .beads, then run {}.",
+                paint(COMMAND, "precedent init --tracker beads")
+            )
+        } else {
+            format!(
+                "Run {} to try again.",
+                paint(COMMAND, "precedent init --tracker beads")
+            )
+        }
+    };
+
     if !want_brew {
+        let fix_step = if !said.err.is_empty() {
+            let _ = sink.err(&said.err);
+            Some(bd_fix(said.bd_unfinished))
+        } else {
+            None
+        };
+        let _ = sink.out(&render_ending(root, home, &said, fix_step));
         return Outcome::Code(said.code);
     }
 
@@ -708,10 +774,17 @@ fn guide(
         paint(COMMAND, "precedent init --tracker beads"),
     ));
 
+    let brew_fix = || {
+        format!(
+            "Run {}, then {}.",
+            paint(COMMAND, "brew install beads"),
+            paint(COMMAND, "precedent init --tracker beads")
+        )
+    };
+
     let Some(brew_path) = beads::find_runnable("brew", path_env) else {
-        let _ = sink.err(
-            "precedent: brew isn't on PATH, so beads wasn't installed. Run brew install beads, then precedent init --tracker beads.\n",
-        );
+        let _ = sink.err("precedent: brew isn't on PATH, so beads wasn't installed.\n");
+        let _ = sink.out(&render_ending(root, home, &said, Some(brew_fix())));
         return Outcome::Code(1);
     };
 
@@ -721,6 +794,7 @@ fn guide(
                 "precedent: brew couldn't be run: {}. Beads wasn't set up.\n",
                 e.kind()
             ));
+            let _ = sink.out(&render_ending(root, home, &said, Some(brew_fix())));
             return Outcome::Code(1);
         }
         Ok(status) => {
@@ -731,9 +805,8 @@ fn guide(
                 return Outcome::Code(130);
             }
             if !status.success() {
-                let _ = sink.err(
-                    "precedent: brew install beads failed, so beads wasn't set up. The rest of setup is done.\n",
-                );
+                let _ = sink.err("precedent: brew install beads failed, so beads wasn't set up.\n");
+                let _ = sink.out(&render_ending(root, home, &said, Some(brew_fix())));
                 return Outcome::Code(1);
             }
         }
@@ -742,31 +815,42 @@ fn guide(
     let post_git = Git::look(root);
     match beads::look(root, &post_git, path_env) {
         BeadsLook::Missing { .. } => {
-            let _ = sink.err(
-                "precedent: brew finished, and bd still isn't on PATH. Open a new terminal, then run precedent init --tracker beads.\n",
+            let _ = sink.err("precedent: brew finished, and bd still isn't on PATH.\n");
+            let fix = format!(
+                "Open a new terminal, then run {}.",
+                paint(COMMAND, "precedent init --tracker beads")
             );
+            let _ = sink.out(&render_ending(root, home, &said, Some(fix)));
             Outcome::Code(1)
         }
         BeadsLook::Unavailable(u) => {
             let mut after = Said::default();
             init::say_beads(&mut after, Some(&Beads::Left(u.message())), true, false);
+            prepare_guide_report(&mut after);
             let rendered = after.render();
             if !rendered.is_empty() {
                 let _ = sink.out(&format!("\n{rendered}"));
             }
+            let _ = sink.out(&render_ending(root, home, &said, None));
             Outcome::Code(said.code)
         }
         BeadsLook::Ready { bd } => {
+            say_starting_bd(sink);
             let outcome = beads::run(root, &bd);
             let mut after = Said::default();
             init::say_beads(&mut after, Some(&outcome), true, true);
+            prepare_guide_report(&mut after);
             let rendered = after.render();
             if !rendered.is_empty() {
                 let _ = sink.out(&format!("\n{rendered}"));
             }
-            if !after.err.is_empty() {
+            let fix_step = if !after.err.is_empty() {
                 let _ = sink.err(&after.err);
-            }
+                Some(bd_fix(after.bd_unfinished))
+            } else {
+                None
+            };
+            let _ = sink.out(&render_ending(root, home, &said, fix_step));
             Outcome::Code(said.code.max(after.code))
         }
     }

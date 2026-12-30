@@ -1,5 +1,5 @@
 //! Reading open beads for `impact` (§7, §11, §14, §27), and the isolated `bd` environment shared
-//! with `init --beads`.
+//! with `init`.
 //!
 //! A repo's own `.beads` settings can point `bd` at a server or at another project's store, and a
 //! link or named pipe inside `.beads` or its database can lead elsewhere or block forever. So
@@ -21,7 +21,8 @@ use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -758,6 +759,7 @@ fn strip_yaml_comment(line: &str) -> &str {
 /// Runs `bd` once from an isolated temporary `0700` folder, redirects stdout and stderr to files
 /// there, enforces the time limit and byte limits, and matches citations on the four fields.
 fn list_beads(store: &Store, wanted: &BTreeSet<&str>) -> Result<BTreeMap<String, Vec<Bead>>, Why> {
+    let sig_guard = SignalGuard::install();
     let home = TempDir::new().map_err(|_| Why::CannotRun)?;
     let work = TempDir::new().map_err(|_| Why::CannotRun)?;
     let temp_beads = work.path().join(".beads");
@@ -801,6 +803,13 @@ fn list_beads(store: &Store, wanted: &BTreeSet<&str>) -> Result<BTreeMap<String,
     let limit = time_limit();
     let started = Instant::now();
     let status = loop {
+        let sig = sig_guard.caught();
+        if sig != 0 {
+            stop_child(&mut child);
+            drop(home);
+            drop(work);
+            sig_guard.restore_and_raise(sig);
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {
@@ -816,6 +825,12 @@ fn list_beads(store: &Store, wanted: &BTreeSet<&str>) -> Result<BTreeMap<String,
             }
         }
     };
+    let sig = sig_guard.caught();
+    if sig != 0 {
+        drop(home);
+        drop(work);
+        sig_guard.restore_and_raise(sig);
+    }
 
     if !status.success() {
         let err_bytes = read_up_to(&err_path, MAX_STDERR_BYTES).unwrap_or_default();
@@ -825,6 +840,139 @@ fn list_beads(store: &Store, wanted: &BTreeSet<&str>) -> Result<BTreeMap<String,
 
     let out_bytes = read_strict_max(&out_path, MAX_STDOUT_BYTES)?;
     parse_and_match(&out_bytes, wanted)
+}
+
+static CAUGHT_SIGNAL: AtomicI32 = AtomicI32::new(0);
+
+extern "C" fn record_signal(sig: libc::c_int) {
+    CAUGHT_SIGNAL.store(sig, Ordering::Relaxed);
+}
+
+struct SignalSlot {
+    sig: libc::c_int,
+    installed: bool,
+    previous: libc::sigaction,
+}
+
+struct SignalState {
+    depth: usize,
+    slots: [SignalSlot; 3],
+}
+
+static SIGNAL_STATE: Mutex<Option<SignalState>> = Mutex::new(None);
+
+/// Catches `SIGINT`, `SIGTERM` and `SIGHUP` while `bd` runs so temporary `precedent-bd-*` folders
+/// can be deleted before the signal ends the process.
+pub(crate) struct SignalGuard {
+    active: bool,
+}
+
+impl SignalGuard {
+    pub(crate) fn install() -> Self {
+        let mut guard = SIGNAL_STATE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = guard.get_or_insert_with(|| SignalState {
+            depth: 0,
+            slots: [libc::SIGINT, libc::SIGTERM, libc::SIGHUP].map(|sig| SignalSlot {
+                sig,
+                installed: false,
+                // SAFETY: `sigaction` is a plain C struct safe to zero-initialise before `sigaction()`.
+                previous: unsafe { std::mem::zeroed() },
+            }),
+        });
+        if state.depth == 0 {
+            CAUGHT_SIGNAL.store(0, Ordering::Relaxed);
+            for slot in &mut state.slots {
+                // SAFETY: querying the current signal disposition with a null new action is safe.
+                let ok =
+                    unsafe { libc::sigaction(slot.sig, std::ptr::null(), &mut slot.previous) == 0 };
+                if ok && slot.previous.sa_sigaction != libc::SIG_IGN {
+                    // SAFETY: zero-initialised `sigaction` populated with `sigemptyset` and a
+                    // `extern "C"` handler function pointer that only writes to `AtomicI32`.
+                    unsafe {
+                        let mut act: libc::sigaction = std::mem::zeroed();
+                        libc::sigemptyset(&mut act.sa_mask);
+                        act.sa_sigaction = record_signal as *const () as libc::sighandler_t;
+                        act.sa_flags = 0;
+                        slot.installed = libc::sigaction(slot.sig, &act, &mut slot.previous) == 0;
+                    }
+                } else {
+                    slot.installed = false;
+                }
+            }
+        }
+        state.depth += 1;
+        Self { active: true }
+    }
+
+    pub(crate) fn caught(&self) -> libc::c_int {
+        CAUGHT_SIGNAL.load(Ordering::Relaxed)
+    }
+
+    fn restore_all() {
+        let mut guard = SIGNAL_STATE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(state) = guard.as_mut()
+            && state.depth > 0
+        {
+            state.depth -= 1;
+            if state.depth == 0 {
+                for slot in &mut state.slots {
+                    if slot.installed {
+                        // SAFETY: restoring the previously saved `sigaction`.
+                        unsafe {
+                            libc::sigaction(slot.sig, &slot.previous, std::ptr::null_mut());
+                        }
+                        slot.installed = false;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Restores signal dispositions and re-raises `sig` after the caller has dropped its temp
+    /// folders.
+    pub(crate) fn restore_and_raise(mut self, sig: libc::c_int) -> ! {
+        self.active = false;
+        {
+            let mut guard = SIGNAL_STATE
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(state) = guard.as_mut() {
+                state.depth = 0;
+                for slot in &mut state.slots {
+                    if slot.installed {
+                        // SAFETY: restoring the previously saved `sigaction`.
+                        unsafe {
+                            libc::sigaction(slot.sig, &slot.previous, std::ptr::null_mut());
+                        }
+                        slot.installed = false;
+                    }
+                }
+            }
+        }
+        // SAFETY: setting `sig` to `SIG_DFL`, unblocking it and raising it terminates the process
+        // with the original signal status.
+        unsafe {
+            libc::signal(sig, libc::SIG_DFL);
+            let mut set: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut set);
+            libc::sigaddset(&mut set, sig);
+            libc::sigprocmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut());
+            libc::raise(sig);
+        }
+        std::process::exit(128i32.saturating_add(sig))
+    }
+}
+
+impl Drop for SignalGuard {
+    fn drop(&mut self) {
+        if self.active {
+            Self::restore_all();
+        }
+    }
 }
 
 /// Asks `child` to stop via `/bin/kill -TERM`, and after half a second forces it to stop and reaps

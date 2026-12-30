@@ -93,7 +93,7 @@ fn run_guide(w: &World, input: &str, terminal: bool) -> (u8, String, String) {
 fn preview_rows(screen: &str) -> Vec<(char, String, String)> {
     screen
         .lines()
-        .skip_while(|l| !l.starts_with("This repo isn't set up."))
+        .skip_while(|l| !l.starts_with("Set up precedent in this repo?"))
         .skip(2)
         .take_while(|l| !l.is_empty())
         .map(|line| {
@@ -187,6 +187,12 @@ fn without_a_terminal_plain_precedent_writes_nothing_never_waits_and_exits_2() {
                 );
                 assert!(ran.err.contains("precedent init --ci"), "{}", ran.err);
                 assert!(ran.err.contains("precedent skill install"), "{}", ran.err);
+                assert!(
+                    !ran.err.contains("press c to add it"),
+                    "no-terminal screen must omit 'press c':\n{}",
+                    ran.err
+                );
+                assert!(!ran.err.contains("precedent is set up"), "{}", ran.err);
                 assert_eq!(w.snapshot(), before);
                 assert_eq!(bd_calls(&w), "");
                 assert_eq!(brew_calls(&w), "");
@@ -223,14 +229,16 @@ fn enter_yes_c_n_and_eof_follow_every_choice() {
     assert_eq!((code, err.as_str()), (0, ""));
     assert_eq!(w.snapshot(), before);
 
-    // Enter and `yes` set up every `+` row and leave CI out.
+    // Enter and `yes` set up every `+` row, announce `bd` before it starts, and leave CI out.
     for (tag, input) in [("enter", "\n"), ("yes", "YES\n")] {
         let w = new_repo(tag);
         stub_bd(&w, "mkdir .beads");
         let (code, out, err) = run_guide(&w, input, true);
         assert_eq!((code, err.as_str()), (0, ""), "{tag}: {out}");
+        let starting = "Setting up beads, which takes a few seconds. If you stop it, delete .beads, then run precedent init --tracker beads.";
+        let ran_line = "Ran precedent init, then precedent skill install.";
         assert!(
-            out.contains("Ran precedent init, then precedent skill install."),
+            out.find(starting).expect("pre-bd line") < out.find(ran_line).expect("ran line"),
             "{out}"
         );
         assert!(w.has("precedent.toml") && w.has("DECISIONS.md"));
@@ -268,16 +276,28 @@ fn enter_yes_c_n_and_eof_follow_every_choice() {
     assert!(w.has(".github/workflows/precedent.yml"));
     assert!(!w.root.join("home/.claude/skills/precedent").exists());
     assert!(
-        out.contains("For another agent, run npx skills add dariye/precedent."),
+        out.contains("Commit precedent.toml, DECISIONS.md and .github/workflows/precedent.yml."),
         "{out}"
     );
+    assert!(
+            out.contains(
+                "Write your first decision: https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it"
+            ),
+            "{out}"
+        );
+    assert!(
+            out.contains(
+                "Other agents, GitHub checks and more: https://github.com/dariye/precedent/blob/main/docs/setup.md"
+            ),
+            "{out}"
+        );
 
-    // `c` saying `n` to CI omits the "CI is optional" line from Next.
+    // `c` saying `n` to CI omits the workflow commit step from Next.
     let w = new_repo("c-no-ci");
     stub_bd(&w, "mkdir .beads");
     let (code, out, _) = run_guide(&w, "c\ny\nn\ny\n", true);
     assert_eq!(code, 0);
-    assert!(!out.contains("CI is optional."), "{out}");
+    assert!(!out.contains("precedent.yml"), "{out}");
 }
 
 #[test]
@@ -291,9 +311,11 @@ fn c_is_not_offered_when_no_optional_choice_applies() {
     // Prompt omits `c to choose`, and typing `c` three times is rejected as unrecognized.
     let (code, out, err) = run_guide(&w, "c\nc\nc\n", true);
     assert_eq!(code, 2);
-    assert!(out.contains("Press Enter to set up, n to leave: "), "{out}");
+    assert!(out.contains("Enter to set up, n to cancel: "), "{out}");
     assert!(!out.contains("c to choose"), "{out}");
+    assert!(!out.contains("press c to add it"), "{out}");
     assert!(err.contains("didn't understand three answers"), "{err}");
+    assert!(!out.contains("precedent is set up"), "{out}");
     assert_eq!(w.snapshot(), before);
 }
 
@@ -327,6 +349,31 @@ fn three_unrecognized_answers_stop_with_exit_2_and_two_still_recover() {
         );
         assert_eq!(w.snapshot(), before, "{tag}");
     }
+
+    // Invalid UTF-8 on standard input stops with exit 2 and says that nothing was written.
+    let w = new_repo("bad-utf8");
+    stub_bd(&w, "mkdir .beads");
+    let before = w.snapshot();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let home = w.root.join("home");
+    let path = world_path(&w);
+    let code = guide::run_with(
+        &w.repo(),
+        &mut Cursor::new(&b"\xff\n"[..]),
+        &mut out,
+        &mut err,
+        true,
+        Some(home.as_os_str()),
+        Some(path.as_os_str()),
+    );
+    let err_text = String::from_utf8(err).unwrap();
+    assert_eq!(code, 2, "{err_text}");
+    assert!(
+        err_text.contains("couldn't read your answer")
+            && err_text.contains("so nothing was written."),
+        "{err_text}"
+    );
+    assert_eq!(w.snapshot(), before);
 }
 
 #[test]
@@ -344,7 +391,7 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         (
             '+',
             "precedent.toml".to_string(),
-            "says what gets checked (no code folder found yet)".to_string()
+            "your settings".to_string()
         )
     );
     assert_eq!(
@@ -352,10 +399,67 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         (
             '+',
             "DECISIONS.md".to_string(),
-            "empty, for your decisions".to_string()
+            "where your decisions go".to_string()
         )
     );
+    assert!(
+        rows.contains(&(
+            '-',
+            "beads".to_string(),
+            "not installed yet: https://github.com/gastownhall/beads".to_string()
+        )),
+        "{rows:?}"
+    );
+    assert!(
+        rows.contains(&(
+            '-',
+            "GitHub check".to_string(),
+            "off, press c to add it".to_string()
+        )),
+        "{rows:?}"
+    );
+    assert!(!out.contains("Not found\n"), "{out}");
+    assert!(
+        out.contains("No code folder found yet; add one to precedent.toml when you have it."),
+        "{out}"
+    );
+    assert!(out.contains("\nprecedent is set up.\n"), "{out}");
     assert!(empty.has("precedent.toml") && empty.has("DECISIONS.md"));
+
+    // 1b. Beads row marks and `precedent.toml` layout summary: `?` with brew, `+` with bd.
+    let with_brew = new_repo("shape-with-brew");
+    stub_brew(&with_brew, "exit 99");
+    let (_, out_brew, _) = run_guide(&with_brew, "n\n", true);
+    assert!(
+        preview_rows(&out_brew).contains(&(
+            '+',
+            "precedent.toml".to_string(),
+            "your settings (checks src, tests in tests)".to_string()
+        )),
+        "{:?}",
+        preview_rows(&out_brew)
+    );
+    assert!(
+        preview_rows(&out_brew).contains(&(
+            '?',
+            "beads".to_string(),
+            "a to-do list your agents share on this machine (not installed yet)".to_string()
+        )),
+        "{:?}",
+        preview_rows(&out_brew)
+    );
+    let with_bd = new_repo("shape-with-bd");
+    stub_bd(&with_bd, "mkdir .beads");
+    let (_, out_bd, _) = run_guide(&with_bd, "n\n", true);
+    assert!(
+        preview_rows(&out_bd).contains(&(
+            '+',
+            "beads".to_string(),
+            "a to-do list your agents share on this machine".to_string()
+        )),
+        "{:?}",
+        preview_rows(&out_bd)
+    );
 
     // 2. Existing DECISIONS.md and existing shell hook (appended, not replaced).
     let own_hook = new_repo("shape-own-hook");
@@ -386,6 +490,11 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         "{rows:?}"
     );
     assert_eq!(own_hook.read("DECISIONS.md"), DECISIONS);
+    assert!(
+        out.contains("Open Claude Code and type /precedent to write a decision."),
+        "{out}"
+    );
+    assert!(!out.contains("your first decision"), "{out}");
     let hook_text = own_hook.read(".git/hooks/pre-commit");
     assert!(
         hook_text.contains("precedent check") && hook_text.ends_with("echo keep-me\n"),
@@ -418,6 +527,16 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         py_hook.read(".git/hooks/pre-commit"),
         "#!/usr/bin/env python3\nprint(1)\n"
     );
+    assert!(
+        out.contains("\nprecedent is set up, but commits aren't checked yet.\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains(
+            "  1. Make .git/hooks/pre-commit run precedent check and stop the commit if that fails.\n"
+        ),
+        "{out}"
+    );
 
     // 4. Husky repo (left alone, `-`).
     let husky = new_repo("shape-husky");
@@ -436,6 +555,14 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         "{rows:?}"
     );
     assert_eq!(husky.read(".husky/pre-commit"), "npm test\n");
+    assert!(
+        out.contains("\nprecedent is set up, but commits aren't checked yet.\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("  1. Add the lines above to .husky/pre-commit.\n"),
+        "{out}"
+    );
 
     // 5. Worktree (beads row says beads lives in the main checkout, `-`).
     let wt = new_repo("shape-worktree");
@@ -517,7 +644,7 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
     let (code, out, err) = run_guide(&empty, "\n", true);
     assert_eq!((code, out.as_str()), (2, ""));
     assert!(err.contains("While you work\n"), "{err}");
-    assert!(!err.contains("This repo isn't set up"), "{err}");
+    assert!(!err.contains("Set up precedent in this repo?"), "{err}");
 }
 
 #[test]
@@ -538,27 +665,28 @@ fn skill_row_appears_only_when_claude_folder_is_present_and_free() {
     );
     assert_eq!(code, 0);
     let shown = String::from_utf8(out).unwrap();
-    assert!(!shown.contains("the skill"), "{shown}");
+    assert!(!shown.contains("Claude Code skill"), "{shown}");
 
     // 2. HOME exists, no `.claude`.
     let w = new_repo("skill-noclaude");
     fs::remove_dir_all(w.root.join("home/.claude")).unwrap();
     let (_, shown, _) = run_guide(&w, "n\n", true);
-    assert!(!shown.contains("the skill"), "{shown}");
+    assert!(!shown.contains("Claude Code skill"), "{shown}");
 
-    // 3. `~/.claude` exists and is free -> `+ the skill`.
+    // 3. `~/.claude` exists and is free -> `+ Claude Code skill`.
     let w = new_repo("skill-free");
     let (_, shown, _) = run_guide(&w, "n\n", true);
     assert!(
         preview_rows(&shown).contains(&(
             '+',
-            "the skill".to_string(),
-            "for Claude Code, in ~/.claude/skills/precedent".to_string()
+            "Claude Code skill".to_string(),
+            "helps Claude write and follow decisions".to_string()
         )),
         "{shown}"
     );
 
-    // 4. Skill already installed, or a broken symlink -> no row, and untouched after Enter.
+    // 4. Broken symlink at `~/.claude/skills/precedent` -> no skill row, untouched after Enter,
+    // and `Next` uses the no-skill step rather than telling the user to type `/precedent`.
     let w = new_repo("skill-broken-link");
     fs::create_dir_all(w.root.join("home/.claude/skills")).unwrap();
     symlink(
@@ -568,12 +696,35 @@ fn skill_row_appears_only_when_claude_folder_is_present_and_free() {
     .unwrap();
     let (code, shown, err) = run_guide(&w, "\n", true);
     assert_eq!((code, err.as_str()), (0, ""), "{shown}");
-    assert!(!shown.contains("+ the skill"), "{shown}");
+    assert!(!shown.contains("+ Claude Code skill"), "{shown}");
+    assert!(!shown.contains("type /precedent"), "{shown}");
+    assert!(
+        shown.contains(
+            "Write your first decision: https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it"
+        ),
+        "{shown}"
+    );
     assert!(
         fs::symlink_metadata(w.root.join("home/.claude/skills/precedent"))
             .unwrap()
             .file_type()
             .is_symlink()
+    );
+
+    // 5. Working installed skill (`SKILL.md` exists) -> no skill row, and `Next` still says `/precedent`.
+    let w = new_repo("skill-present");
+    fs::create_dir_all(w.root.join("home/.claude/skills/precedent")).unwrap();
+    fs::write(
+        w.root.join("home/.claude/skills/precedent/SKILL.md"),
+        "skill\n",
+    )
+    .unwrap();
+    let (code, shown, err) = run_guide(&w, "\n", true);
+    assert_eq!((code, err.as_str()), (0, ""), "{shown}");
+    assert!(!shown.contains("+ Claude Code skill"), "{shown}");
+    assert!(
+        shown.contains("Open Claude Code and type /precedent to write your first decision."),
+        "{shown}"
     );
 }
 
@@ -636,9 +787,13 @@ fn brew_runs_last_only_after_yes_with_exact_args_and_no_leaves_beads_out() {
     );
     assert!(w.has(".beads"), "{out}");
     let pre_brew = "The repo is set up. Running brew install beads now (if this stops, run brew install beads and precedent init --tracker beads later).";
+    let pre_bd = "Setting up beads, which takes a few seconds. If you stop it, delete .beads, then run precedent init --tracker beads.";
     let beads_wrote = "✓ .beads  sets up beads, for your tasks";
+    let ending = "\nprecedent is set up.\n";
     assert!(
-        out.find(pre_brew).expect("pre-brew line") < out.find(beads_wrote).expect("beads wrote"),
+        out.find(pre_brew).expect("pre-brew line") < out.find(pre_bd).expect("pre-bd line")
+            && out.find(pre_bd).unwrap() < out.find(beads_wrote).expect("beads wrote")
+            && out.find(beads_wrote).unwrap() < out.find(ending).expect("ending last"),
         "{out}"
     );
 
@@ -648,10 +803,12 @@ fn brew_runs_last_only_after_yes_with_exact_args_and_no_leaves_beads_out() {
     let (code, out, err) = run_guide(&w, "c\nn\nn\ny\n", true);
     assert_eq!((code, err.as_str()), (0, ""), "{out}");
     assert_eq!(
-        out.matches("Install beads too?").count(),
+        out.matches("Beads isn't installed yet. Install it with Homebrew?")
+            .count(),
         1,
         "brew question asked more than once:\n{out}"
     );
+    assert!(!out.contains("for all your repos"), "{out}");
     assert!(!out.contains("Track open work with beads?"), "{out}");
     assert_eq!(brew_calls(&w), "");
 }
@@ -662,14 +819,15 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
     let w = new_repo("fail-write");
     stub_bd(&w, "mkdir .beads");
     fs::set_permissions(w.repo(), fs::Permissions::from_mode(0o555)).unwrap();
-    let (code, _, err) = run_guide(&w, "\n", true);
+    let (code, out, err) = run_guide(&w, "\n", true);
     fs::set_permissions(w.repo(), fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(code, 2);
     assert!(err.contains("couldn't write DECISIONS.md"), "{err}");
+    assert!(!out.contains("precedent is set up"), "{out}");
     assert_eq!(bd_calls(&w), "");
     assert!(!w.root.join("home/.claude/skills").exists());
 
-    // 2. `bd` was there and failed (1) -> skill is still installed, result is 1.
+    // 2. `bd` was there and failed (1) -> skill is still installed, result is 1, Next starts with fix.
     let w = new_repo("fail-bd");
     stub_bd(&w, "echo 'Error: corrupt store' >&2\nexit 1");
     let (code, out, err) = run_guide(&w, "\n", true);
@@ -677,6 +835,10 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
     assert!(
         err.contains("Error: corrupt store\nBeads wasn't set up."),
         "{err}"
+    );
+    assert!(
+        out.contains("\nprecedent is set up.\n\nNext\n  1. Run precedent init --tracker beads to try again.\n"),
+        "{out}"
     );
     assert!(
         w.root
@@ -738,22 +900,30 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
         Some(path.as_os_str()),
     );
     fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
+    let out_text = String::from_utf8(out).unwrap();
     let err_text = String::from_utf8(err).unwrap();
     assert_eq!(code, 2, "{err_text}");
     assert!(w.has("precedent.toml"));
     assert_eq!(brew_calls(&w), "");
+    assert!(!out_text.contains("precedent is set up"), "{out_text}");
     assert!(
         err_text.contains("The repo is set up, and beads wasn't added."),
         "{err_text}"
     );
 
-    // 4. `brew` fails (non-zero) -> exit 1, pre-brew line printed, repo whole, no `.beads`.
+    // 4. `brew` fails (non-zero) -> exit 1, pre-brew line printed, Next starts with fix, no `.beads`.
     let w = new_repo("fail-brew");
     stub_brew(&w, "exit 1");
     let (code, out, err) = run_guide(&w, "\n\n", true);
     assert_eq!(code, 1, "{out}\n{err}");
     assert!(out.contains("Running brew install beads now"), "{out}");
     assert!(err.contains("brew install beads failed"), "{err}");
+    assert!(
+        out.contains(
+            "\nprecedent is set up.\n\nNext\n  1. Run brew install beads, then precedent init --tracker beads.\n"
+        ),
+        "{out}"
+    );
     assert!(w.has("precedent.toml") && !w.has(".beads"));
 
     // 5. `brew` exits 130 -> returns 130 with nothing more on stderr.
@@ -763,18 +933,90 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
     assert_eq!((code, err.as_str()), (130, ""));
     assert!(w.has("precedent.toml") && !w.has(".beads"));
 
-    // 6. `brew` exits 0 and leaves no runnable `bd` on PATH -> hint to open a new terminal, exit 1.
+    // 6. `brew` killed by signal (`SIGINT`) -> returns 130 (never 1), with nothing added on stderr.
+    let w = new_repo("brew-sigint");
+    stub_brew(&w, "kill -INT $$");
+    let (code, _, err) = run_guide(&w, "\n\n", true);
+    assert_eq!((code, err.as_str()), (130, ""));
+    assert!(w.has("precedent.toml") && !w.has(".beads"));
+
+    // 7. `brew` exits 0 and leaves no runnable `bd` on PATH -> hint to open a new terminal, exit 1.
     let w = new_repo("brew-no-bd");
     stub_brew(&w, "exit 0");
-    let (code, _, err) = run_guide(&w, "\n\n", true);
+    let (code, out, err) = run_guide(&w, "\n\n", true);
     assert_eq!(code, 1);
+    assert!(err.contains("bd still isn't on PATH."), "{err}");
     assert!(
-        err.contains(
-            "bd still isn't on PATH. Open a new terminal, then run precedent init --tracker beads."
+        out.contains(
+            "\nprecedent is set up.\n\nNext\n  1. Open a new terminal, then run precedent init --tracker beads.\n"
         ),
-        "{err}"
+        "{out}"
     );
     assert!(!err.contains("brew install beads"), "{err}");
+}
+
+#[test]
+fn new_screen_copy_keeps_surviving_notes_and_stays_true_for_ci_hooks_and_flat_repos() {
+    // 1. Existing workflow: `c` is still offered for skill/beads, while GitHub check row keeps its
+    // real reason and never says `off` or `press c to add it`.
+    let w = new_repo("copy-existing-ci");
+    stub_bd(&w, "mkdir .beads");
+    w.write(".github/workflows/ci.yml", "run: precedent check\n");
+    let (_, out, _) = run_guide(&w, "n\n", true);
+    assert!(out.contains("c to choose"), "{out}");
+    assert!(
+        preview_rows(&out).contains(&(
+            '-',
+            "GitHub check".to_string(),
+            "already runs precedent check in .github/workflows/ci.yml".to_string()
+        )),
+        "{:?}",
+        preview_rows(&out)
+    );
+    assert!(!out.contains("press c to add it"), "{out}");
+
+    // 2. Tracked hook folder (`.githooks`) + decisions in `docs/DECISIONS.md` + old ADR folder +
+    // workflow chosen: commits are checked, `Commit .githooks/pre-commit...` comes first under Next,
+    // workflow commit step names `docs/DECISIONS.md`, and ADR / left-out notes survive.
+    let w = new_repo("copy-tracked-hook");
+    w.write("docs/DECISIONS.md", "# Decisions\n");
+    w.write("docs/adr/0001.md", "# Old\n");
+    w.git(&["config", "core.hooksPath", ".githooks"]);
+    let (code, out, err) = run_guide(&w, "c\ny\ny\n", true);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.contains("\nprecedent is set up.\n"), "{out}");
+    assert!(
+        out.contains("  1. Commit .githooks/pre-commit so others get it too.\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains(
+            "  3. Commit precedent.toml, docs/DECISIONS.md and .github/workflows/precedent.yml.\n"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("Left out docs"), "{out}");
+
+    // 3. Flat repo with no code folder and an old `docs/adr` folder: `code = ["."]` advice (naming
+    // `ignore = ["docs"]`) and ADR folder note both survive above the ending.
+    let flat = World::new("copy-flat");
+    flat.git(&["init", "-q", "-b", "main"]);
+    flat.keep_still(&flat.repo());
+    flat.write("app.py", "x = 1\n");
+    flat.write("docs/adr/0001-start.md", "# Start\n");
+    fs::create_dir_all(flat.root.join("home/.claude")).unwrap();
+    let (code, out, err) = run_guide(&flat, "\n", true);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(
+        out.contains(
+            "No code folder found: files at the top aren't listed. code = [\".\"] checks them, the README included. Add ignore = [\"docs\"] with it, or check reads it too."
+        ),
+        "{out}"
+    );
+    assert!(
+        out.contains("docs/adr looks like a folder of decision records."),
+        "{out}"
+    );
 }
 
 #[test]
