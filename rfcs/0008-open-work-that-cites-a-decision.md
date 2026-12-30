@@ -19,7 +19,7 @@
 
 Open work goes stale when a decision changes. `impact` lists the code, tests and records to reread, and not the work that is planned.
 
-We replayed the history of four real projects: 180 times a decision was rewritten. The change and a bead that cites the decision met 107 times, over 48 beads. Most were the bead that made the change. Eight are still open and we read those: seven still hold, and one was a real miss: a question to someone outside that a later decision had made pointless. The replay used each bead's text as it is now, not as it was, and we didn't read the closed ones, so there may have been more.
+We replayed the history of four real projects: 180 times a decision was rewritten. The change and a bead that cites the decision met 107 times, over 48 beads. Most were the bead that made the change. Eight are still open and we read those. Seven still hold, and one was a real miss: a question to someone outside that a later decision had made pointless. The replay used each bead's text as it is now, not as it was, and we didn't read the closed ones, so there may have been more.
 
 One miss is not many. What makes it worth it is that the link is there already: 67 of 325 work beads in those projects cite a decision, without being asked to. Use differs: from 1 in 22 in one project to 38 in 174 in another.
 

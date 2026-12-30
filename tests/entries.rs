@@ -309,7 +309,7 @@ fn control_characters_and_ci_commands_are_defused_in_text_and_untouched_in_json(
     t.write(
         "::sub/##[log].md",
         concat!(
-            "## 1. ##[group]bad\x07title: **::warning::bad\x07choice**\n\n",
+            "## 1. ##[group]bad\x07\x7ftitle: **::warning::bad\x07choice**\n\n",
             "Decided 2026-03-01.\n\n",
             "## 2. Second: **##[endgroup]done**\n\n",
             "Decided 2026-03-02.\n",
@@ -319,7 +319,7 @@ fn control_characters_and_ci_commands_are_defused_in_text_and_untouched_in_json(
     assert_eq!(
         text(&t),
         concat!(
-            "\u{a7}1: #\\#[group]bad\\u{7}title: :\\:warning::bad\\u{7}choice\n",
+            "\u{a7}1: #\\#[group]bad\\u{7}\\u{7f}title: :\\:warning::bad\\u{7}choice\n",
             "\u{a7}2: Second: #\\#[endgroup]done\n",
             "\n",
             "2 decisions in :\\:sub/#\\#[log].md.\n",
@@ -328,7 +328,10 @@ fn control_characters_and_ci_commands_are_defused_in_text_and_untouched_in_json(
 
     let got = parsed(&t);
     assert_eq!(got["file"], json!("::sub/##[log].md"));
-    assert_eq!(got["decisions"][0]["title"], json!("##[group]bad\x07title"));
+    assert_eq!(
+        got["decisions"][0]["title"],
+        json!("##[group]bad\x07\x7ftitle")
+    );
     assert_eq!(
         got["decisions"][0]["choice"],
         json!("::warning::bad\x07choice")
