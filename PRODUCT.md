@@ -12,7 +12,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 
 ## Rules
 
-- The developer experience is plain, simple and human. That covers the commands, flags, output, errors, `precedent.toml`, the README, the skill and how decisions and rules are written: few flags, defaults that work, output a person understands on first read, errors that say what to do next, and entries that say what was chosen, why and what was refused once, without circular reasons, reassurance, slogans or self-praise (§21).
+- The developer experience is plain, simple and human. That covers the commands, flags, output, errors, `precedent.toml`, the README and the skill: few flags, defaults that work, output a person understands on first read, and errors that say what to do next. Decisions and rules are written the same way: each point once, without circular reasons, reassurance, slogans or self-praise (§21).
 - How we got here matters as much as getting here, so every decision leaves a trail: what was chosen, why, and what was refused. The skill asks for it, and `check` never reports it missing (§6, §20).
 - The code is the record of how things work now. A decision says what was chosen and why, not how it's built. Code cites a decision only where someone might otherwise undo it by mistake, and code that cites nothing is normal (§25).
 - A decision is rewritten in place. A replaced decision is never reported just because it isn't marked superseded (§1).

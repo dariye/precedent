@@ -10,7 +10,7 @@ The examples are from a made-up library. Each fence names the file its example g
 - An option nobody chose isn't refused until the user says so, even one you suggested and they passed over. One in the line they said yes to, as with an RFC, counts as said. When asked to decide in their place, and as the guide, the refused options are yours. Otherwise record no refused option.
 - A new decision takes the number one above the highest heading, or above a higher one that was removed: git shows it. Don't count the entries, reuse a number or renumber.
 - A decision says what was chosen and why. Leave out how it's built: the code is the record of that.
-- Write it plain and direct: what was chosen, why, and what was refused, each said once. Leave out reassurance, slogans, praise, and a reason that only repeats the choice. Keep the user's own words where they gave them; this applies to what you write yourself. For example, write "21 days, because two weeks was too short to finish a book", not "21 days, because it is the right loan length for our members". The same applies when rewriting an entry: rewrite it in place, don't add a new sentence after the old one.
+- Write it plain and direct: what was chosen, why, and what was refused, each said once. Leave out reassurance, slogans, praise, and a reason that only repeats the choice. Keep the user's own words where they gave them; this applies to what you write yourself. For example, write "21 days, because two weeks was too short to finish a book", not "21 days, because it is the right loan length for our members". When a decision changes, replace the sentences that no longer hold instead of adding one that corrects them.
 - A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision.
 - After rewriting a section, read the whole section again. Old sentences survive.
 - Put the reason beside each citation in code, and ask for it where it is missing.
@@ -72,6 +72,7 @@ _The rules for the town library's loans. A line marked **Proposed** isn't a rule
 - A new rules file starts with the sentence that explains `**Proposed**`.
 - To cite several decisions, write `§1, §2 and §4`, or `§§1, 2 and 4`. `§4-6` means 4, 5 and 6. A list right after an RFC number is the RFC's own sections.
 - Write what is true: "A member may renew a loan once", not "members can renew". Text that isn't a rule goes under Premise, for the goal, or a Context heading.
+- Write a rule as plainly as an entry: each point once, without reassurance, slogans or praise.
 - Write a mechanism once, here. A decision points at it.
 - An open question is a rule with `**Proposed**` in it. Say what is undecided, and never use a decision number that doesn't exist yet. With beads, add the bead's id. The explaining sentence isn't an open question.
 - Once it is settled, the mark goes and the new decision is cited.

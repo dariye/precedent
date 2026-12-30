@@ -123,7 +123,7 @@ Decided 2026-12-23, and the goal 2026-12-28, when the user chose it. Reasoning: 
 
 ## 21. Developer experience: **plain, simple and human**
 
-Decided 2026-12-23 by the user: "the devx needs to be plain, simple and human." It covers the commands, flags, output, errors, `precedent.toml`, the README and the skill. That means few flags, defaults that work, output a person understands on first read, and errors that say what to do next. On 2026-12-30 the user extended this to decisions and rules too: write them plain and direct, saying each point once, without circular reasons, reassurance, slogans or self-praise.
+Decided 2026-12-23 by the user, "the devx needs to be plain, simple and human.", and extended by the user 2026-12-30 to how decisions and rules are written. It covers the commands, flags, output, errors, `precedent.toml`, the README, the skill, decisions and rules. That means few flags, defaults that work, output a person understands on first read, errors that say what to do next, and decisions and rules that make each point once, without circular reasons, reassurance, slogans or self-praise. An agent added the reason: agents and people read an entry to find out what holds, and padding hides it.
 
 ## 22. `status`, `impact`, `coverage` and `entries`: **they report, and `check` stays the only gate**
 

@@ -273,6 +273,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "decisions are written plain and direct, without filler or circular reasons",
     ),
     (
+        "references/formats.md",
+        "Write a rule as plainly as an entry: each point once, without reassurance, slogans or praise.",
+        "rules are written plain and direct, without filler",
+    ),
+    (
         "references/decide.md",
         "restate it in one line, name any decision it changes or contradicts, and write only on a yes.",
         "`decide` writes nothing of its own, guessed or contradicting without a yes",
