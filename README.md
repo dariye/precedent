@@ -9,20 +9,20 @@
 
 [![CI](https://github.com/dariye/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/ci.yml) [![precedent](https://github.com/dariye/precedent/actions/workflows/precedent.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/precedent.yml) [![crates.io](https://img.shields.io/crates/v/precedent)](https://crates.io/crates/precedent) [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#licence)
 
-precedent links code and tests to the product decisions behind them. It pairs a markdown format for rules and decisions with a Rust CLI that checks citations and an agent skill. Change a decision, and `precedent impact` lists every file and test that cites it. Delete a cited decision, and `precedent check` stops the commit.
+precedent links your code to the decisions behind it. Write a decision down once and cite it in the code as `§1`. When it changes, `precedent impact` lists every place to look at again. Delete one that is still cited, and the commit stops.
 
-Status: pre-1.0, details may change.
+It's a small command-line tool written in Rust, with a skill for coding agents. It is still pre-1.0, so things may change.
 
 ## What it looks like
 
-A library lends books for 21 days and switches to 28. The code and test still say 21, so tests pass. `precedent impact` lists what to update:
+A town library lends books for 21 days and switches to 28. The code and test still say 21, so the tests pass. `precedent impact` lists every place you need to check:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/cli-dark.svg">
-  <img src="assets/cli-light.svg" alt="precedent impact output showing §1 Loan length cited in src/loans.py:1, tests/test_loans.py:5, and PRODUCT.md:3">
+  <img src="assets/cli-light.svg" alt="precedent impact output showing §1 Loan length cited in src/loans.py:1, tests/test_loans.py:5 and PRODUCT.md:3">
 </picture>
 
-Delete a cited decision, and the pre-commit hook stops the commit:
+Delete a decision that code still cites, and the pre-commit hook stops the commit:
 
 ```console
 $ git commit
@@ -34,7 +34,7 @@ precedent: the commit was stopped. Fix what is listed above and commit again.
 
 ## Install
 
-Mac and Linux only (WSL untested). Requires Rust 1.88 or newer and a C compiler:
+precedent runs on Mac and Linux only, and WSL is untested. With Rust 1.88 or newer and a C compiler:
 
 ```sh
 cargo install precedent --locked
@@ -43,19 +43,20 @@ cargo install precedent --locked
 <details>
 <summary>Without Rust, or from source</summary>
 
-- Script: `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh`
+- Install script: `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/latest/download/precedent-installer.sh | sh`
 - Homebrew: `brew install dariye/tap/precedent`
 - mise: `mise use -g github:dariye/precedent`
-- Source: `git clone https://github.com/dariye/precedent && cd precedent && cargo install --path . --locked`
-- Verify download (0.1.2+): `gh attestation verify <file> --repo dariye/precedent`
+- From source: `git clone https://github.com/dariye/precedent && cd precedent && cargo install --path . --locked`
 
-Cargo and the script install into `~/.cargo/bin`. See [Setup](docs/setup.md) for Rust and C compiler prerequisites.
+From 0.1.2, you can verify a downloaded release with `gh attestation verify <file> --repo dariye/precedent`.
+
+Cargo and the script install `precedent` into `~/.cargo/bin`. See [Setup](docs/setup.md#prerequisites) for Rust and C compiler prerequisites.
 
 </details>
 
 ## Start
 
-At the top of a git repo:
+Run `precedent` at the top of a git repo:
 
 ```sh
 cd your-project
@@ -63,9 +64,9 @@ precedent
 precedent check
 ```
 
-In a terminal, `precedent` shows what setup will add (`precedent.toml`, `DECISIONS.md`, a pre-commit hook, optional [beads](https://github.com/gastownhall/beads), and the Claude Code skill) and asks before writing. It never replaces files, collects nothing, and goes online only if you answer yes to `brew install beads`.
+In a terminal, `precedent` shows what setup will add (`precedent.toml`, `DECISIONS.md`, a pre-commit hook, optional [beads](https://github.com/gastownhall/beads) and the Claude Code skill) and asks before it writes. It never replaces files, collects nothing and goes online only if you answer yes to `brew install beads`.
 
-For scripts or agents, run `precedent init` (no prompts; `--tracker none` skips beads, `--ci` adds GitHub Actions). For other agents, install the skill with `npx skills add dariye/precedent` (see [Setup](docs/setup.md) for details).
+In a script or an agent, run `precedent init` instead. It asks no questions (`--tracker none` leaves beads out and `--ci` adds a GitHub Actions workflow). For other coding agents, install the skill with `npx skills add dariye/precedent` (see [Setup](docs/setup.md#skill-for-other-agents) for Node requirements and telemetry).
 
 Then ask your agent:
 
@@ -75,43 +76,43 @@ Then ask your agent:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/how-dark.svg">
-  <img src="assets/how-light.svg" alt="Flow: decisions go into markdown rules and decisions; code and tests cite them as §1; precedent checks citations without AI and reports broken links or files to reread">
+  <img src="assets/how-light.svg" alt="Decisions go into markdown rules and decisions. Code and tests cite them as §1. precedent checks citations without AI and lists broken links or files to reread.">
 </picture>
 
-- **Rules** (what the product does) live in `PRODUCT.md`. **Decisions** (what was chosen and why) live in `DECISIONS.md` as `## 1. Loan length: **21 days**` with a `YYYY-MM-DD` date.
-- **Cite** a decision by number: `LOAN_DAYS = 21  # §1: two weeks is too short` (Mac US/ABC: Option+6). Cite only what someone might undo by mistake.
-- **RFCs** (written proposals) live in `rfcs/`. **Beads** (an optional local task tracker) lets `impact` list open tasks that cite a changed decision.
+- **Rules** say what the product does and live in `PRODUCT.md`. **Decisions** say what was chosen and why, and live in `DECISIONS.md` as `## 1. Loan length: **21 days**` with a `YYYY-MM-DD` date.
+- **Cite** a decision by its number: `LOAN_DAYS = 21  # §1: two weeks is too short`. On a Mac with the US or ABC layout, press Option+6 for `§`. Cite only what someone might undo by mistake.
+- **RFCs** are written proposals in `rfcs/`. **Beads** is an optional to-do list your agents share on this machine; with it, `impact` also lists open tasks that cite a changed decision.
 
 See [Thinking in precedent](docs/thinking-in-precedent.md).
 
 ## Commands
 
-| Command | Purpose |
+| Command | What it does |
 | --- | --- |
-| `precedent` | Interactive setup in a new repo, or list commands |
-| `precedent init` | Non-interactive setup (`--tracker`, `--ci`) |
-| `precedent check` | Check citations, paths, and records (`--strict` fails on warnings) |
-| `precedent impact [N]` | List files, tests, records, and open beads for branch changes or `N` |
-| `precedent coverage` | List decisions with no citing test |
-| `precedent status` | Show layout, RFC states, and check counts (`--json`) |
-| `precedent entries` | List decisions in file order (`--json`) |
-| `precedent skill install` | Install the Claude Code skill to `~/.claude/skills/precedent` |
+| `precedent` | set up a new repo, or list the commands |
+| `precedent init` | set up a repo without questions (`--tracker`, `--ci`) |
+| `precedent check` | fail when something cites a missing decision or RFC, or a record is broken (`--strict` fails on warnings too) |
+| `precedent impact [N]` | list what to reread before you merge, or every place citing decision `N` |
+| `precedent coverage` | list the decisions no test cites |
+| `precedent status` | show the layout, RFCs and check counts (`--json`) |
+| `precedent entries` | list the decisions in file order (`--json`) |
+| `precedent skill install` | install the skill for Claude Code in `~/.claude/skills/precedent` |
 
-[Commands](docs/commands.md) · [Setup, CI and undo](docs/setup.md) · [Reading files](docs/reading-files.md) · [JSON output](docs/json.md)
+[Every command](docs/commands.md) · [Setup, CI and undo](docs/setup.md) · [Reading files](docs/reading-files.md) · [JSON output](docs/json.md)
 
 ## With an agent
 
-| Prompt | What the skill does |
+| You say | The skill |
 | --- | --- |
-| "This project already exists. Find the decisions in it." | Scans docs, tests, and commits; lets you keep, edit, or drop up to ten candidates |
-| "Members can renew twice now" | Restates the change; on your yes, rewrites the decision and citing rules |
-| "Is this allowed?" | Checks whether an idea fits existing rules or contradicts one |
-| "Fix this bug" | Reads cited decisions in the file and its tests; skips changes that undo one |
-| "Let's build a booking app" | Interviews you and writes `PRODUCT.md` and `DECISIONS.md` |
-| "Does the code still match?" | Compares code against rules |
-| "You decide until v0 is done" | Settles open questions, marks them as agent-decided, and queues them for your review |
+| "This project already exists. Find the decisions in it." | Reads your docs, tests and commits, then shows up to ten candidates for you to keep, change or drop. |
+| "Members can renew twice now" | Restates the change. When you say yes, it rewrites the decision and the rules that cite it. |
+| "Is this allowed?" | Checks whether the idea fits your rules, adds a new rule or contradicts one. |
+| "Fix this bug" | Reads the decisions cited in the file and its tests. It leaves out any change that would undo one and tells you which. |
+| "Let's build a booking app" | Interviews you, then writes `PRODUCT.md` and `DECISIONS.md`. |
+| "Does the code still match?" | Compares your code with the rules. |
+| "You decide until v0 is done" | Settles open questions, marks them as agent-decided and offers once to record a guide (which writes down why). You review those choices before v0 ends. |
 
-Agents always ask you before changing the goal, changing who may decide, reversing your decision, or taking public, costly, or hard-to-undo actions (unless project docs allow a public step like a release).
+Agents always ask you before changing the goal, changing who may decide, reversing a decision you made or doing anything public, costly or hard to undo. Your project docs may still allow a public step such as a release.
 
 <details>
 <summary>No skill? Paste these lines into AGENTS.md or CLAUDE.md</summary>
@@ -121,25 +122,27 @@ Agents always ask you before changing the goal, changing who may decide, reversi
 - If a test that cites a decision fails, read the entry before you touch the test.
 ```
 
-See [Setup](docs/setup.md#agent-file-lines) for the full agent snippet.
+See [Setup](docs/setup.md#agent-file-lines) for the full snippet.
 
 </details>
 
 ## Limits
 
-- A pass checks that citations and records hold up. It does not prove code follows a decision.
+- A pass checks that citations and records hold up. It does not prove the code follows a decision.
 - Citing `§2` where you meant `§1` still passes.
-- Only explicit citations like `§1` are tracked ([citation syntax](docs/reading-files.md#citations-and-lists)).
+- It finds only explicit citations such as `§1` ([which forms count](docs/reading-files.md#citations-and-lists)).
+
+In a small project, searching for `§1` does the same job.
 
 ## How it differs
 
-| Tool | Focus | Starts from |
+| Tool | What it covers | What it starts from |
 | --- | --- | --- |
-| **precedent** | Product rules and decisions (a product constitution) | Markdown files already in your repo |
-| [statute](https://github.com/Luolc/agent-constitution) | Agent behaviour | A rule library compiled into `AGENTS.md` |
-| [LLP](https://github.com/ccheever/llp) | Taste and decisions | Numbered documents in `llp/` linked from code |
+| **precedent** | product rules and decisions (a product constitution) | the markdown files already in your repo |
+| [statute](https://github.com/Luolc/agent-constitution) | how coding agents behave | a rule library compiled into `AGENTS.md` |
+| [LLP](https://github.com/ccheever/llp) | your taste and decisions | numbered documents in `llp/` linked from code |
 
-precedent reads your existing markdown files, lists what cites a changed decision, and lists decisions with no test. Neither statute nor LLP works from existing files as they are or provides `impact` and `coverage`.
+precedent reads your existing markdown files as they are, lists what cites a decision you change and lists the decisions no test cites. Neither statute nor LLP reads those files as they are or has either list.
 
 precedent checks its own [rules](PRODUCT.md) and [decisions](DECISIONS.md).
 
