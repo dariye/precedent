@@ -9,7 +9,7 @@
 
 [![CI](https://github.com/dariye/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/ci.yml) [![precedent](https://github.com/dariye/precedent/actions/workflows/precedent.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/precedent.yml) [![crates.io](https://img.shields.io/crates/v/precedent)](https://crates.io/crates/precedent) [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#licence)
 
-precedent links your code to the decisions behind it. Write a decision down once and cite it in the code as `§1`. When it changes, `precedent impact` lists every place to look at again. Delete one that is still cited, and the commit stops.
+precedent links your code to the decisions behind it. Write a decision down once and cite it in the code as `§1`. When it changes, `precedent impact` lists every place to look at again. If you delete a decision that is still cited, the commit stops.
 
 It's a small command-line tool written in Rust, with a skill for coding agents. It is still pre-1.0, so things may change.
 
@@ -22,7 +22,7 @@ A town library lends books for 21 days and switches to 28. The code and test sti
   <img src="assets/cli-light.svg" alt="precedent impact output showing §1 Loan length cited in src/loans.py:1, tests/test_loans.py:5 and PRODUCT.md:3">
 </picture>
 
-Delete a decision that code still cites, and the pre-commit hook stops the commit:
+If you delete a decision that code still cites, the pre-commit hook stops the commit:
 
 ```console
 $ git commit
