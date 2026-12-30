@@ -24,7 +24,9 @@ One miss is not many. What makes it worth it is that the link is there already: 
 
 ## Why it waits
 
-On 2026-12-30 we tried this against a simpler way: two sentences in the skill that have the agent search the beads itself with `bd list --desc-contains`. A stand-in played the part of `impact`. In 60 short sessions on a made-up library, a decision changed and one open bead no longer fitted it. With today's skill the agent noticed the bead in 12 of 20 sessions, and with either way in 20 of 20, also among 300 other open beads. So the skill comes first. This RFC is worth taking up again if agents skip the search in real use, or if it misses beads that matter: it reads only descriptions, and doesn't find `§2` in `§§1-3`.
+On 2026-12-30 we tried this against a simpler way: a line in the skill that has the agent search the beads itself. A stand-in played the part of `impact`. In short sessions on a made-up library, a decision changed and one open bead no longer fitted it. The hardest two cases had 300 other open beads, and in one of them the bead cited a range, outside its description. There, agents noticed the bead in 4 of 8 sessions with today's skill, in 12 of 12 with one line that prints what every open bead cites, and in 20 of 20 with the stand-in. A plainer search, of descriptions only, missed it about as often as not when the citation was a range.
+
+So the skill comes first, because it needs no change to §7 or §14. This RFC is worth taking up again if agents skip the search in real use, or if there are too many open beads to print.
 
 ## Proposal
 
