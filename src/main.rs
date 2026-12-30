@@ -36,6 +36,12 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// List the decisions, for you or for another tool.
+    Entries {
+        /// Print the decisions as JSON, with their lines and text.
+        #[arg(long)]
+        json: bool,
+    },
     /// List the decisions no test cites.
     Coverage,
     /// List what to reread: places citing a decision this branch changed, and decisions cited by what it changed.
@@ -65,6 +71,7 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
             (report.render(strict), u8::from(report.failed(strict)))
         }
         Command::Status { json } => (precedent::status(root, json)?, 0),
+        Command::Entries { json } => (precedent::entries(root, json)?, 0),
         Command::Coverage => (precedent::coverage(root)?, 0),
         Command::Impact { decision } => (precedent::impact(root, decision.as_deref())?, 0),
         Command::Init { .. } | Command::Skill { .. } => unreachable!("run before this"),
@@ -98,7 +105,10 @@ fn main() -> ExitCode {
         Err(code) => return code,
     };
     // JSON is for a program, so it is written as it is.
-    let json = matches!(command, Command::Status { json: true });
+    let json = matches!(
+        command,
+        Command::Status { json: true } | Command::Entries { json: true }
+    );
     let ran = match command {
         // The skill goes in the home folder, so it doesn't matter where this is run from.
         Command::Skill {

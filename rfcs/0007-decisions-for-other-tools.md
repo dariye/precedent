@@ -2,6 +2,7 @@
 
 - **Status**: Accepted 2026-12-30, by the user
 - **Decision**: §6, §7, §22, §27
+- **Built**: 2026-12-30, precedent entries
 
 **How it fits:** it changes one decision and adds to three. It needs no beads, and RFC 0008 doesn't depend on it.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `precedent entries` lists your decisions in the order of the file, a line each. `precedent entries --json` prints them for another tool, with each entry's lines and text ([JSON output](docs/json.md)). It reads only `precedent.toml` and the decisions file.
+- A decision's number is now its address: never give a number to another decision, even after its entry is removed.
+
 ## 0.1.5
 
 Released 2026-12-29.

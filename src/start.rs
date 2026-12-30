@@ -3,17 +3,17 @@
 
 use crate::style::{COMMAND, HEADING, QUIET, paint};
 
-const GROUPS: [(&str, [(&str, &str); 2]); 3] = [
+const GROUPS: &[(&str, &[(&str, &str)])] = &[
     (
         "Start",
-        [
+        &[
             ("precedent init", "Set up this repo"),
             ("precedent skill install", "Give your agent the skill"),
         ],
     ),
     (
         "While you work",
-        [
+        &[
             (
                 "precedent check",
                 "Find links to decisions that don't exist",
@@ -23,9 +23,10 @@ const GROUPS: [(&str, [(&str, &str); 2]); 3] = [
     ),
     (
         "Look around",
-        [
+        &[
             ("precedent status", "Show what is in the repo"),
             ("precedent coverage", "List the decisions no test cites"),
+            ("precedent entries", "List the decisions"),
         ],
     ),
 ];
@@ -33,7 +34,7 @@ const GROUPS: [(&str, [(&str, &str); 2]); 3] = [
 pub fn screen() -> String {
     let width = GROUPS
         .iter()
-        .flat_map(|(_, commands)| commands)
+        .flat_map(|(_, commands)| *commands)
         .map(|(command, _)| command.len())
         .max()
         .unwrap_or(0);
@@ -44,7 +45,7 @@ pub fn screen() -> String {
     );
     for (heading, commands) in GROUPS {
         out.push_str(&format!("\n{}\n", paint(HEADING, heading)));
-        for (command, what) in commands {
+        for (command, what) in *commands {
             // Padded before it is painted, or the codes would count towards the width.
             let command = paint(COMMAND, format!("{command:width$}"));
             out.push_str(&format!("  {command}  {what}\n"));

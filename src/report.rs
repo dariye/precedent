@@ -1,24 +1,17 @@
-//! What `status`, `impact` and `coverage` share: they stop where `check` can't run, and they say
-//! when their answer may be incomplete (§22).
+//! What `status`, `impact`, `coverage` and `entries` share: they stop where the decisions file
+//! can't be read, and the first three say when their answer may be incomplete (§22).
 
-use crate::check::Report;
+use crate::check::{Finding, Report};
 use crate::records::Decision;
-use crate::repo::Repo;
+use crate::repo::{self, Repo};
 use crate::style::{COMMAND, paint, visible};
 use std::path::Path;
 
-/// Reads the repo for a command that reports on decisions. Unlike `check`, it stops when the
-/// decisions file can't be read, because an empty list would read as nothing to do.
-pub(crate) fn open(root: &Path) -> Result<Repo, String> {
-    let repo = Repo::load(root)?;
-    if repo.decisions.is_some() {
-        return Ok(repo);
-    }
-    let path = &repo.decisions_path;
-    // Said as one sentence each, ending in what to do next.
-    if let Some(problem) = repo.problems.iter().find(|p| p.file == *path) {
+/// Why the decisions file couldn't be read, said as one sentence ending in what to do next.
+fn unreadable_decisions(path: &str, line: usize, problems: &[Finding]) -> String {
+    if let Some(problem) = problems.iter().find(|p| p.file == path) {
         let why = &problem.problem;
-        return Err(if problem.kind == "unfinished-merge" {
+        return if problem.kind == "unfinished-merge" {
             format!(
                 "{path} has an unfinished merge. Choose what to keep and delete the <<<<<<<, ======= and >>>>>>> lines, then run this again."
             )
@@ -32,13 +25,12 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
             )
         } else {
             format!("{path}: {why} Fix the file, then run this again.")
-        });
+        };
     }
-    let listed = repo
-        .problems
+    let listed = problems
         .iter()
-        .find(|p| p.file == "precedent.toml" && p.line == Some(repo.config.decisions.line));
-    Err(match listed {
+        .find(|p| p.file == "precedent.toml" && p.line == Some(line));
+    match listed {
         Some(p) if p.kind == "folder-path" => format!(
             "{} {}, then run this again.",
             p.problem,
@@ -64,7 +56,34 @@ pub(crate) fn open(root: &Path) -> Result<Repo, String> {
         _ => format!(
             "precedent.toml lists {path} as the decisions file, but there is no such file. Create it, or point decisions at your file of numbered entries."
         ),
-    })
+    }
+}
+
+/// Reads the repo for a command that reports on decisions. Unlike `check`, it stops when the
+/// decisions file can't be read, because an empty list would read as nothing to do.
+pub(crate) fn open(root: &Path) -> Result<Repo, String> {
+    let repo = Repo::load(root)?;
+    if repo.decisions.is_some() {
+        return Ok(repo);
+    }
+    Err(unreadable_decisions(
+        &repo.decisions_path,
+        repo.config.decisions.line,
+        &repo.problems,
+    ))
+}
+
+/// Reads `precedent.toml` and the decisions file alone, stopping where `open` would on those two (§22).
+pub(crate) fn open_decisions(root: &Path) -> Result<(String, Vec<Decision>), String> {
+    let loaded = repo::load_decisions(root)?;
+    match loaded.entries {
+        Some(entries) => Ok((loaded.path, entries)),
+        None => Err(unreadable_decisions(
+            &loaded.path,
+            loaded.decisions_line,
+            &loaded.problems,
+        )),
+    }
 }
 
 /// The entries that share one number. `check` reports the repeat, and here they are one decision.

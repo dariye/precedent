@@ -117,6 +117,7 @@ fn cases(tag: &str) -> Vec<(Temp, Vec<&'static str>)> {
         (repo(&format!("{tag}-status-error"), 4), vec!["status"]),
         (clean("impact"), vec!["impact", "1"]),
         (clean("coverage"), vec!["coverage"]),
+        (clean("entries"), vec!["entries"]),
         (Temp::new(&format!("{tag}-init")), vec!["init"]),
         (with_home(clean("skill")), vec!["skill", "install"]),
     ]
@@ -161,10 +162,12 @@ fn no_color_and_a_dumb_terminal_get_no_colour() {
 #[test]
 fn json_is_never_coloured() {
     let t = repo("json", 1);
-    let (code, shown) = terminal(t.path(), &["status", "--json"], &[]);
-    assert_eq!(code, 0, "{shown}");
-    assert!(!shown.contains('\u{1b}'), "{shown:?}");
-    assert_eq!(shown, piped(t.path(), &["status", "--json"], &[]).out);
+    for command in ["status", "entries"] {
+        let (code, shown) = terminal(t.path(), &[command, "--json"], &[]);
+        assert_eq!(code, 0, "{command}: {shown}");
+        assert!(!shown.contains('\u{1b}'), "{command}: {shown:?}");
+        assert_eq!(shown, piped(t.path(), &[command, "--json"], &[]).out);
+    }
 }
 
 /// The command names clap lists in a help text, apart from `help` itself.
@@ -226,6 +229,7 @@ While you work
 Look around
   precedent status         Show what is in the repo
   precedent coverage       List the decisions no test cites
+  precedent entries        List the decisions
 
 precedent help <command> says more about one.
 "

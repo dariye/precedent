@@ -217,6 +217,14 @@ fn problem(
     }
 }
 
+/// What `entries` reads: `precedent.toml` and the decisions file alone (§22).
+pub(crate) struct DecisionsFile {
+    pub decisions_line: usize,
+    pub path: String,
+    pub entries: Option<Vec<Decision>>,
+    pub problems: Vec<Finding>,
+}
+
 /// The listed paths that exist. A missing one is one error, and whatever depends on it stays quiet.
 struct Present<'a> {
     rules: Option<&'a Listed>,
@@ -290,12 +298,21 @@ fn not_a_folder(root: &Path, key: &str, l: &Listed, problems: &mut Vec<Finding>)
     false
 }
 
+fn check_file<'a>(
+    root: &Path,
+    key: &str,
+    l: &'a Listed,
+    problems: &mut Vec<Finding>,
+) -> Option<&'a Listed> {
+    (exists(root, key, l, problems) && not_a_folder(root, key, l, problems)).then_some(l)
+}
+
 fn present<'a>(root: &Path, config: &'a Config, problems: &mut Vec<Finding>) -> Present<'a> {
-    let mut file = |key: &str, l: Option<&'a Listed>| {
-        l.filter(|l| exists(root, key, l, problems) && not_a_folder(root, key, l, problems))
-    };
-    let rules = file("rules", config.rules.as_ref());
-    let decisions = file("decisions", Some(&config.decisions));
+    let rules = config
+        .rules
+        .as_ref()
+        .and_then(|l| check_file(root, "rules", l, problems));
+    let decisions = check_file(root, "decisions", &config.decisions, problems);
     let rfcs = config
         .rfcs
         .as_ref()
@@ -696,6 +713,32 @@ fn read_folders(
     (folders, left_out)
 }
 
+fn decisions_from(
+    root: &Path,
+    present: Option<&Listed>,
+    path: &str,
+    problems: &mut Vec<Finding>,
+) -> Option<(String, Vec<Decision>)> {
+    let text = present.and_then(|_| record(root, path, Record::Decisions, problems))?;
+    let entries = records::decisions(&text);
+    Some((text, entries))
+}
+
+/// Reads `precedent.toml` and the decisions file alone, without touching any other listed path (§22).
+pub(crate) fn load_decisions(root: &Path) -> Result<DecisionsFile, String> {
+    let config = config::load(root)?;
+    let mut problems = Vec::new();
+    let present = check_file(root, "decisions", &config.decisions, &mut problems);
+    let path = shown(&config.decisions);
+    let entries = decisions_from(root, present, &path, &mut problems).map(|(_, entries)| entries);
+    Ok(DecisionsFile {
+        decisions_line: config.decisions.line,
+        path,
+        entries,
+        problems,
+    })
+}
+
 impl Repo {
     /// Whether a citation counts: every one does, except a dotted number with no decision (§9).
     pub fn counts(&self, citation: &Citation) -> bool {
@@ -716,10 +759,11 @@ impl Repo {
             .rfcs
             .and_then(|_| rfc_files(root, &rfcs_path, &mut problems));
 
-        let decisions_text = present
-            .decisions
-            .and_then(|_| record(root, &decisions_path, Record::Decisions, &mut problems));
-        let decisions = decisions_text.as_deref().map(records::decisions);
+        let (decisions_text, decisions) =
+            match decisions_from(root, present.decisions, &decisions_path, &mut problems) {
+                Some((text, entries)) => (Some(text), Some(entries)),
+                None => (None, None),
+            };
         let almost = decisions_text
             .as_deref()
             .map_or_else(Vec::new, records::almost_entries);

@@ -9,6 +9,7 @@ Colour shows only in a terminal. Setting `NO_COLOR` to any value that isn't empt
 - [status](#status)
 - [impact](#impact)
 - [coverage](#coverage)
+- [entries](#entries)
 - [skill install](#skill-install)
 - [Exit codes](#exit-codes)
 
@@ -190,6 +191,22 @@ No test, on purpose:
 1 of 4 decisions is cited by a test.
 ```
 
+## entries
+
+`precedent entries` lists the decisions in the order of the file, one line each, with the choice when the heading has one. It reads only `precedent.toml` and the decisions file, and doesn't run `check`.
+
+```console
+$ precedent entries
+§1: Loan length: 21 days
+§2: Renewals: one
+§3: Opening hours
+§4: Reminders: two days before the due date
+
+4 decisions in DECISIONS.md.
+```
+
+`precedent entries --json` prints them for another tool, with each entry's lines and text. [JSON output](json.md) lists its fields and shows how to link to a decision.
+
 ## skill install
 
 The command-line tool checks facts. The skill is for the judgement calls, such as writing rules, getting decisions out of an existing project, settling decisions and reviewing RFCs.
@@ -209,8 +226,8 @@ To keep a copy in a repo, use a hidden folder such as `.claude/skills/precedent`
 | Command | 0 | 1 | 2 |
 | --- | --- | --- | --- |
 | `check` | pass | fail | couldn't run |
-| `status`, `impact`, `coverage` | ran | not used | couldn't run |
+| `status`, `impact`, `coverage`, `entries` | ran | not used | couldn't run |
 | `init` | finished | `bd` (beads) failed | couldn't run or couldn't write |
 | `skill install` | installed and current | not used | stopped without installing |
 
-`status`, `impact` and `coverage` never fail on what they find. When `check` would find errors, they say so, because their list may be incomplete.
+`status`, `impact`, `coverage` and `entries` never fail on what they find. When `check` would find errors, `status`, `impact` and `coverage` say so, because their list may be incomplete. `entries` reads only `precedent.toml` and the decisions file, so it doesn't count `check`'s errors.
