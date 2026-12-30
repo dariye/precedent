@@ -18,7 +18,7 @@ Colour shows only in a terminal. Setting `NO_COLOR` to any non-empty value turns
 
 With no arguments, `precedent` offers guided setup when you run it in a terminal at the top of a git repo that has no `precedent.toml`. It shows what setup will add (`precedent.toml`, `DECISIONS.md`, your pre-commit hook, beads, the Claude Code skill and an optional GitHub check) and asks once: `Enter` to set up, `c` to choose or `n` to cancel. When `bd` isn't installed yet and Homebrew is on `PATH`, a second question asks before running `brew install beads`.
 
-Without a terminal (or when `TERM=dumb` or `CI` is set), it prints the same plan and the commands for each choice on standard error, writes nothing and exits with 2. In a repo that already has `precedent.toml`, or away from the top of a git repo, it lists the commands (and in a subfolder, outside git or in a bare repo, says where to run `precedent init`) and exits with 2.
+Without a terminal (or when `TERM=dumb` or `CI` is set), it prints the same plan and the commands for setting up, for leaving beads out, for the workflow and for the skill on standard error, writes nothing and exits with 2. In a repo that already has `precedent.toml`, or away from the top of a git repo, it lists the commands (and in a subfolder, outside git or in a bare repo, says where to run `precedent init`) and exits with 2.
 
 ## init
 
