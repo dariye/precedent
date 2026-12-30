@@ -1,8 +1,8 @@
 # Commands
 
-Run these at the top of your repo. Examples use a made-up town library with four decisions: Loan length, Renewals, Opening hours, and Reminders.
+Run these at the top of your repo. The examples come from a made-up town library with four decisions: Loan length, Renewals, Opening hours and Reminders.
 
-Colour shows in a terminal unless `NO_COLOR` is set and non-empty.
+Colour shows only in a terminal. Setting `NO_COLOR` to any non-empty value turns it off there too.
 
 - [precedent](#precedent)
 - [init](#init)
@@ -16,13 +16,13 @@ Colour shows in a terminal unless `NO_COLOR` is set and non-empty.
 
 ## precedent
 
-With no arguments, `precedent` offers guided setup when run in a terminal at the top of a git repo with no `precedent.toml`. It shows what setup will add (`precedent.toml`, `DECISIONS.md`, pre-commit hook, beads, Claude Code skill, and optional GitHub check) and asks once: `Enter` to set up, `c` to choose, `n` to cancel. If `bd` is missing and Homebrew is on `PATH`, a second prompt asks before running `brew install beads`.
+With no arguments, `precedent` offers guided setup when you run it in a terminal at the top of a git repo that has no `precedent.toml`. It shows what setup will add (`precedent.toml`, `DECISIONS.md`, `.git/hooks/pre-commit`, beads, the Claude Code skill and an optional GitHub check) and asks once: `Enter` to set up, `c` to choose or `n` to cancel. When `bd` isn't installed yet and Homebrew is on `PATH`, a second question asks before running `brew install beads`.
 
-Without a terminal (or with `TERM=dumb` or `CI` set), it prints the same plan and the direct commands to `stderr`, writes nothing, and exits with 2. In a repo that already has `precedent.toml`, or away from a git repo root, it lists the commands and exits with 2.
+Without a terminal (or when `TERM=dumb` or `CI` is set), it prints the same plan and the commands for each choice on standard error, writes nothing and exits with 2. In a repo that already has `precedent.toml`, or away from the top of a git repo, it lists the commands (and in a subfolder, outside git or in a bare repo, says where to run `precedent init`) and exits with 2.
 
 ## init
 
-`precedent init` sets up a repo without prompts. It detects paths, writes `precedent.toml` and an empty `DECISIONS.md` if missing, sets up beads on the first run when `bd` is installed, and adds `precedent check` to `.git/hooks/pre-commit`. It never replaces existing files.
+`precedent init` sets up a repo without asking questions. It guesses where your files are, writes `precedent.toml` and an empty `DECISIONS.md` if you don't have one, sets up beads on the first run when `bd` is installed and adds `precedent check` to `.git/hooks/pre-commit`. It never replaces existing files.
 
 ```console
 $ precedent init
@@ -49,24 +49,24 @@ Next
   5. Write a decision and cite it where the code relies on it: https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it
 ```
 
-Flags:
+Options:
 
-- `--ci`: write `.github/workflows/precedent.yml` for GitHub Actions ([details](setup.md#run-it-in-ci)).
-- `--tracker beads` (or `--beads`): set up [beads](https://github.com/gastownhall/beads) in the main checkout, kept out of git. `init` never installs `bd` and stops `bd` after 30 seconds.
-- `--tracker none`: skip beads setup.
+- `--ci` writes `.github/workflows/precedent.yml` for GitHub Actions ([details](setup.md#run-it-in-ci)).
+- `--tracker beads` (or `--beads`) sets up [beads](https://github.com/gastownhall/beads), a to-do list your agents share on this machine, in the main checkout and kept out of git. `init` never installs `bd` and stops `bd` if it takes longer than 30 seconds.
+- `--tracker none` leaves beads out. A later run without `--tracker beads` changes nothing more about beads.
 
-Notes:
+A few things to know:
 
-- If the pre-commit hook cannot be edited safely, `init` leaves it alone and says what to do. The hook checks files on disk and warns about unstaged changes.
-- When creating `DECISIONS.md`, if `init` finds an ADR folder such as `doc/adr`, it names it so you can port decisions that still hold.
-- If you add a rules file, an RFC (written proposal) folder, or code/test folders later, add them to `precedent.toml`.
-- For tests beside code, `init` adds filename patterns such as `*_test.go` to `tests` for Go, JavaScript, TypeScript, and Python (`*` matches any characters).
+- When `init` can't edit your pre-commit hook safely, it leaves the hook alone and says what to do. The hook checks files on disk and warns when a tracked file has unstaged changes.
+- When `init` creates `DECISIONS.md` and finds a folder that looks like decision records, such as `doc/adr`, it names that folder so you can port decisions that still hold.
+- If you add a rules file, an RFC (a written proposal) folder or code or test folders later, add them to `precedent.toml`. `check` skips anything not listed there.
+- When tests live beside your code, `init` adds filename patterns such as `*_test.go` to `tests` for Go, JavaScript, TypeScript and Python (`*` matches any characters).
 
 ## check
 
-`precedent check` verifies that every cited decision or RFC exists, all listed paths exist and are readable, records are valid, and every `tests` filename pattern matches at least one file. A record is the rules file, the decisions file, or an RFC.
+`precedent check` fails when something cites a decision or RFC that doesn't exist, a listed file or folder is missing or unreadable, a record is broken or a filename pattern in `tests` matches no file. A record is the rules file, the decisions file or an RFC.
 
-A pass means links and records hold up. It does not prove code follows a decision.
+A pass means the links and records hold up. It does not prove the code follows a decision.
 
 ```console
 $ precedent check
@@ -82,7 +82,7 @@ Left out nothing.
 ✓ The links and records hold up. 0 errors, 0 warnings.
 ```
 
-Example failure when decision 4 was deleted:
+Here decision 4 was deleted while code still cites it:
 
 ```console
 $ precedent check
@@ -99,11 +99,11 @@ Not listed in precedent.toml: rules, rfcs, tests, ignore.
 ✗ 1 error, 0 warnings.
 ```
 
-`precedent check --strict` fails on warnings too. Dotted numbers like `§4.2` are skipped when decision 4 does not exist. See [Reading files](reading-files.md) for file discovery and citation rules.
+`precedent check --strict` fails on warnings too. Dotted numbers such as `§4.2` aren't counted when decision 4 doesn't exist. See [Reading files](reading-files.md) for which files are read and which citations count.
 
 ## status
 
-`precedent status` prints the configured layout, decision count, RFC states, accepted RFCs missing a `Built:` line, and check error/warning counts.
+`precedent status` shows the layout in `precedent.toml`, how many decisions there are, each RFC with its status and `Built:` line, accepted RFCs not marked built and what `check` finds.
 
 ```console
 $ precedent status
@@ -124,16 +124,18 @@ Accepted, not marked built: RFC 0001.
 Check: 0 errors, 0 warnings.
 ```
 
-`precedent status --json` prints the same data as JSON ([schema](json.md)).
+`precedent status --json` prints the same facts as JSON ([JSON output](json.md)).
 
 ## impact
 
-`precedent impact` compares your working tree with the commit where the branch left main (so uncommitted edits count). On main, run it before committing or pushing; after that, use `precedent impact <N>`.
+`precedent impact` lists what to reread before you merge. It compares your working tree with the commit where the branch left main, so work you haven't committed yet counts too. On main it sees only work main doesn't have yet, so run it before you commit or push. After that, use `precedent impact 1` with the decision's number. When main already has everything here, it says there is nothing to compare; when it can't find main, it says what to do.
 
-It prints two lists, repeating the decision numbers at the top and bottom so truncated output still shows every number (the first label reads `Added:` when every decision in it is new):
+`impact` prints two lists, repeating the decision numbers at the start and near the end so truncated output still shows every one (the first label reads `Added:` when every decision in it is new):
 
-1. Every place citing a decision your branch changed, added, or removed, plus any open beads citing it under `open work`.
-2. Decisions cited by other files your branch changed (code and test files count whole; rules and accepted RFCs count by changed lines).
+1. Every place citing a decision your branch changed, added or removed, plus any open beads citing it under `open work`.
+2. Every decision cited by the other files your branch changed. Code and test files count whole; the rules file and accepted RFCs count by their changed lines.
+
+In this example a branch changed decision 1, one rule and `src/reminders.py`:
 
 ```console
 $ precedent impact
@@ -164,14 +166,14 @@ To reread: §4
 1 decision to reread. Check that each change still does what it says.
 ```
 
-Files treated as changed whenever they cite a decision:
+Some files count as changed whenever they cite a decision, even if their contents didn't change:
 
-- files transformed by a git filter (such as Git LFS)
-- files in a submodule or nested git repo
-- a rules file or RFC under a symlinked folder
-- a symlink through a linked folder, to another symlink, to an untracked file, or outside the repo
+- a file stored through a git filter, such as Git LFS
+- a file in a submodule or a nested git repo
+- a rules file or RFC under a linked folder
+- a symlink through a linked folder, to another symlink, to an untracked file or outside the repo
 
-`precedent impact 1` (or `precedent impact §1`) lists every place and open bead citing decision 1, without needing git:
+`precedent impact 1` (or `precedent impact §1`) lists every place and open bead citing decision 1, changed or not, without needing git:
 
 ```console
 $ precedent impact 1
@@ -186,16 +188,16 @@ $ precedent impact 1
 
 ### Beads in `impact`
 
-When a beads database is present, `impact` and `impact <N>` list open beads that cite the decision in their title, description, design, or acceptance criteria under `open work` (in id order). File counts exclude beads; when only beads cite a changed decision, the summary says it is cited in no file yet.
+When a repo has a beads database, `impact` and `impact 1` also list open beads that cite the decision in their title, description, design or acceptance criteria, grouped under `open work` in id order. The summary counts files only; when only open beads cite a changed decision, it says the decision is cited in no file yet.
 
-- Lookup order: `.beads` beside `precedent.toml`, then the repo root, then the main checkout root for a worktree (without git, only beside `precedent.toml`). Folders without a database are skipped. A manually moved worktree needs `git worktree repair` first.
-- Because beads are local and often untracked, `impact` can differ between machines or CI. `check` never reads beads.
-- If `bd` is missing, fails, times out after 10 seconds, returns invalid output, or the beads folder is redirected, linked, or unsafe to read, `impact` prints `Open work wasn't read: <reason>`, prints the rest, and exits with 0.
-- Pressing Ctrl-C while `bd` runs can leave two `0700` `precedent-bd-*` folders in your temp directory.
+- `impact` looks for `.beads` beside `precedent.toml`, then at the repo root, then at the main checkout root if you are in a worktree (without git, only beside `precedent.toml`), skipping any folder with no database. A worktree moved by hand needs `git worktree repair` first.
+- Because beads live on this machine and often aren't in git, `impact` can differ between two machines or between your laptop and CI. `check` never reads beads, so it gives the same answer everywhere.
+- When `bd` is missing, fails, takes longer than 10 seconds or prints something that isn't a list, or when beads are kept elsewhere, can't be read safely or have a symlink in the way, `impact` prints `Open work wasn't read: ...` with the reason, prints the rest of the list and still exits with 0.
+- Stopping `impact` with Ctrl-C while `bd` runs can leave two private (`0700`) `precedent-bd-*` folders in your temporary directory, one holding `bd`'s output so far and a link to the database.
 
 ## coverage
 
-`precedent coverage` lists decisions with no citing test. To mark a decision as deliberately untested, start a line in its entry with `**No test:** <reason>`.
+`precedent coverage` lists the decisions no test cites. To mark a decision that needs no test, start a line in its entry with `**No test:**` and give the reason.
 
 ```console
 $ precedent coverage
@@ -211,7 +213,7 @@ No test, on purpose:
 
 ## entries
 
-`precedent entries` lists decisions in file order with their bold choice, if present. It reads only `precedent.toml` and the decisions file, without running `check`.
+`precedent entries` lists the decisions in file order, one line each, with the choice when the heading has one. It reads only `precedent.toml` and the decisions file and doesn't run `check`.
 
 ```console
 $ precedent entries
@@ -223,24 +225,36 @@ $ precedent entries
 4 decisions in DECISIONS.md.
 ```
 
-`precedent entries --json` outputs each entry's metadata, line range, and text ([schema](json.md)).
+`precedent entries --json` prints each entry's metadata, line range and text for other tools ([JSON output](json.md)).
 
 ## skill install
 
-`precedent skill install` copies the bundled skill to `~/.claude/skills/precedent` for Claude Code (then type `/precedent`). Re-run it after upgrading `precedent`. It never overwrites edited files and names any extra files in that folder without touching them.
+With precedent [installed](../README.md#install), run `precedent skill install` to put the skill in `~/.claude/skills/precedent` for Claude Code, then type `/precedent`. Run it again after you update precedent. It never overwrites a file you edited, and it names any extra files in that folder without touching them.
 
-For other agents, use `npx skills add dariye/precedent` ([details](setup.md#skill-for-other-agents)). To commit a copy inside a repo, put it in a hidden folder such as `.claude/skills/precedent` and add it to `ignore` if `code` covers it.
+For other agents, use `npx skills add dariye/precedent` ([details](setup.md#skill-for-other-agents)). To keep a copy of the skill inside a repo, put it in a hidden folder such as `.claude/skills/precedent` and add it to `ignore` if `code` covers it.
+
+With the skill, you can name a guide for one goal. Before that goal counts as reached, you review everything decided in your place by the guide or by an agent you asked to decide.
 
 ## Exit codes
 
+### `precedent` (no arguments)
+
+| Code | When |
+| --- | --- |
+| `0` | Setup finished, or you cancelled with `n` or end of input. |
+| `1` | Setup finished, but requested beads setup failed or `bd` still wasn't on `PATH` after `brew`. |
+| `2` | Setup couldn't write, the repo or skill changed while waiting, three answers weren't understood or skill install failed. |
+| `2` | No terminal (`TERM=dumb`, `CI` set or piped), repo is already set up or you aren't at a git repo root. |
+
+Ctrl-C during `precedent`'s questions or while `brew` runs ends the process by signal (shown as 130 in a shell).
+
+### Other commands
+
 | Command | 0 | 1 | 2 |
 | --- | --- | --- | --- |
-| `precedent` | setup finished, or cancelled (`n` / EOF) | setup finished, and requested beads failed or `bd` not on `PATH` after `brew` | write error, repo/skill changed while waiting, three invalid answers, skill install failed, or no terminal / already set up / not at repo root |
 | `check` | pass | fail | couldn't run |
-| `status`, `impact`, `coverage`, `entries` | ran | unused | couldn't run |
+| `status`, `impact`, `coverage`, `entries` | ran | not used | couldn't run |
 | `init` | finished (including default beads failing or `bd` missing) | `bd` failed with `--tracker beads` or `--beads` | couldn't run or couldn't write |
-| `skill install` | installed and current | unused | stopped without installing |
+| `skill install` | installed and current | not used | stopped without installing |
 
-Ctrl-C during `precedent` prompts or `brew` terminates by signal (130 in a shell).
-
-`status`, `impact`, `coverage`, and `entries` never fail on findings. When `check` would report errors, `status`, `impact`, and `coverage` say how many and warn that their output may be incomplete. `entries` does not run `check`.
+`status`, `impact`, `coverage` and `entries` never fail on what they find. When `check` would find errors, `status`, `impact` and `coverage` say how many and note that their list may be incomplete. `entries` doesn't run `check`.

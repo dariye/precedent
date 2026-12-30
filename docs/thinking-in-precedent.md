@@ -1,30 +1,22 @@
 # Thinking in precedent
 
-Work follows past decisions until you change them and write down why.
+Say your town library lends books for 21 days. A borrower asks for four weeks, and you want to change the limit to 28 days. Here is how that change works with precedent.
 
-- **Decisions** (`DECISIONS.md`): numbered entries stating what was chosen and why.
-- **Rules** (`PRODUCT.md`): what the product does.
-- **Cite**: write `§1` beside a rule, code line, or test that relies on decision 1.
-- **The skill**: teaches your agent these steps. A **guide** is a person or model you authorize to decide until a goal is reached.
+- **Decisions** live in `DECISIONS.md`: numbered entries saying what you chose and why.
+- **Rules** live in `PRODUCT.md`: what the product does now.
+- **Citations** link both to your code: write `§1` beside the rule, code or test that relies on decision 1.
+- **The skill** walks your agent through these steps. You can also name a **guide** (a person or a model) to settle smaller choices until a goal is reached.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/think-dark.svg">
-  <img src="../assets/think-light.svg" alt="Decision loop: check if already decided; if yes and it holds, build; if not, update the decision, run impact, then build. If undecided and it matters, decide and write why, then build. Cite decisions in code where needed.">
+  <img src="../assets/think-light.svg" alt="Decision loop: check if already decided, update the decision and run impact if it changed, or write a new decision if it matters, then build and cite it.">
 </picture>
 
-| Step | Action |
-| --- | --- |
-| Already decided? | Check `PRODUCT.md` and `DECISIONS.md`, or ask your agent what was decided about X. |
-| Does it still hold? | Judge using the reason in the entry. |
-| Does it matter? | Ask whether someone would want a say: what people see or can do, what is stored, or a public interface. |
-| Decide | State the decision and ask the skill to record it. The skill restates guesses, agent picks, or changes before writing on your yes (or a guide's). Changed decisions are rewritten in place. Only you can reverse a decision you made. |
-| Reread what cites it | Run `precedent impact` after changing a decision. New decisions have no citations yet. |
-| Build | Cite a decision where someone might undo it by mistake. Run `precedent check` for broken citations, `precedent coverage` for untested decisions, and `precedent impact` before handing over to check decisions cited by your changed files. |
+1. **Check what was decided.** Look in `PRODUCT.md` and `DECISIONS.md`, or ask your agent about loan length. You find `## 1. Loan length: **21 days**`, chosen because two weeks was too short.
+2. **See if the reason still holds.** If it does, keep 21 days. Here, longer books need four weeks, so you decide to change it.
+3. **Rewrite entry 1 in place.** Change `DECISIONS.md` to `**28 days**` with today's date and the new reason. Don't add a second entry. With the skill, the agent restates the change and writes it once you say yes. Only you can reverse a decision you made.
+4. **Find what relies on it.** Run `precedent impact`. It lists `src/loans.py:1`, `tests/test_loans.py:5`, `PRODUCT.md:3` and any open beads citing `§1`.
+5. **Update the code, tests and rules.** Change `LOAN_DAYS` to 28, update the test and update `PRODUCT.md`, keeping `§1` beside each.
+6. **Check before you merge.** Run `precedent check` for broken citations, `precedent coverage` for untested decisions and `precedent impact` for other decisions your changed files cite.
 
-Unrecorded choices cannot be tracked:
-
-- Check existing rules and decisions before choosing.
-- Record the reason alongside the choice.
-- Update the decision before changing the code.
-
-Where no decision applies, follow the examples listed under `Examples` in `PRODUCT.md`. Rules and decisions override examples.
+When a new choice comes up, ask whether someone would care which way it goes: what people see or can do, what gets stored or a public interface. If yes, decide first; if no, just build. Where no decision applies, follow the examples in `PRODUCT.md`; rules and decisions always win over examples.
