@@ -52,7 +52,7 @@ Next
 Options:
 
 - `--ci` writes `.github/workflows/precedent.yml` for GitHub Actions ([details](setup.md#run-it-in-ci)).
-- `--tracker beads` (or `--beads`) sets up [beads](https://github.com/gastownhall/beads), a to-do list your agents share on this machine, in the main checkout and kept out of git. `init` never installs `bd` and stops `bd` if it takes longer than 30 seconds.
+- `--tracker beads` (or `--beads`) sets up [beads](https://github.com/gastownhall/beads), a to-do list for your agents, in the main checkout and kept out of git. `init` never installs `bd` and stops `bd` if it takes longer than 30 seconds.
 - `--tracker none` leaves beads out. A later run without `--tracker beads` changes nothing more about beads.
 
 A few things to know:

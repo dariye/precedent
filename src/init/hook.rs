@@ -434,8 +434,14 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
         plan.left.push(format!(
             "{hooks} isn't a folder, so git runs no hooks from it. No hook was added."
         ));
-        plan.guide_next
-            .push(format!("Fix {hooks} so git can run hooks from it."));
+        let why = if repo.hooks == Path::new("/dev/null") {
+            "Git hooks are turned off here."
+        } else {
+            "Git's hooks path isn't a folder."
+        };
+        plan.guide_next.push(format!(
+            "{why} To check commits, point core.hooksPath at a folder, then run precedent init."
+        ));
         return plan;
     }
     // Husky rewrites the hooks folder, and runs the file of the same name one folder up.
@@ -567,10 +573,8 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
                 };
                 let preview_what = match (is_new, executable) {
                     (true, _) => "runs precedent check before each commit",
-                    (false, true) => "adds precedent check to the hook that is there",
-                    (false, false) => {
-                        "adds precedent check to the hook that is there (not executable)"
-                    }
+                    (false, true) => "adds precedent check to your hook",
+                    (false, false) => "adds precedent check to your hook (not executable)",
                 };
                 plan.preview = ('+', name.clone(), preview_what.to_string());
                 plan.next.extend(to_commit(repo, &plan.path, &name));

@@ -83,7 +83,7 @@ Or write it yourself: [Write a decision and cite it](docs/setup.md#write-a-decis
 
 - Your **rules** say what the product does. They live in `PRODUCT.md`. Your **decisions** say what you chose and why. They live in `DECISIONS.md`, each with a heading like `## 1. Loan length: **21 days**` and a date like 2026-03-04 under it.
 - You **cite** a decision by its number, like `LOAN_DAYS = 21  # §1: two weeks is too short` (Option+6 types `§` on a Mac with the US or ABC layout). Most code cites nothing, so you only add a citation where someone might undo a choice by mistake.
-- **RFCs** are written proposals in `rfcs/`. **Beads** is an optional to-do list your agents share on this machine. With it, `impact` also shows which open tasks cite a decision you changed.
+- **RFCs** are written proposals in `rfcs/`. **Beads** is an optional to-do list for your agents. With it, `impact` also shows which open tasks cite a decision you changed.
 
 See [Thinking in precedent](docs/thinking-in-precedent.md) for a walkthrough.
 

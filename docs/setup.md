@@ -205,7 +205,7 @@ When your tests live beside your code, add a filename pattern such as `*_test.go
 
 `init` adds a marked block to your pre-commit hook (usually `.git/hooks/pre-commit`) that stops a commit when `precedent check` fails. If `init` can't edit your hook safely, it leaves the hook alone and tells you what to do.
 
-- The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It warns you when a tracked file has unstaged changes. A check in CI catches that.
+- The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It warns you when a tracked file has unstaged changes. A check in CI catches what a commit leaves out.
 - If `precedent` isn't on your `PATH` or the branch has no `precedent.toml`, the hook prints a note and lets the commit through.
 - Git hooks live only in your local clone. Run `precedent init` in each fresh clone, or add [CI](#run-it-in-ci) to cover other clones, pull requests and cloud sessions.
 
@@ -320,7 +320,7 @@ To show a badge in your README, replace `OWNER/REPO`:
 
 ## Beads
 
-[Beads](https://github.com/gastownhall/beads) is an optional to-do list your agents share on this machine. With beads, `precedent impact` can show which open tasks a changed decision affects.
+[Beads](https://github.com/gastownhall/beads) is an optional to-do list for your agents. With beads, `precedent impact` can show which open tasks a changed decision affects.
 
 - **During first setup:** `precedent` in a terminal offers to set up beads in the main checkout, and asks before running `brew install beads` when `bd` isn't installed yet and Homebrew is available. `precedent init` sets up beads on the first run in the main checkout when `bd` is already installed, keeping `.beads` out of git.
 - **Skip beads:** run `precedent init --tracker none`.

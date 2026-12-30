@@ -144,6 +144,7 @@ pub(crate) fn apply_with(
             if let Err(e) = write::create(&path, guess.toml.as_bytes(), 0o666) {
                 return cannot_write(said, "precedent.toml", &e);
             }
+            said.toml_written = true;
             said.wrote("precedent.toml", "says what gets checked");
             for (key, value) in &guess.layout {
                 said.under(format!("{key:<11}{value}"));
@@ -318,7 +319,7 @@ pub(crate) fn say_beads(said: &mut Said, beads: Option<&Beads>, asked: bool, wro
         Some(Beads::SetUp) => {
             said.wrote(".beads", "sets up beads, for your tasks");
             said.notes.push(
-                "Setting up beads also told git to ignore some files on this machine, such as *.db. To remove beads, delete .beads, the Beads lines in .git/info/exclude and [beads] in .git/config."
+                "Git now ignores some files here, such as *.db. To remove beads, delete .beads, the Beads lines in .git/info/exclude and [beads] in .git/config."
                     .to_string(),
             );
         }

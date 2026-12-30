@@ -100,7 +100,7 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     assert!(
         under(&ran.out, "Wrote")
             .contains(&"✓ .beads sets up beads, for your tasks".to_string())
-            && ran.out.contains("  - Setting up beads also told git to ignore some files on this machine, such as *.db. To remove beads, delete .beads, the Beads lines in .git/info/exclude and [beads] in .git/config.\n"),
+            && ran.out.contains("  - Git now ignores some files here, such as *.db. To remove beads, delete .beads, the Beads lines in .git/info/exclude and [beads] in .git/config.\n"),
         "{}",
         ran.both()
     );
@@ -564,7 +564,7 @@ fn existing_beads_folder_is_not_offered_for_precedent_toml() {
 
 #[test]
 fn ctrl_c_during_bd_removes_its_temp_folders() {
-    use std::os::unix::process::ExitStatusExt;
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
     use std::process::Stdio;
     use std::time::{Duration, Instant};
 
@@ -585,6 +585,12 @@ fn ctrl_c_during_bd_removes_its_temp_folders() {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::signal(libc::SIGINT, libc::SIG_DFL);
+            Ok(())
+        });
+    }
     let mut child = cmd.spawn().unwrap();
 
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -623,6 +629,9 @@ fn ctrl_c_during_bd_removes_its_temp_folders() {
     if let Ok(bd_pid) = fs::read_to_string(&ready) {
         let _ = std::process::Command::new("/bin/kill")
             .args(["-KILL", bd_pid.trim()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .status();
     }
 

@@ -214,6 +214,12 @@ fn the_readme_shows_the_lines_the_skill_offers() {
     let readme = Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md");
     let readme = fs::read_to_string(readme).unwrap();
     assert!(readme.contains(&lines), "README.md doesn't hold:\n{lines}");
+    let setup = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/setup.md");
+    let setup = fs::read_to_string(setup).unwrap();
+    assert!(
+        setup.contains(&lines),
+        "docs/setup.md doesn't hold:\n{lines}"
+    );
     for job in ["references/adopt.md", "references/handoff.md"] {
         assert!(
             file(job).contains("in `references/formats.md`, to the project's own agent file"),
