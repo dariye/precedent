@@ -3,25 +3,7 @@
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 compile_error!("precedent runs on Mac and Linux only for now.");
 
-#[cfg(unix)]
 mod beads;
-#[cfg(not(unix))]
-mod beads {
-    use std::collections::BTreeMap;
-    use std::path::Path;
-    pub(crate) struct Bead {
-        pub id: String,
-        pub title: String,
-    }
-    #[derive(Default)]
-    pub(crate) struct OpenWork {
-        pub by_decision: BTreeMap<String, Vec<Bead>>,
-        pub note: Option<String>,
-    }
-    pub(crate) fn for_decisions(_root: &Path, _decisions: &[&str]) -> OpenWork {
-        OpenWork::default()
-    }
-}
 mod check;
 pub mod citations;
 pub mod config;

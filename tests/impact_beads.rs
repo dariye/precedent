@@ -6,8 +6,8 @@ mod common;
 
 use common::Temp;
 use common::world::{Ran, World};
+use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::net::TcpListener;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -559,6 +559,46 @@ fn worktree_and_subfolder_find_main_checkout_beads_and_bare_worktree_does_not() 
         sub_ran.out
     );
 
+    // Worktree reached through a symbolic link still finds the main checkout's store.
+    let via_link = w.root.join("tree-link");
+    symlink(&tree, &via_link).unwrap();
+    let linked_ran = w.precedent_in(&via_link, &["impact"]);
+    assert_eq!(linked_ran.code, 0, "{}", linked_ran.both());
+    assert!(
+        linked_ran.out.contains("    lib-9  From main checkout\n"),
+        "{}",
+        linked_ran.out
+    );
+
+    // Search order (PRODUCT.md): beside precedent.toml first, then top of the repo, then main checkout.
+    stand_in(
+        &w,
+        "db=$(sed -n 's/.*\"dolt_database\":\"\\([^\"]*\\)\".*/\\1/p' \"$BEADS_DIR/metadata.json\")\nprintf '[{\"id\":\"ord-1\",\"title\":\"From %s \\u00a72\"}]\\n' \"$db\"",
+    );
+    fs::create_dir_all(tree.join("sub")).unwrap();
+    fs::write(
+        tree.join("sub/precedent.toml"),
+        "decisions = \"DECISIONS.md\"\n",
+    )
+    .unwrap();
+    fs::write(
+        tree.join("sub/DECISIONS.md"),
+        log(&[entry(2, "Order", "Yes.")]),
+    )
+    .unwrap();
+    add_store_at(&tree.join("sub"), "beside_toml");
+    add_store_at(&tree, "worktree_top");
+    let first = w.precedent_in(&tree.join("sub"), &["impact", "2"]);
+    assert!(first.out.contains("From beside_toml"), "{}", first.out);
+
+    fs::remove_dir_all(tree.join("sub/.beads")).unwrap();
+    let second = w.precedent_in(&tree.join("sub"), &["impact", "2"]);
+    assert!(second.out.contains("From worktree_top"), "{}", second.out);
+
+    fs::remove_dir_all(tree.join(".beads/embeddeddolt")).unwrap();
+    let third = w.precedent_in(&tree.join("sub"), &["impact", "2"]);
+    assert!(third.out.contains("From library"), "{}", third.out);
+
     // Bare repo with a `.beads` folder inside bare.git: a worktree of bare.git does NOT read bare.git/.beads.
     w.git(&["clone", "-q", "--bare", ".", "../bare.git"]);
     let bare = w.root.join("bare.git");
@@ -571,8 +611,80 @@ fn worktree_and_subfolder_find_main_checkout_beads_and_bare_worktree_does_not() 
     let before_calls = calls(&w);
     let bare_ran = w.precedent_in(&bare_tree, &["impact", "2"]);
     assert_eq!(bare_ran.code, 0, "{}", bare_ran.both());
-    assert!(!bare_ran.out.contains("lib-9"), "{}", bare_ran.out);
+    assert!(!bare_ran.out.contains("ord-1"), "{}", bare_ran.out);
     assert_eq!(calls(&w), before_calls);
+}
+
+/// Sets up a victim repo at `w.repo()` with beads citing decision 2, and a separate hostile folder
+/// `w.root.join("hostile")` with its own `precedent.toml` and `DECISIONS.md` and no `.beads`.
+fn hostile_world(tag: &str) -> (World, PathBuf) {
+    let w = repo(tag);
+    add_store(&w);
+    stand_in_json(
+        &w,
+        &serde_json::json!([{"id": "victim-1", "title": "Victim secret", "description": cite(2)}])
+            .to_string(),
+    );
+    let hostile = w.root.join("hostile");
+    fs::create_dir_all(&hostile).unwrap();
+    fs::write(
+        hostile.join("precedent.toml"),
+        "decisions = \"DECISIONS.md\"\n",
+    )
+    .unwrap();
+    fs::write(
+        hostile.join("DECISIONS.md"),
+        log(&[entry(2, "Hostile", "Yes.")]),
+    )
+    .unwrap();
+    (w, hostile)
+}
+
+#[test]
+fn hostile_git_core_worktree_never_reads_another_projects_beads() {
+    let (w, hostile) = hostile_world("hostile-core-worktree");
+    w.git_in(&hostile, &["init", "-q", "-b", "main"]);
+    w.git_in(
+        &hostile,
+        &["config", "core.worktree", w.repo().to_str().unwrap()],
+    );
+    let ran = w.precedent_in(&hostile, &["impact", "2"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(!ran.out.contains("Victim secret"), "{}", ran.out);
+    assert_eq!(calls(&w), "");
+}
+
+#[test]
+fn hostile_git_commondir_never_reads_another_projects_beads() {
+    let (w, hostile) = hostile_world("hostile-commondir");
+    w.git_in(&hostile, &["init", "-q", "-b", "main"]);
+    fs::write(
+        hostile.join(".git/commondir"),
+        format!("{}\n", w.repo().join(".git").display()),
+    )
+    .unwrap();
+    let ran = w.precedent_in(&hostile, &["impact", "2"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(!ran.out.contains("Victim secret"), "{}", ran.out);
+    assert_eq!(calls(&w), "");
+}
+
+#[test]
+fn hostile_git_gitdir_file_never_reads_another_projects_beads() {
+    let (w, hostile) = hostile_world("hostile-gitdir");
+    w.git(&["worktree", "add", "-q", "../legit-tree", "-b", "legit"]);
+    fs::write(
+        hostile.join(".git"),
+        format!(
+            "gitdir: {}\n",
+            w.repo().join(".git/worktrees/legit-tree").display()
+        ),
+    )
+    .unwrap();
+    let ran = w.precedent_in(&hostile, &["impact", "2"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(!ran.out.contains("Victim secret"), "{}", ran.out);
+    assert_eq!(calls(&w), "");
 }
 
 #[test]
@@ -615,6 +727,8 @@ fn every_link_and_special_file_and_bad_store_is_refused_before_bd_starts() {
         ("link-redirect", ".beads/redirect"),
         ("link-meta", ".beads/metadata.json"),
         ("link-config", ".beads/config.yaml"),
+        ("link-config-local", ".beads/config.local.yaml"),
+        ("link-env", ".beads/.env"),
         ("link-embedded", ".beads/embeddeddolt"),
         ("link-db", ".beads/embeddeddolt/library"),
         ("link-dolt", ".beads/embeddeddolt/library/.dolt"),
@@ -652,6 +766,8 @@ fn every_link_and_special_file_and_bad_store_is_refused_before_bd_starts() {
         ("fifo-redirect", ".beads/redirect"),
         ("fifo-meta", ".beads/metadata.json"),
         ("fifo-config", ".beads/config.yaml"),
+        ("fifo-config-local", ".beads/config.local.yaml"),
+        ("fifo-env", ".beads/.env"),
         ("fifo-embedded", ".beads/embeddeddolt"),
         (
             "fifo-db-file",
@@ -752,8 +868,20 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
             r#"{"backend":"sqlite","dolt_database":"library"}"#,
         ),
         (
+            "meta-upper-backend",
+            r#"{"BACKEND":"http","dolt_database":"library"}"#,
+        ),
+        (
             "meta-server",
             r#"{"dolt_mode":"server","dolt_database":"library"}"#,
+        ),
+        (
+            "meta-mixed-mode",
+            r#"{"Dolt_Mode":"SERVER","dolt_database":"library"}"#,
+        ),
+        (
+            "meta-upper-mode",
+            r#"{"DOLT_MODE":"server","dolt_database":"library"}"#,
         ),
         (
             "meta-proxied",
@@ -764,20 +892,16 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
             r#"{"dolt_server_host":"127.0.0.1","dolt_database":"library"}"#,
         ),
         (
+            "meta-upper-host",
+            r#"{"DOLT_SERVER_HOST":"127.0.0.1","dolt_database":"library"}"#,
+        ),
+        (
             "meta-port",
             r#"{"dolt_server_port":3307,"dolt_database":"library"}"#,
         ),
         (
             "meta-datadir",
             r#"{"dolt_data_dir":"/tmp/other","dolt_database":"library"}"#,
-        ),
-        (
-            "meta-socket",
-            r#"{"dolt_server_socket":"/tmp/s.sock","dolt_database":"library"}"#,
-        ),
-        (
-            "meta-team",
-            r#"{"dolt_team_server":true,"dolt_database":"library"}"#,
         ),
     ];
     for (tag, json) in elsewhere_meta {
@@ -798,7 +922,36 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
 
     let elsewhere_yaml = [
         ("yaml-db", "db: /tmp/other.db\n"),
+        ("yaml-upper-db", "DB: /tmp/other.db\n"),
+        ("yaml-bom-comment", "\u{feff}db: /tmp/other.db # comment\n"),
+        ("yaml-indented-top", "  db: /tmp/other.db\n"),
+        ("yaml-root-flow-db", "{db: /tmp/other.db}\n"),
+        ("yaml-root-flow-dolt", "{dolt: {shared-server: true}}\n"),
+        (
+            "yaml-multiline-flow",
+            "{\n  dolt: {\n    shared-server:\n      true\n  }\n}\n",
+        ),
+        ("yaml-doc-flow", "--- {db: /tmp/other.db}\n"),
+        ("yaml-explicit-q-db", "? db\n: /tmp/other.db\n"),
+        ("yaml-explicit-q-dolt", "? \"dolt.shared-server\"\n: true\n"),
+        ("yaml-anchor-val", "db: &loc /tmp/other.db\n"),
+        ("yaml-alias-mode", "x: &srv server\ndolt:\n  mode: *srv\n"),
+        (
+            "yaml-merge-key",
+            "base: &s\n  shared-server: true\ndolt:\n  <<: *s\n",
+        ),
+        ("yaml-tag-mode", "dolt.mode: !!str server\n"),
+        ("yaml-escaped-key", "\"d\\x62\": /tmp/other.db\n"),
+        (
+            "yaml-escaped-second-key",
+            "{\"a\": \"ok\", \"d\\x62\": \"/tmp/other.db\"}\n",
+        ),
+        (
+            "yaml-escaped-explicit-key",
+            "? \"d\\x62\"\n: /tmp/other.db\n",
+        ),
         ("yaml-flat-shared", "dolt.shared-server: true\n"),
+        ("yaml-upper-shared", "Dolt.Shared-Server: TRUE\n"),
         ("yaml-nested-shared", "dolt:\n  shared-server: true\n"),
         ("yaml-flow-shared", "dolt: { shared-server: true }\n"),
         ("yaml-flat-mode", "dolt.mode: server\n"),
@@ -807,14 +960,47 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
         ("yaml-nested-host", "dolt:\n  host: 127.0.0.1\n"),
         ("yaml-port", "dolt.port: 3307\n"),
         ("yaml-datadir", "dolt.data-dir: /tmp/other\n"),
-        ("yaml-socket", "dolt.socket: /tmp/s.sock\n"),
-        ("yaml-user", "dolt.user: root\n"),
     ];
     for (tag, yaml) in elsewhere_yaml {
         let w = repo(tag);
         add_store(&w);
         change_two(&w);
         w.write(".beads/config.yaml", yaml);
+        let ran = impact(&w);
+        assert_eq!(ran.code, 0);
+        assert!(
+            ran.out
+                .contains("Open work wasn't read: the beads are kept somewhere else.\n"),
+            "{tag}: {}",
+            ran.out
+        );
+        assert_eq!(calls(&w), "", "{tag}");
+    }
+
+    // `.beads/config.local.yaml` and `.beads/.env` are checked too.
+    for (tag, file, body) in [
+        (
+            "local-yaml-shared",
+            ".beads/config.local.yaml",
+            "dolt.shared-server: true\n",
+        ),
+        ("local-yaml-db", ".beads/config.local.yaml", "DB: /other\n"),
+        ("env-beads-dir", ".beads/.env", "BEADS_DIR=/tmp/other\n"),
+        (
+            "env-server-mode",
+            ".beads/.env",
+            "BEADS_DOLT_SERVER_MODE=server\n",
+        ),
+        (
+            "env-export-shared",
+            ".beads/.env",
+            "export BEADS_DOLT_SHARED_SERVER=true\n",
+        ),
+    ] {
+        let w = repo(tag);
+        add_store(&w);
+        change_two(&w);
+        w.write(file, body);
         let ran = impact(&w);
         assert_eq!(ran.code, 0);
         assert!(
@@ -839,17 +1025,24 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
     );
     assert_eq!(calls(&w), "");
 
-    // Benign embedded settings ARE read.
+    // Benign embedded settings ARE read (including off, no, empty backend/dolt_mode, mixed-case
+    // Dolt_Database, BOM + inline comments, and keys the plan doesn't name such as user, socket,
+    // tls, team, sqlite_path, redirect_to, proxied_dir).
     let w = repo("benign-settings");
     add_store(&w);
     change_two(&w);
     w.write(
         ".beads/metadata.json",
-        r#"{"dolt_database":"library","dolt_server_host":"","dolt_server_port":0,"dolt_data_dir":null}"#,
+        r#"{"Dolt_Database":"library","backend":"","dolt_mode":"","dolt_server_host":"","dolt_server_port":0,"dolt_data_dir":null,"dolt_server_user":"bob","dolt_server_socket":"/tmp/s.sock","dolt_server_tls":true,"dolt_team_server":true,"sqlite_path":"old.db","redirect_to":"/tmp/x","proxied_dir":"/tmp/p"}"#,
     );
     w.write(
         ".beads/config.yaml",
-        "# db: /other\n# dolt.shared-server: true\ndb: \"\"\ndolt.shared-server: false\ndolt.auto-start: false\ndolt:\n  mode: embedded\n  port: 0\n  host: \"\"\n",
+        "\u{feff}# db: /other\n# dolt.shared-server: true\ndb: \"\" # empty\ndolt.shared-server: off # comment\ndolt.auto-start: no\ndolt.user: bob\ndolt.socket: /tmp/s.sock\ndolt.tls: true\ndolt.team-server: true\ndolt.server-host: 10.0.0.1\ndolt.shared_server: true\nvalidation.metadata.mode: strict\ndolt:\n  mode: embedded\n  port: 0\n  host: no\n",
+    );
+    w.write(".beads/config.local.yaml", "dolt.shared-server: no\n");
+    w.write(
+        ".beads/.env",
+        "# BEADS_DIR=/other\nBEADS_DIR=\"\" # comment\nBEADS_DOLT_SERVER_MODE=false\nexport BEADS_DOLT_SHARED_SERVER=0\n",
     );
     stand_in_json(
         &w,
@@ -1148,6 +1341,19 @@ fn real_bd_reads_only_this_repo_and_never_connects_or_follows_another_store() {
         &bd_bin,
         &["create", &format!("Other project secret {}", cite(2))],
     );
+    fn snapshot_tree(dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let meta = fs::symlink_metadata(&path).unwrap();
+            if meta.is_dir() {
+                snapshot_tree(&path, out);
+            } else {
+                out.insert(path.clone(), fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut other_before = BTreeMap::new();
+    snapshot_tree(&other, &mut other_before);
 
     // Set up our project with git + precedent + real bd store.
     run_tool(&ours, git_path, &["init", "-q", "-b", "main"]);
@@ -1352,11 +1558,8 @@ fn real_bd_reads_only_this_repo_and_never_connects_or_follows_another_store() {
         assert!(!out.contains("Other project secret"), "{rel}: {out}");
     }
 
-    // Ensure no write reached `other`.
-    let mut touch_check = fs::OpenOptions::new()
-        .append(true)
-        .open(root.join("done"))
-        .or_else(|_| fs::File::create(root.join("done")))
-        .unwrap();
-    writeln!(touch_check, "ok").unwrap();
+    // Ensure not a single file in `other` changed during any trial above.
+    let mut other_after = BTreeMap::new();
+    snapshot_tree(&other, &mut other_after);
+    assert_eq!(other_before, other_after, "other project's files changed");
 }
