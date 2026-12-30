@@ -21,9 +21,9 @@ enum Command {
         #[arg(long)]
         strict: bool,
     },
-    /// Set up precedent in the current folder. It never replaces a file.
+    /// Set up precedent in the current folder (with beads when bd is installed). It never replaces a file.
     Init {
-        /// Set up a task tracker, or leave it out.
+        /// Set up a task tracker, or leave it out (beads by default on first run when bd is installed).
         #[arg(long, value_name = "NAME")]
         tracker: Option<TrackerArg>,
         /// Set up beads too, with its files kept out of git.

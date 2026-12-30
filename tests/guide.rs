@@ -223,14 +223,16 @@ fn enter_yes_c_n_and_eof_follow_every_choice() {
     assert_eq!((code, err.as_str()), (0, ""));
     assert_eq!(w.snapshot(), before);
 
-    // Enter and `yes` set up every `+` row and leave CI out.
+    // Enter and `yes` set up every `+` row, announce `bd` before it starts, and leave CI out.
     for (tag, input) in [("enter", "\n"), ("yes", "YES\n")] {
         let w = new_repo(tag);
         stub_bd(&w, "mkdir .beads");
         let (code, out, err) = run_guide(&w, input, true);
         assert_eq!((code, err.as_str()), (0, ""), "{tag}: {out}");
+        let starting = "Setting up beads, which takes a few seconds. If you stop it, delete .beads, then run precedent init --tracker beads.";
+        let ran_line = "Ran precedent init, then precedent skill install.";
         assert!(
-            out.contains("Ran precedent init, then precedent skill install."),
+            out.find(starting).expect("pre-bd line") < out.find(ran_line).expect("ran line"),
             "{out}"
         );
         assert!(w.has("precedent.toml") && w.has("DECISIONS.md"));
@@ -327,6 +329,31 @@ fn three_unrecognized_answers_stop_with_exit_2_and_two_still_recover() {
         );
         assert_eq!(w.snapshot(), before, "{tag}");
     }
+
+    // Invalid UTF-8 on standard input stops with exit 2 and says that nothing was written.
+    let w = new_repo("bad-utf8");
+    stub_bd(&w, "mkdir .beads");
+    let before = w.snapshot();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let home = w.root.join("home");
+    let path = world_path(&w);
+    let code = guide::run_with(
+        &w.repo(),
+        &mut Cursor::new(&b"\xff\n"[..]),
+        &mut out,
+        &mut err,
+        true,
+        Some(home.as_os_str()),
+        Some(path.as_os_str()),
+    );
+    let err_text = String::from_utf8(err).unwrap();
+    assert_eq!(code, 2, "{err_text}");
+    assert!(
+        err_text.contains("couldn't read your answer")
+            && err_text.contains("so nothing was written."),
+        "{err_text}"
+    );
+    assert_eq!(w.snapshot(), before);
 }
 
 #[test]
@@ -355,7 +382,42 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
             "empty, for your decisions".to_string()
         )
     );
+    assert!(
+        rows.contains(&(
+            '-',
+            "beads".to_string(),
+            "a task list for your agents. Not installed yet: https://github.com/gastownhall/beads"
+                .to_string()
+        )),
+        "{rows:?}"
+    );
     assert!(empty.has("precedent.toml") && empty.has("DECISIONS.md"));
+
+    // 1b. Beads row marks: `?` when `bd` is missing and `brew` is present; `+` when `bd` is present.
+    let with_brew = new_repo("shape-with-brew");
+    stub_brew(&with_brew, "exit 99");
+    let (_, out_brew, _) = run_guide(&with_brew, "n\n", true);
+    assert!(
+        preview_rows(&out_brew).contains(&(
+            '?',
+            "beads".to_string(),
+            "a task list for your agents. Not installed yet: brew install beads".to_string()
+        )),
+        "{:?}",
+        preview_rows(&out_brew)
+    );
+    let with_bd = new_repo("shape-with-bd");
+    stub_bd(&with_bd, "mkdir .beads");
+    let (_, out_bd, _) = run_guide(&with_bd, "n\n", true);
+    assert!(
+        preview_rows(&out_bd).contains(&(
+            '+',
+            "beads".to_string(),
+            "a task list for your agents, in .beads, kept out of git".to_string()
+        )),
+        "{:?}",
+        preview_rows(&out_bd)
+    );
 
     // 2. Existing DECISIONS.md and existing shell hook (appended, not replaced).
     let own_hook = new_repo("shape-own-hook");
@@ -636,9 +698,11 @@ fn brew_runs_last_only_after_yes_with_exact_args_and_no_leaves_beads_out() {
     );
     assert!(w.has(".beads"), "{out}");
     let pre_brew = "The repo is set up. Running brew install beads now (if this stops, run brew install beads and precedent init --tracker beads later).";
+    let pre_bd = "Setting up beads, which takes a few seconds. If you stop it, delete .beads, then run precedent init --tracker beads.";
     let beads_wrote = "✓ .beads  sets up beads, for your tasks";
     assert!(
-        out.find(pre_brew).expect("pre-brew line") < out.find(beads_wrote).expect("beads wrote"),
+        out.find(pre_brew).expect("pre-brew line") < out.find(pre_bd).expect("pre-bd line")
+            && out.find(pre_bd).unwrap() < out.find(beads_wrote).expect("beads wrote"),
         "{out}"
     );
 
@@ -763,7 +827,14 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
     assert_eq!((code, err.as_str()), (130, ""));
     assert!(w.has("precedent.toml") && !w.has(".beads"));
 
-    // 6. `brew` exits 0 and leaves no runnable `bd` on PATH -> hint to open a new terminal, exit 1.
+    // 6. `brew` killed by signal (`SIGINT`) -> returns 130 (never 1), with nothing added on stderr.
+    let w = new_repo("brew-sigint");
+    stub_brew(&w, "kill -INT $$");
+    let (code, _, err) = run_guide(&w, "\n\n", true);
+    assert_eq!((code, err.as_str()), (130, ""));
+    assert!(w.has("precedent.toml") && !w.has(".beads"));
+
+    // 7. `brew` exits 0 and leaves no runnable `bd` on PATH -> hint to open a new terminal, exit 1.
     let w = new_repo("brew-no-bd");
     stub_brew(&w, "exit 0");
     let (code, _, err) = run_guide(&w, "\n\n", true);

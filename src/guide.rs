@@ -33,9 +33,17 @@ pub fn is_terminal(
     stdin_tty && stdout_tty && term != Some(OsStr::new("dumb")) && ci.is_none()
 }
 
+/// Builds the `brew install beads` command (§7), shared by the binary and the tests.
+pub fn brew_command(brew: &Path) -> Command {
+    let mut cmd = Command::new(brew);
+    cmd.args(["install", "beads"]);
+    cmd
+}
+
 trait Sink {
     fn out(&mut self, text: &str) -> io::Result<()>;
     fn err(&mut self, text: &str) -> io::Result<()>;
+    fn drop_waiting_input(&mut self) {}
 }
 
 struct RealSink;
@@ -51,6 +59,15 @@ impl Sink for RealSink {
         let mut err = io::stderr().lock();
         style::write(&mut err, text)?;
         err.flush()
+    }
+
+    fn drop_waiting_input(&mut self) {
+        // Drop any typed-ahead lines waiting in the terminal queue before printing a question (§7).
+        // SAFETY: `tcflush` on file descriptor 0 only discards unread terminal input if fd 0 is a
+        // tty, and returns `-1` harmlessly otherwise.
+        unsafe {
+            let _ = libc::tcflush(libc::STDIN_FILENO, libc::TCIFLUSH);
+        }
     }
 }
 
@@ -106,8 +123,7 @@ pub fn run() -> ExitCode {
     let mut stdin = io::stdin().lock();
     let outcome = guide(&root, &mut stdin, &mut sink, &env, &mut |brew| {
         // Separate arguments, no shell, the terminal's own streams and the person's environment (§7).
-        Command::new(brew)
-            .args(["install", "beads"])
+        brew_command(brew)
             .stdin(Stdio::inherit())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
@@ -116,12 +132,12 @@ pub fn run() -> ExitCode {
     match outcome {
         Outcome::Code(code) => ExitCode::from(code),
         Outcome::Signal(sig) => {
-            let _ = Command::new("/bin/kill")
-                .args([&format!("-{sig}"), &std::process::id().to_string()])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            // SAFETY: restoring default disposition and raising `sig` ends the process by that
+            // signal, as if `sig` had terminated it directly.
+            unsafe {
+                libc::signal(sig, libc::SIG_DFL);
+                libc::raise(sig);
+            }
             ExitCode::from(128u8.saturating_add(u8::try_from(sig).unwrap_or(2)))
         }
     }
@@ -139,15 +155,14 @@ pub fn run_with(
     path_env: Option<&OsStr>,
 ) -> u8 {
     let env = Env {
-        terminal,
+        terminal: is_terminal(terminal, terminal, None, None),
         home,
         path: path_env,
     };
     let mut sink = PlainSink { out, err };
     let outcome = guide(root, input, &mut sink, &env, &mut |brew| {
-        let mut cmd = Command::new(brew);
-        cmd.args(["install", "beads"])
-            .current_dir(root)
+        let mut cmd = brew_command(brew);
+        cmd.current_dir(root)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -206,6 +221,7 @@ fn ask_first(
         "Press Enter to set up, n to leave: "
     };
     for attempt in 0..3 {
+        sink.drop_waiting_input();
         let _ = sink.out(prompt);
         match read_one_line(input) {
             Ok(None) => {
@@ -232,6 +248,7 @@ fn ask_yes_no(
     default: bool,
 ) -> Prompted<bool> {
     for attempt in 0..3 {
+        sink.drop_waiting_input();
         let _ = sink.out(question);
         match read_one_line(input) {
             Ok(None) => {
@@ -282,7 +299,7 @@ fn beads_row(beads: &BeadsLook) -> (char, &'static str, String) {
             "beads",
             "left out, this repo has no main checkout".to_string(),
         ),
-        BeadsLook::Unavailable(Unavailable::NoGit | Unavailable::GitFailed) => (
+        BeadsLook::Unavailable(Unavailable::NoGit { .. } | Unavailable::GitFailed) => (
             '-',
             "beads",
             "left out, git couldn't read this repo".to_string(),
@@ -355,12 +372,30 @@ fn non_terminal_footer() -> String {
     )
 }
 
-fn insert_skill_step(next: &mut Vec<String>, step: String) {
-    let pos = next
-        .iter()
-        .position(|s| s.starts_with("Add the two lines at "))
-        .unwrap_or(next.len());
-    next.insert(pos, step);
+fn say_starting_bd(sink: &mut dyn Sink) {
+    let _ = sink.out(&format!(
+        "\nSetting up beads, which takes a few seconds. If you stop it, delete .beads, then run {}.\n",
+        paint(COMMAND, "precedent init --tracker beads")
+    ));
+}
+
+fn stop_on_prompt_failure<T>(prompted: Prompted<T>, sink: &mut dyn Sink) -> Result<T, Outcome> {
+    match prompted {
+        Prompted::Answered(v) => Ok(v),
+        Prompted::Eof => Err(Outcome::Code(0)),
+        Prompted::NotUnderstood => {
+            let _ =
+                sink.err("precedent: didn't understand three answers, so nothing was written.\n");
+            Err(Outcome::Code(2))
+        }
+        Prompted::ReadError(e) => {
+            let _ = sink.err(&format!(
+                "precedent: couldn't read your answer ({}), so nothing was written.\n",
+                e.kind()
+            ));
+            Err(Outcome::Code(2))
+        }
+    }
 }
 
 fn guide(
@@ -445,21 +480,10 @@ fn guide(
     let skill_applicable = initial_skill == SkillLook::NothingThere;
     let can_choose = beads_applicable || ci_applicable || skill_applicable;
 
-    let first = match ask_first(input, sink, can_choose) {
-        Prompted::Answered(FirstAnswer::Leave) | Prompted::Eof => return Outcome::Code(0),
-        Prompted::Answered(ans) => ans,
-        Prompted::NotUnderstood => {
-            let _ =
-                sink.err("precedent: didn't understand three answers, so nothing was written.\n");
-            return Outcome::Code(2);
-        }
-        Prompted::ReadError(e) => {
-            let _ = sink.err(&format!(
-                "precedent: couldn't read your answer: {}.\n",
-                e.kind()
-            ));
-            return Outcome::Code(2);
-        }
+    let first = match stop_on_prompt_failure(ask_first(input, sink, can_choose), sink) {
+        Ok(FirstAnswer::Leave) => return Outcome::Code(0),
+        Ok(ans) => ans,
+        Err(done) => return done,
     };
 
     const BREW_QUESTION: &str = "Install beads too? It runs brew install beads, which installs it for all your repos. [Y/n] ";
@@ -475,22 +499,9 @@ fn guide(
 
     macro_rules! check_prompt {
         ($expr:expr) => {
-            match $expr {
-                Prompted::Answered(v) => v,
-                Prompted::Eof => return Outcome::Code(0),
-                Prompted::NotUnderstood => {
-                    let _ = sink.err(
-                        "precedent: didn't understand three answers, so nothing was written.\n",
-                    );
-                    return Outcome::Code(2);
-                }
-                Prompted::ReadError(e) => {
-                    let _ = sink.err(&format!(
-                        "precedent: couldn't read your answer: {}.\n",
-                        e.kind()
-                    ));
-                    return Outcome::Code(2);
-                }
+            match stop_on_prompt_failure($expr, sink) {
+                Ok(v) => v,
+                Err(done) => return done,
             }
         };
     }
@@ -587,7 +598,9 @@ fn guide(
     };
 
     let mut said = Said::default();
-    init::apply(root, second_plan, tracker, want_ci, &mut said);
+    init::apply_with(root, second_plan, tracker, want_ci, &mut said, &mut || {
+        say_starting_bd(sink);
+    });
     if said.code == 2 {
         let rendered = said.render();
         if !rendered.is_empty() {
@@ -616,6 +629,13 @@ fn guide(
     }
 
     if want_skill {
+        let insert_skill_step = |next: &mut Vec<String>, step: String| {
+            let pos = next
+                .iter()
+                .position(|s| s.starts_with("Add the two lines at "))
+                .unwrap_or(next.len());
+            next.insert(pos, step);
+        };
         let skill_res = skill::home_folder(home.map(OsStr::to_os_string))
             .and_then(|h| skill::install(&h, skill::FILES));
         match skill_res {
@@ -668,6 +688,11 @@ fn guide(
             }
         }
     } else {
+        let pos = said
+            .next
+            .iter()
+            .position(|s| s.starts_with("Add the two lines at "))
+            .unwrap_or(said.next.len());
         let step = if declined_skill {
             format!(
                 "For another agent, run {}.",
@@ -686,7 +711,7 @@ fn guide(
                 paint(COMMAND, "precedent skill install")
             )
         };
-        insert_skill_step(&mut said.next, step);
+        said.next.insert(pos, step);
         let _ = sink.out(&format!(
             "\nRan {}.\n\n{}",
             paint(COMMAND, &init_cmd),
@@ -757,6 +782,7 @@ fn guide(
             Outcome::Code(said.code)
         }
         BeadsLook::Ready { bd } => {
+            say_starting_bd(sink);
             let outcome = beads::run(root, &bd);
             let mut after = Said::default();
             init::say_beads(&mut after, Some(&outcome), true, true);

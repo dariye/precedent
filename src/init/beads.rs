@@ -16,14 +16,14 @@ use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
-const DEFAULT_LIMIT: Duration = Duration::from_secs(30);
+pub(super) const DEFAULT_LIMIT: Duration = Duration::from_secs(30);
 
 #[cfg(test)]
 thread_local! {
     pub(super) static TEST_LIMIT: std::cell::Cell<Option<Duration>> = const { std::cell::Cell::new(None) };
 }
 
-fn time_limit() -> Duration {
+pub(super) fn time_limit() -> Duration {
     #[cfg(test)]
     if let Some(limit) = TEST_LIMIT.with(std::cell::Cell::get) {
         return limit;
@@ -45,18 +45,23 @@ pub enum Beads {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unavailable {
     Already,
-    NoGit,
+    NoGit {
+        /// `None` when `bd` is installed; `Some(has_brew)` when `bd` is missing.
+        missing_brew: Option<bool>,
+    },
     GitFailed,
     NoMainCheckout,
-    Worktree { main: String },
+    Worktree {
+        main: String,
+    },
 }
 
 impl Unavailable {
     pub fn message(&self) -> String {
         match self {
             Unavailable::Already => ALREADY.to_string(),
-            Unavailable::NoGit => {
-                "This isn't a git repo, so beads wasn't set up. Run git init, then precedent init --tracker beads."
+            Unavailable::NoGit { .. } => {
+                "This isn't a git repo, so no hook was added and beads wasn't set up. Run git init, then precedent init --tracker beads."
                     .to_string()
             }
             Unavailable::GitFailed => {
@@ -97,25 +102,20 @@ fn has_beads(folder: &Path) -> bool {
     fs::symlink_metadata(folder.join(".beads")).is_ok()
 }
 
-/// Finds a regular executable file named `name` in `path_env`, passing over empty entries,
-/// directories and files without an execute bit.
+/// Finds a regular executable file named `name` in absolute entries of `path_env`, passing over
+/// empty or relative entries (so a repo's own `./bd` or `./brew` is never run), directories and
+/// files without an execute bit.
 pub fn find_runnable(name: &str, path_env: Option<&OsStr>) -> Option<PathBuf> {
     let path_env = path_env?;
     for dir in std::env::split_paths(path_env) {
-        if dir.as_os_str().is_empty() {
+        if !dir.is_absolute() {
             continue;
         }
         let candidate = dir.join(name);
         if fs::metadata(&candidate)
             .is_ok_and(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
         {
-            return Some(if candidate.is_relative() {
-                std::env::current_dir()
-                    .ok()
-                    .map_or(candidate.clone(), |cwd| cwd.join(&candidate))
-            } else {
-                candidate
-            });
+            return Some(candidate);
         }
     }
     None
@@ -128,7 +128,12 @@ pub fn look(root: &Path, git: &Git, path_env: Option<&OsStr>) -> Look {
     }
     let repo = match git {
         Git::Repo(repo) => repo,
-        Git::None => return Look::Unavailable(Unavailable::NoGit),
+        Git::None => {
+            let missing_brew = find_runnable("bd", path_env)
+                .is_none()
+                .then(|| find_runnable("brew", path_env).is_some());
+            return Look::Unavailable(Unavailable::NoGit { missing_brew });
+        }
         // `init` stops before this inside git's own folder.
         Git::Failed(_) | Git::NoFiles => return Look::Unavailable(Unavailable::GitFailed),
     };
@@ -154,6 +159,7 @@ pub fn look(root: &Path, git: &Git, path_env: Option<&OsStr>) -> Look {
 
 /// Runs `bd init` in `root`, stopping it if it takes longer than 30 seconds (§14, §23).
 pub fn run(root: &Path, bd: &Path) -> Beads {
+    let sig_guard = beads::SignalGuard::install();
     let (home, out_dir) = match (TempDir::new(), TempDir::new()) {
         (Ok(home), Ok(out_dir)) => (home, out_dir),
         (Err(e), _) | (_, Err(e)) => {
@@ -202,6 +208,13 @@ pub fn run(root: &Path, bd: &Path) -> Beads {
     let limit = time_limit();
     let started = Instant::now();
     let status = loop {
+        let sig = sig_guard.caught();
+        if sig != 0 {
+            beads::stop_child(&mut child);
+            drop(home);
+            drop(out_dir);
+            sig_guard.restore_and_raise(sig);
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) => {
@@ -223,6 +236,12 @@ pub fn run(root: &Path, bd: &Path) -> Beads {
             }
         }
     };
+    let sig = sig_guard.caught();
+    if sig != 0 {
+        drop(home);
+        drop(out_dir);
+        sig_guard.restore_and_raise(sig);
+    }
 
     if status.success() {
         return Beads::SetUp;

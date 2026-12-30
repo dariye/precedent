@@ -243,7 +243,7 @@ fn folders(
             report.push("A folder whose name isn't UTF-8 was left out.".to_string());
             continue;
         };
-        if name == ".git" || Some(name.as_str()) == rfcs {
+        if name == ".git" || name == ".beads" || Some(name.as_str()) == rfcs {
             continue;
         }
         let is = |other: &str| name.eq_ignore_ascii_case(other);

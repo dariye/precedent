@@ -100,7 +100,7 @@ fn bd_runs_with_a_home_of_its_own_and_reporting_off() {
     assert!(
         under(&ran.out, "Wrote")
             .contains(&"✓ .beads sets up beads, for your tasks".to_string())
-            && ran.out.contains("  - Setting up beads also told git to ignore some files on this machine, such as *.db. To remove beads, delete .beads and the Beads lines in .git/info/exclude.\n"),
+            && ran.out.contains("  - Setting up beads also told git to ignore some files on this machine, such as *.db. To remove beads, delete .beads, the Beads lines in .git/info/exclude and [beads] in .git/config.\n"),
         "{}",
         ran.both()
     );
@@ -290,12 +290,39 @@ fn a_missing_bd_says_how_to_install_it_and_names_brew_only_when_brew_is_there() 
 fn outside_a_git_repo_bd_is_not_run_because_it_would_make_one() {
     let w = World::new("plain");
     stand_in(&w, "exit 99");
-    not_run(
+    let ran = not_run(
         &w,
         &w.repo(),
-        "This isn't a git repo, so beads wasn't set up. Run git init, then precedent init --tracker beads.\n",
+        "This isn't a git repo, so no hook was added and beads wasn't set up. Run git init, then precedent init --tracker beads.\n",
+    );
+    assert_eq!(
+        ran.out.matches("This isn't a git repo").count(),
+        1,
+        "{}",
+        ran.both()
     );
     assert!(!w.has(".git"));
+
+    let w_default = World::new("plain-default-with-bd");
+    stand_in(&w_default, "exit 99");
+    let ran_default = w_default.init();
+    assert_eq!(ran_default.code, 0, "{}", ran_default.both());
+    assert_eq!(
+        ran_default.out.matches("This isn't a git repo").count(),
+        1,
+        "{}",
+        ran_default.both()
+    );
+
+    let w_nobd = World::new("plain-default-no-bd");
+    let ran_nobd = w_nobd.init();
+    assert_eq!(ran_nobd.code, 0, "{}", ran_nobd.both());
+    assert_eq!(
+        ran_nobd.out.matches("This isn't a git repo").count(),
+        1,
+        "{}",
+        ran_nobd.both()
+    );
 
     let w = World::new("unreadable");
     stand_in(&w, "exit 99");
@@ -473,11 +500,140 @@ fn tracker_flags_and_hidden_beads_flag_follow_the_rules() {
         ran.err
     );
 
-    // `--beads` is hidden from `init --help`, while `--tracker` is shown.
+    // `--beads` is hidden from `init --help`, while `--tracker` and the default are shown.
     let help = w.precedent_in(&w.repo(), &["init", "--help"]);
     assert_eq!(help.code, 0);
     assert!(help.out.contains("--tracker"), "{}", help.out);
+    assert!(
+        help.out.contains("with beads when bd is installed"),
+        "{}",
+        help.out
+    );
+    assert!(help.out.contains("beads by default"), "{}", help.out);
     assert!(!help.out.contains("--beads"), "{}", help.out);
+}
+
+#[test]
+fn empty_and_relative_path_entries_never_run_a_repos_own_bd_or_brew() {
+    let w = repo("rel-path");
+    fs::remove_file(w.root.join("stub/bd")).unwrap();
+    for rel in ["bd", "brew", "bin/bd", "bin/brew"] {
+        w.write(
+            rel,
+            format!(
+                "#!/bin/sh\necho ran > '{}'\nexit 99\n",
+                w.root.join("hijacked").display()
+            ),
+        );
+        fs::set_permissions(w.repo().join(rel), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let abs_tools = std::env::join_paths(["bin", "tools"].map(|d| w.root.join(d))).unwrap();
+    let bad_path = format!(":.:bin:./bin:{}", abs_tools.to_string_lossy());
+    let mut cmd = w.command("precedent", &w.repo());
+    cmd.arg("init").env("PATH", bad_path);
+    let ran = World::finish(cmd);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(!w.root.join("hijacked").exists(), "{}", ran.both());
+    assert!(!w.has(".beads"));
+    assert!(
+        !ran.out.contains("brew install beads"),
+        "relative brew should not be offered:\n{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn existing_beads_folder_is_not_offered_for_precedent_toml() {
+    let w = repo("already-beads-hidden");
+    w.write(".beads/config.yaml", "prefix: test\n");
+    let ran = w.init();
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.out
+            .contains("Beads is already set up, so it was left as it is.\n"),
+        "{}",
+        ran.both()
+    );
+    assert!(!ran.out.contains("Left out .beads"), "{}", ran.both());
+    assert!(
+        !ran.out.contains("Add it to precedent.toml"),
+        "{}",
+        ran.both()
+    );
+}
+
+#[test]
+fn ctrl_c_during_bd_removes_its_temp_folders() {
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let w = repo("sigint-cleanup");
+    let tmp = w.root.join("isolated-tmp");
+    fs::create_dir_all(&tmp).unwrap();
+    let ready = w.root.join("bd-started");
+    stand_in(
+        &w,
+        &format!(
+            "echo $$ > '{}'\ni=0\nwhile [ \"$i\" -lt 100 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone",
+            ready.display()
+        ),
+    );
+    let mut cmd = w.command("precedent", &w.repo());
+    cmd.arg("init")
+        .env("TMPDIR", &tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd.spawn().unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !ready.is_file() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("stand-in bd never started");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let active_dirs = fs::read_dir(&tmp).unwrap().count();
+    assert!(
+        active_dirs >= 2,
+        "expected precedent-bd-* folders in {tmp:?}"
+    );
+
+    let pid = i32::try_from(child.id()).unwrap();
+    unsafe {
+        libc::kill(pid, libc::SIGINT);
+    }
+
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("precedent did not exit after SIGINT");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(status.signal(), Some(libc::SIGINT), "{status:?}");
+
+    if let Ok(bd_pid) = fs::read_to_string(&ready) {
+        let _ = std::process::Command::new("/bin/kill")
+            .args(["-KILL", bd_pid.trim()])
+            .status();
+    }
+
+    let leftover: Vec<_> = fs::read_dir(&tmp)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert!(
+        leftover.is_empty(),
+        "leftover temp folders after SIGINT: {leftover:?}"
+    );
 }
 
 #[test]

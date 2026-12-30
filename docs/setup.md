@@ -267,7 +267,7 @@ To show a badge, add this to your README, with your own owner and repo:
 
 ## Undo it
 
-To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and `.github/workflows/precedent.yml` if `init --ci` wrote it. If beads was set up, delete `.beads` and the Beads lines in `.git/info/exclude`.
+To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and `.github/workflows/precedent.yml` if `init --ci` wrote it. If beads was set up, delete `.beads`, the Beads lines in `.git/info/exclude` and `[beads]` in `.git/config`.
 
 ## Optional
 
