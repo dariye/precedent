@@ -1,6 +1,7 @@
 # RFC 0009: guided setup, with beads picked by default
 
-- **Status**: Draft
+- **Status**: Accepted 2026-12-30, by the user
+- **Decision**: §7, §14, §23, §24, §27
 
 **How it fits:** it changes five decisions. RFC 0002 keeps its text, as an accepted RFC does.
 
