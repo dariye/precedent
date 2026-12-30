@@ -1,25 +1,39 @@
-# Set up
+# Setup
 
-Run these at the top of your repo. The examples are from a made-up town library.
+Run these commands at the top of your repo. The examples come from a made-up town library.
 
-- [What init does](#what-init-does)
-- [Existing projects and migrations](#existing-projects-and-migrations)
-- [Add folders later](#add-folders-later)
-- [Tests beside the code](#tests-beside-the-code)
-- [The hook](#the-hook)
+- [Prerequisites](#prerequisites)
+- [Guided setup and init](#guided-setup-and-init)
+- [Agent file lines](#agent-file-lines)
+- [Skill for other agents](#skill-for-other-agents)
 - [Write a decision and cite it](#write-a-decision-and-cite-it)
 - [When a decision changes](#when-a-decision-changes)
+- [Existing projects and migrations](#existing-projects-and-migrations)
+- [Folders and tests beside code](#folders-and-tests-beside-code)
+- [The pre-commit hook](#the-pre-commit-hook)
 - [Run it in CI](#run-it-in-ci)
+- [Beads](#beads)
 - [Undo it](#undo-it)
-- [Optional](#optional)
+- [Pin the version](#pin-the-version)
 
-## What init does
+## Prerequisites
 
-After installing, open a new terminal and run `precedent --version` to check that your shell finds it.
+To install with `cargo install precedent --locked`, you need Rust 1.88 or newer from [rustup.rs](https://rustup.rs) and a C compiler:
 
-In a terminal at the top of a new repo, typing `precedent` shows what setup would write and asks once before writing anything (`Enter` sets up, `c` chooses, `n` cancels). It runs `precedent init` and, when `~/.claude` is there with no precedent skill yet, `precedent skill install`. For other agents, run `npx skills add dariye/precedent`. When `bd` isn't installed and Homebrew is available, it asks a separate question before running `brew install beads`.
+- Mac: `xcode-select --install`
+- Debian or Ubuntu: `build-essential`
+- Fedora: `gcc`
+- Alpine: `build-base`
 
-`precedent init` does the repo setup without questions, for scripts, agents and anyone who prefers a direct command. It guesses where things are, writes `precedent.toml`, sets up beads on the first run when `bd` is installed (`--tracker none` leaves beads out), and adds `precedent check` to your pre-commit hook. It never replaces a file. This made-up repo has `PRODUCT.md`, `src` and `tests`, without `bd` installed:
+Cargo and the install script put `precedent` in `~/.cargo/bin`. Open a new terminal and run `precedent --version` to check that your shell finds it. If an agent or script can't find `precedent`, add `~/.cargo/bin` to its `PATH`.
+
+## Guided setup and init
+
+In a terminal at the top of a new git repo, run `precedent`. It shows what setup will add (`precedent.toml` for your settings, `DECISIONS.md` for your decisions, your pre-commit hook (usually `.git/hooks/pre-commit`), beads and the Claude Code skill when `~/.claude` is there with no precedent skill yet) and asks once: `Enter` to set up, `c` to choose or `n` to cancel. Files you already have won't be replaced. When `bd` isn't installed yet and Homebrew is available, a separate question asks before running `brew install beads`.
+
+In a script or an agent, run `precedent init` instead. It never asks anything. It guesses where your files are, writes `precedent.toml` and an empty `DECISIONS.md` if you don't have one, sets up beads on the first run when `bd` is installed and adds `precedent check` to your pre-commit hook (usually `.git/hooks/pre-commit`).
+
+Here is what `precedent init` prints in a repo with `PRODUCT.md`, `src` and `tests`, without `bd` installed:
 
 ```console
 $ precedent init
@@ -46,85 +60,54 @@ Next
   5. Write a decision and cite it where the code relies on it: https://github.com/dariye/precedent/blob/main/docs/setup.md#write-a-decision-and-cite-it
 ```
 
-`precedent.toml` lists what gets checked. Fix what `init` guessed wrong. Then run `precedent check`. [Commands](commands.md#init) has more.
+Read `precedent.toml` and fix anything it guessed wrong, then run `precedent check`. See [Commands](commands.md#init) for its flags.
 
-Add these two lines to `AGENTS.md`, or whichever file your agent reads (if `check` scans that file, replace `7` in both places with a decision number your `DECISIONS.md` has):
+## Agent file lines
+
+Some agent sessions never load a skill. Add these two lines to `AGENTS.md` or `CLAUDE.md`, using your own decisions file name:
 
 ```markdown
 - Before you change a file, search it and the tests that cover it for `§`, even if you won't run them. `§7` is the entry headed `## 7.` in `DECISIONS.md`. Search the whole file for that heading and read the entry first: a long file gets cut short when you print it. If your change would undo it, leave the change out and say which entry.
 - If a test that cites a decision fails, read the entry before you touch the test.
 ```
 
-## Existing projects and migrations
+If `precedent check` scans that agent file (for example when `code = ["."]`), replace `7` in both places with a decision number your file already has, then run `precedent check`.
 
-For a project that already has code, run `precedent init`, give your agent the skill, and say: "This project already exists. Find the decisions in it."
+<details>
+<summary>Full snippet for repos without the skill</summary>
 
-The skill reads the docs, tests and commit messages, and shows you up to ten things that look like decisions. You keep, change or drop each one, and only what you keep becomes a decision. What you drop is listed in `precedent/dropped.md`. A later round leaves it out, unless its source changed or a new goal touches it.
+```markdown
+## Decisions
 
-For a migration, it also asks what is changing and what ends it, and puts first what the change threatens. You sort each one you don't drop: it must stay the same, it changes on purpose, or it isn't decided yet.
+This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in `DECISIONS.md`.
 
-At the end it offers to add two lines to your `AGENTS.md`, or another file your agent reads, so that an agent which never loads the skill still reads a decision before it changes the code. It adds them only on a yes.
-
-If your code already uses `§` for something else, such as a contract, `check` reads it as a citation. Put a space after the sign, as in `§ 4`, and write "sections" for `§§`. Or list those files under `ignore` in `precedent.toml`, and `check` won't read them at all.
-
-The skill's own examples cite decisions your repo doesn't have. If the skill is installed in the project and `code` covers its folder, as `code = ["."]` does, add that folder, such as `.claude/skills/precedent`, to `ignore`.
-
-## Add folders later
-
-If you add `PRODUCT.md`, an RFC folder, or a code or test folder later, add its line to `precedent.toml` too. `check` doesn't read what isn't listed.
-
-## Tests beside the code
-
-For tests beside the code, add a name pattern such as `*_test.go` to the `tests` line in `precedent.toml`. `*` stands for any characters. `init` adds the usual ones. [Reading files](reading-files.md#tests-beside-the-code) has the detail.
-
-## The hook
-
-If `init` added the hook, a commit now stops when `check` fails. If `init` can't change your hook safely, it leaves the hook alone and says what to do.
-
-The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It says so when a tracked file has changes that aren't staged. A check in CI catches what a commit left out.
-
-The hook needs `precedent` on your PATH. If it isn't there, or the branch has no `precedent.toml`, the hook says nothing was checked and lets the commit through.
-
-The hook is only in your copy of the repo, so run `precedent init` in each fresh clone. [A check in CI](#run-it-in-ci) covers what the hook can't: clones where it wasn't run, pull requests and cloud sessions.
-
-### With pre-commit, lefthook or husky
-
-These tools run the hooks from their own config. When pre-commit or lefthook installs its hooks again, `init`'s block is gone without a word, and `init` leaves husky's hooks alone. So have the tool run `precedent check`.
-
-pre-commit, in `.pre-commit-config.yaml`:
-
-```yaml
-repos:
-  - repo: local
-    hooks:
-      - id: precedent
-        name: precedent check
-        entry: precedent check
-        language: system
-        pass_filenames: false
-        always_run: true
+- Before you change a file, search it and the tests that cover it for `§`, even if you won't run them. `§7` is the entry headed `## 7.` in `DECISIONS.md`. Search the whole file for that heading and read the entry first: a long file gets cut short when you print it. If your change would undo it, leave the change out and say which entry.
+- If a test that cites a decision fails, read the entry before you touch the test.
+- When a decision changes, rewrite its entry and its date. Don't add a second one. Then update the rules that cite it.
+- Never add a decision without a yes from the user, someone the user asked to decide, or the guide the rules file names, if it names one. Only the user can change a decision the user made.
+- Cite a decision in code only where someone might undo it by mistake, with the reason beside it.
+- Before you hand over, run `precedent check`. Then run `precedent impact` and reread what it lists. If you work on main, run both before you commit.
 ```
 
-lefthook, in `lefthook.yml`:
+</details>
 
-```yaml
-pre-commit:
-  commands:
-    precedent:
-      run: precedent check
-```
+## Skill for other agents
 
-husky, a line in `.husky/pre-commit`:
+For Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and [other agents](https://skills.sh/docs), or to install the skill per project, run:
 
 ```sh
-precedent check
+npx skills add dariye/precedent
 ```
 
-Unlike `init`'s block, these stop the commit when `precedent` isn't installed.
+Pass `-g` to install it for all your projects. `npx skills` is a separate tool that needs Node.js 22.20 or newer and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. Run it again after you update precedent. That replaces the skill folder, so any edits or files you added there are lost.
+
+For Claude Code without Node, run `precedent skill install` to put the skill in `~/.claude/skills/precedent`, then type `/precedent`.
+
+Install the skill only from `precedent skill install` or `npx skills add dariye/precedent`. A skill named precedent under another owner isn't this one. The skill holds no scripts and never tells an agent to fetch one.
 
 ## Write a decision and cite it
 
-A decision says what was chosen and why. Add one to `DECISIONS.md`:
+Add an entry to `DECISIONS.md`. It needs a number, a title, a choice in bold and a `YYYY-MM-DD` date:
 
 ```markdown
 ## 1. Loan length: **21 days**
@@ -133,21 +116,19 @@ Decided 2026-03-04. Most members need more than two weeks to finish a book.
 **Refused:** 14 days, and no limit.
 ```
 
-It needs a number, a title, a choice in bold and a date.
-
-A rule in `PRODUCT.md` cites it:
+Cite it in `PRODUCT.md`:
 
 ```markdown
 - A loan lasts 21 days (§1).
 ```
 
-Code cites it, with the reason beside it, in `src/loans.py`:
+Cite it in code (`src/loans.py`) with the reason beside it:
 
 ```python
 LOAN_DAYS = 21  # §1: two weeks is too short to finish most books
 ```
 
-So does a test, in `tests/test_loans.py`:
+Cite it in a test (`tests/test_loans.py`):
 
 ```python
 from src.loans import LOAN_DAYS
@@ -156,6 +137,10 @@ from src.loans import LOAN_DAYS
 def test_loan_length():
     assert LOAN_DAYS == 21  # §1
 ```
+
+If any of these files or folders are new, list them in `precedent.toml` first: `rules = "PRODUCT.md"`, `code = ["src"]` and `tests = ["tests"]`. `check` skips what isn't listed.
+
+Then run `precedent check`:
 
 ```console
 $ precedent check
@@ -171,11 +156,11 @@ Not listed in precedent.toml: rfcs, ignore.
 ✓ The links and records hold up. 0 errors, 0 warnings.
 ```
 
-Cite a decision only where someone might undo it by mistake. Most code cites nothing. To type `§` on a Mac with the US or ABC layout, press Option+6. Otherwise copy it from here.
+Cite a decision only where someone might undo it by mistake. Most code cites nothing. On a Mac with the US or ABC layout, press Option+6 to type `§`.
 
 ## When a decision changes
 
-Rewrite its entry. Here, with the work committed on main, a branch changes the loan to 28 days:
+Commit your work on main, then make a branch and rewrite the entry in place. Here the branch changes `§1` to 28 days:
 
 ```console
 $ precedent impact
@@ -196,23 +181,84 @@ Changed: §1
 What this branch changed cites no other decision.
 ```
 
-`check` still passes. The places `impact` lists still say 21. If you change a code file, `impact` also lists every other decision that file cites. The places for §1 stay listed after you fix them.
+`check` still passes because `§1` still exists, even though the files `impact` lists still say 21. If you change a code file, `impact` also lists every other decision that file cites. The places for `§1` stay listed after you update them.
+
+## Existing projects and migrations
+
+For a project that already has code, run `precedent init`, install the skill and tell your agent: "This project already exists. Find the decisions in it."
+
+The skill reads your docs, tests and commit messages, then shows up to ten things that look like decisions. You decide whether to keep, change or drop each one, and only the ones you keep become decisions. Anything you drop goes into `precedent/dropped.md`, so later rounds skip it unless its source changes or a new goal touches it.
+
+For a migration, the skill also asks what you're changing and how you'll know it's finished. It lists first what the change could break. You sort each item you keep into one of three groups: it must stay the same, it changes on purpose or it isn't decided yet (marked `**Proposed**` in `PRODUCT.md`). At the end, the skill offers to add the two [agent file lines](#agent-file-lines) and adds them only if you say yes.
+
+If your files already use `§` for something else, such as a contract or a law, put a space after the sign (`§ 4`) and write "sections" instead of `§§`. Or add those files to `ignore` in `precedent.toml` so `check` skips them.
+
+If you keep the skill inside your repo and `code` covers its folder (as `code = ["."]` does), add that folder (such as `.claude/skills/precedent`) to `ignore`. Otherwise its example citations will fail `check`.
+
+## Folders and tests beside code
+
+If you add `PRODUCT.md`, an `rfcs` folder or new code or test folders later, add them to `precedent.toml`. `check` skips anything that isn't listed there.
+
+When your tests live beside your code, add a filename pattern such as `*_test.go` to `tests` in `precedent.toml`. `*` matches any characters. `init` detects the usual patterns in Go, JavaScript, TypeScript and Python. See [Reading files](reading-files.md#tests-beside-the-code) for the full rules.
+
+## The pre-commit hook
+
+`init` adds a marked block to your pre-commit hook (usually `.git/hooks/pre-commit`) that stops a commit when `precedent check` fails. If `init` can't edit your hook safely, it leaves the hook alone and tells you what to do.
+
+- The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It warns you when a tracked file has unstaged changes. A check in CI catches what a commit leaves out.
+- If `precedent` isn't on your `PATH` or the branch has no `precedent.toml`, the hook prints a note and lets the commit through.
+- Git hooks live only in your local clone. Run `precedent init` in each fresh clone, or add [CI](#run-it-in-ci) to cover other clones, pull requests and cloud sessions.
+
+### With pre-commit, lefthook or husky
+
+These tools manage hooks from their own config. `pre-commit` and `lefthook` overwrite `init`'s block when they reinstall hooks, and `init` leaves `husky` hooks alone. Configure your tool to run `precedent check` instead.
+
+In `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: precedent
+        name: precedent check
+        entry: precedent check
+        language: system
+        pass_filenames: false
+        always_run: true
+```
+
+In `lefthook.yml`:
+
+```yaml
+pre-commit:
+  commands:
+    precedent:
+      run: precedent check
+```
+
+In `.husky/pre-commit`:
+
+```sh
+precedent check
+```
+
+Unlike `init`'s block, these stop the commit if `precedent` isn't installed.
 
 ## Run it in CI
 
-CI is optional, and a project that only runs on your machine needs none. `precedent init --ci` writes `.github/workflows/precedent.yml`, on the first run or any later one. Without `--ci`, `init` writes no workflow. Commit the file it writes. It works on GitHub Actions only, and it runs `precedent check`. On pull requests it also prints `precedent impact` in the log and on the summary page, in a step that never fails the job. It installs one release, so a newer one can't change your results until you change the version in the address.
+CI is optional. `precedent init --ci` writes `.github/workflows/precedent.yml` for GitHub Actions, on the first run or a later one. Commit that file.
 
-The job is called `precedent`. A failing job stops a merge only when your branch rules require it.
+The workflow installs the version of `precedent` that generated it, so a newer release can't change your results until you bump the version in the URL. It runs `precedent check`, and on pull requests it also prints `precedent impact` in the job log and summary page without failing the job. The job is called `precedent`, and a failing job blocks a merge only when your branch rules require it.
 
-`init --ci` never writes over a file or through a link, and never edits a workflow. It writes nothing and says why when:
+`init --ci` never overwrites a file, follows a symlink or edits an existing workflow. It writes nothing and explains why when:
 
-- a `.yml` or `.yaml` file in `.github/workflows` already holds `precedent check` outside a comment. A check run through a script or `make` isn't seen, so you then get a second one. A `#` after a space that isn't a comment, such as a quoted one, can also hide a check later on the same line, as in `sed -e's/ #.*//' f && precedent check`. The cost is again a second workflow.
-- `.github/workflows/precedent.yml` is there and doesn't run the check.
-- the folder is inside a bigger git repo, or isn't in one.
-- a workflow there can't be read.
-- git can't tell which branch is the main one, or its name can't be written safely into a workflow.
+- a `.yml` or `.yaml` file in `.github/workflows` already runs `precedent check` outside a comment (a check hidden behind a script or `make`, or after a quoted ` #` on the same line, isn't spotted and can produce a second workflow)
+- `.github/workflows/precedent.yml` already exists and doesn't run the check
+- you aren't at the top of a git repo
+- a workflow file in `.github/workflows` can't be read
+- git can't name a main branch, or its name can't be written safely into a workflow
 
-The branch in the file is the one `origin/HEAD` names, when that branch exists, or else `main` or `master` if there is one, or else the current branch. `init` prints the name, so change it if it isn't your main branch. This is the file for a main branch called `main`:
+`init --ci` picks the branch named by `origin/HEAD` when that branch exists, else `main` or `master`, else the current branch, and prints the name it chose. Change it in the file if it isn't your main branch. For `main`, it writes:
 
 ```yaml
 name: precedent
@@ -264,20 +310,27 @@ jobs:
           exit "$status"
 ```
 
-For a main branch with another name, `init --ci` writes that name, and adds a step that runs `git remote set-head origin <branch>` before "List what to reread". If you change the branch under `branches`, or your main branch's name later, make that step match: it names the branch, and `main` and `master` need none.
+For any main branch other than `main` or `master`, `init --ci` adds a step running `git remote set-head origin <branch>` before "List what to reread". If you change your main branch name later, update both `branches:` and that step.
 
-To show a badge, add this to your README, with your own owner and repo:
+To show a badge in your README, replace `OWNER/REPO`:
 
 ```markdown
 [![precedent](https://github.com/OWNER/REPO/actions/workflows/precedent.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/precedent.yml)
 ```
 
+## Beads
+
+[Beads](https://github.com/gastownhall/beads) is an optional to-do list for your agents. With beads, `precedent impact` can show which open tasks a changed decision affects.
+
+- **During first setup:** `precedent` in a terminal offers to set up beads in the main checkout, and asks before running `brew install beads` when `bd` isn't installed yet and Homebrew is available. `precedent init` sets up beads on the first run in the main checkout when `bd` is already installed, keeping `.beads` out of git.
+- **Skip beads:** run `precedent init --tracker none`.
+- **Add beads later:** install `bd`, then run `precedent init --tracker beads` (`--beads` also works).
+- **Remove beads:** see [Undo it](#undo-it).
+
 ## Undo it
 
-To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and `.github/workflows/precedent.yml` if `init --ci` wrote it. If beads was set up, delete `.beads`, the Beads lines in `.git/info/exclude` and `[beads]` in `.git/config`.
+To undo setup, delete `precedent.toml` and remove the block marked `precedent` from your pre-commit hook (usually `.git/hooks/pre-commit`). Delete `DECISIONS.md` too if `init` created it, and `.github/workflows/precedent.yml` if `init --ci` created it. If beads was set up, delete `.beads`, the Beads lines in `.git/info/exclude` and `[beads]` in `.git/config`.
 
-## Optional
+## Pin the version
 
-**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.3.0` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
-
-**Track tasks.** On a first setup in the main checkout, `precedent init` sets up [beads](https://github.com/gastownhall/beads), a task tracker, when `bd` is installed, keeping its files out of git. `precedent init --tracker none` leaves beads out, and `precedent init --tracker beads` sets it up later (`--beads` still works too). If `bd` is missing, `init` prints how to install it and never downloads it itself.
+With [mise](https://mise.jdx.dev), run `mise use github:dariye/precedent@0.3.0` to pin the version in `mise.toml`. Keep mise active in the shell where you commit so the hook finds `precedent`.

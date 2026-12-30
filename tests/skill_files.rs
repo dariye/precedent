@@ -274,6 +274,16 @@ const RULES: &[(&str, &str, &str)] = &[
         "a user's reason isn't embellished",
     ),
     (
+        "references/formats.md",
+        "Write it plain and direct: what was chosen, why, and what was refused, each said once. Leave out reassurance, slogans, praise, and a reason that only repeats the choice.",
+        "decisions are written plain and direct, without filler or circular reasons",
+    ),
+    (
+        "references/formats.md",
+        "Write a rule as plainly as an entry: each point once, without reassurance, slogans or praise.",
+        "rules are written plain and direct, without filler",
+    ),
+    (
         "references/decide.md",
         "restate it in one line, name any decision it changes or contradicts, and write only on a yes.",
         "`decide` writes nothing of its own, guessed or contradicting without a yes",
