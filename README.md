@@ -9,7 +9,7 @@
 
 [![CI](https://github.com/dariye/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/ci.yml) [![precedent](https://github.com/dariye/precedent/actions/workflows/precedent.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/precedent.yml) [![crates.io](https://img.shields.io/crates/v/precedent)](https://crates.io/crates/precedent) [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#licence)
 
-precedent links your code to the decisions behind it. You use it to write down product decisions once, and cite them anywhere in your code as `§1`. When a decision changes, `precedent impact` shows you every place that needs another look, and if you delete one that's still cited, the commit stops.
+precedent links your code to the decisions behind it. You use it to write down product decisions once, and cite them in your code as `§1`. When a decision changes, `precedent impact` shows you every place that needs another look, and if you delete one that's still cited, the commit stops.
 
 You can think about it as a product constitution: the rules your product keeps to, and why. It's a small command-line tool written in Rust, with a skill for coding agents. It's still pre-1.0, so things may change.
 
