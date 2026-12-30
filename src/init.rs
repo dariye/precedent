@@ -150,6 +150,7 @@ pub(crate) fn apply_with(
             }
             said.missing.extend(guess.missing.iter().cloned());
             said.notes.extend(guess.notes.iter().cloned());
+            said.decisions_path.clone_from(&guess.decisions_path);
         }
     }
 
@@ -205,6 +206,8 @@ pub(crate) fn apply_with(
             }
             said.left.extend(hook.left.iter().cloned());
             said.notes.extend(hook.notes.iter().cloned());
+            said.commits_checked = hook.checks_commits;
+            said.guide_hook_next.clone_from(&hook.guide_next);
             after = hook.next.clone();
         }
         (Git::Failed(why), _) => said.left.push(format!(
@@ -233,6 +236,7 @@ pub(crate) fn apply_with(
     }
 
     let new_workflow = checks.is_some();
+    said.new_workflow = new_workflow;
     let wrote = first_run || new_workflow || hook.as_ref().is_some_and(hook::Plan::writes);
     say_beads(said, beads_outcome.as_ref(), asked_beads, wrote);
 
@@ -296,7 +300,7 @@ pub(crate) fn apply_with(
 }
 
 /// Whether the decisions file that `precedent.toml` names holds an entry.
-fn has_a_decision(root: &Path) -> bool {
+pub(crate) fn has_a_decision(root: &Path) -> bool {
     config::load(root).is_ok_and(|config| {
         let path = root.join(config.decisions.path);
         // Only a regular file is opened, because a named pipe would block for ever.
@@ -333,6 +337,7 @@ pub(crate) fn say_beads(said: &mut Said, beads: Option<&Beads>, asked: bool, wro
                 format!("{why}\nBeads wasn't set up.{rest}")
             };
             said.fail(1, message);
+            said.bd_unfinished = *unfinished;
             if *unfinished {
                 said.fail(
                     1,

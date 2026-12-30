@@ -543,7 +543,7 @@ fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
     fs::write(&bd, "#!/bin/sh\nmkdir .beads\n").unwrap();
     fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
     let (code, signal, shown) =
-        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"\n")]);
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"\n")]);
     assert_eq!((code, signal), (Some(0), None), "{shown}");
     assert!(
         shown.contains('\u{1b}'),
@@ -568,7 +568,7 @@ fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
         &repo,
         Some(&stub),
         &[
-            ("n to leave: ", b"c\n"),
+            ("n to cancel: ", b"c\n"),
             ("Track open work with beads? [Y/n] ", b"n\n"),
             (
                 "Add a GitHub Actions workflow that runs the check? [y/N] ",
@@ -590,10 +590,10 @@ fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
         "{shown}"
     );
 
-    // 3. `n` leaves without writing anything.
+    // 3. `n` cancels without writing anything.
     let (_t, repo, stub) = fresh_git_repo("pty-leave");
     let (code, signal, shown) =
-        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"n\n")]);
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"n\n")]);
     assert_eq!((code, signal), (Some(0), None), "{shown}");
     assert!(!repo.join("precedent.toml").exists(), "{shown}");
     assert!(!repo.join("DECISIONS.md").exists(), "{shown}");
@@ -602,7 +602,7 @@ fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
     // 4. Ctrl-C at the prompt ends by signal and writes nothing.
     let (_t, repo, stub) = fresh_git_repo("pty-ctrlc");
     let (code, signal, shown) =
-        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"\x03")]);
+        terminal_interactive(&repo, Some(&stub), &[("n to cancel: ", b"\x03")]);
     assert!(
         matches!((code, signal), (Some(2 | 130), _) | (_, Some(2))),
         "unexpected Ctrl-C status ({code:?}, {signal:?}):\n{shown}"
@@ -648,8 +648,8 @@ fn ctrl_c_during_slow_brew_in_real_terminal_leaves_repo_whole_and_stops_brew() {
         &repo,
         Some(&stub),
         &[
-            ("n to leave: ", b"\n"),
-            ("for all your repos. [Y/n] ", b"\n"),
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"\n"),
             ("brew-running", b"\x03"),
         ],
     );
@@ -706,8 +706,8 @@ fn typing_ahead_in_a_real_terminal_does_not_answer_the_brew_question() {
         &repo,
         Some(&stub),
         &[
-            ("n to leave: ", b"\n\n"),
-            ("for all your repos. [Y/n] ", b"n\n"),
+            ("n to cancel: ", b"\n\n"),
+            ("(brew install beads) [Y/n] ", b"n\n"),
         ],
     );
     assert_eq!((code, signal), (Some(0), None), "{shown}");
@@ -735,8 +735,8 @@ fn typing_ahead_in_a_real_terminal_does_not_answer_the_brew_question() {
         Some(&stub),
         &[
             ("", b"\n\n"),
-            ("n to leave: ", b"\n"),
-            ("for all your repos. [Y/n] ", b"n\n"),
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"n\n"),
         ],
     );
     assert_eq!((code, signal), (Some(0), None), "{shown}");
@@ -812,8 +812,8 @@ fn real_terminal_checks_ci_dumb_term_piped_stdout_brew_args_and_brew_signal() {
         &repo,
         Some(&stub),
         &[
-            ("n to leave: ", b"\n"),
-            ("for all your repos. [Y/n] ", b"y\n"),
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"y\n"),
         ],
     );
     assert_eq!((code, signal), (Some(0), None), "{shown}");
@@ -838,8 +838,8 @@ fn real_terminal_checks_ci_dumb_term_piped_stdout_brew_args_and_brew_signal() {
         &repo,
         Some(&stub),
         &[
-            ("n to leave: ", b"\n"),
-            ("for all your repos. [Y/n] ", b"y\n"),
+            ("n to cancel: ", b"\n"),
+            ("(brew install beads) [Y/n] ", b"y\n"),
         ],
     );
     assert!(

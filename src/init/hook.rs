@@ -95,6 +95,10 @@ pub struct Plan {
     pub notes: Vec<String>,
     /// What is still to do.
     pub next: Vec<String>,
+    /// Whether `precedent check` will run on commits once this plan is applied.
+    pub checks_commits: bool,
+    /// Steps for guided setup's `Next` list (either `next` or a one-line pointer to `Left alone`).
+    pub guide_next: Vec<String>,
     /// Mark, shown path and one-line summary for the setup preview screen.
     pub preview: (char, String, String),
 }
@@ -257,7 +261,11 @@ fn to_paste(why: String, intro: String, block: &Block) -> String {
 /// how the setup preview describes it.
 enum Without {
     Write(Change),
-    Leave { said: String, short: &'static str },
+    Leave {
+        said: String,
+        short: &'static str,
+        guide_step: String,
+    },
 }
 
 /// What to do about a hook that has none of the block.
@@ -280,10 +288,12 @@ fn without_block(
     let shown_folder = folder.map(visible);
     // The folder's name in the lines to paste is shown as text too.
     let pasted = self::block(shown_folder.as_deref());
-    let leave = |why: String, intro: String, short: &'static str| Without::Leave {
-        said: to_paste(why, intro, &pasted),
-        short,
-    };
+    let leave =
+        |why: String, intro: String, short: &'static str, guide_step: String| Without::Leave {
+            said: to_paste(why, intro, &pasted),
+            short,
+            guide_step,
+        };
 
     // Husky's own file needs no first line, because husky runs it with sh.
     let what = shown_folder
@@ -297,6 +307,9 @@ fn without_block(
                 "{name} isn't a shell script, so it was left alone. Make it run precedent check{what} and stop the commit if that fails."
             ),
             short: "left alone, not a shell script",
+            guide_step: format!(
+                "Make {name} run precedent check{what} and stop the commit if that fails."
+            ),
         };
     }
     if script.is_some_and(zero::may_pass_itself_on) {
@@ -308,6 +321,9 @@ fn without_block(
                 "If only the shell reads it, paste these lines after the first line of {name}:"
             ),
             "left alone, may pass itself to another program",
+            format!(
+                "Make {name} run precedent check{what}, or add the lines above if only the shell reads it."
+            ),
         );
     }
     if folder.is_some() {
@@ -321,6 +337,7 @@ fn without_block(
                 .to_string(),
             format!("To check before each commit, {how}"),
             "left alone, inside a bigger git repo",
+            format!("Add the lines above to {name}."),
         );
     }
     if !inside(repo, &repo.hooks) {
@@ -331,6 +348,7 @@ fn without_block(
             ),
             format!("To add the check there, {}", after_first()),
             "left alone, hooks are outside this repo",
+            format!("Add the lines above to {name}."),
         );
     }
     if husky {
@@ -338,6 +356,7 @@ fn without_block(
             "Husky rewrites its hooks on every install, so the hook was left alone.".to_string(),
             format!("Paste these lines at the top of {name}, or create that file with them:"),
             "left alone, husky rewrites its hooks",
+            format!("Add the lines above to {name}."),
         );
     }
     if fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink()) {
@@ -345,6 +364,7 @@ fn without_block(
             format!("{name} is a link to another file, so it was left alone."),
             "Paste these lines after its first line:".to_string(),
             "left alone, it is a link",
+            format!("Add the lines above to {name}."),
         );
     }
     let Some(before) = content else {
@@ -356,6 +376,9 @@ fn without_block(
             "Save it with Unix line endings and run precedent init again, or paste these lines after its first line:"
                 .to_string(),
             "left alone, has Windows line endings",
+            format!(
+                "Save {name} with Unix line endings and run precedent init, or add the lines above."
+            ),
         );
     }
     Without::Write(Change::Add {
@@ -401,6 +424,8 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
         left: Vec::new(),
         notes: Vec::new(),
         next: Vec::new(),
+        checks_commits: false,
+        guide_next: Vec::new(),
         preview: ('-', String::new(), String::new()),
     };
     if fs::metadata(&repo.hooks).is_ok_and(|m| !m.is_dir()) {
@@ -409,6 +434,8 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
         plan.left.push(format!(
             "{hooks} isn't a folder, so git runs no hooks from it. No hook was added."
         ));
+        plan.guide_next
+            .push(format!("Fix {hooks} so git can run hooks from it."));
         return plan;
     }
     // Husky rewrites the hooks folder, and runs the file of the same name one folder up.
@@ -425,6 +452,8 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
             plan.preview = ('-', name.clone(), format!("left alone, {why}"));
             plan.left
                 .push(format!("{name} {why}, so it was left alone."));
+            plan.guide_next
+                .push(format!("Fix {name}, then run precedent init."));
             return plan;
         }
     };
@@ -446,6 +475,9 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
             plan.left.push(format!(
                 "{name} has the precedent marks, but not the lines precedent writes between them, so it may not run. Delete them, marks included, then run precedent init again."
             ));
+            plan.guide_next.push(format!(
+                "Delete the precedent lines in {name}, then run precedent init."
+            ));
         }
         Marks::Whole if !comes_first(hook, &block) => {
             plan.preview = (
@@ -456,8 +488,12 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
             plan.left.push(format!(
                 "{name} has the precedent block, but not right after the first line, so it may never run. Move it there."
             ));
+            plan.guide_next.push(format!(
+                "Move the precedent block in {name} right after its first line."
+            ));
         }
         Marks::Whole if husky || runs(&plan.path) => {
+            plan.checks_commits = true;
             plan.preview = (
                 '-',
                 name.clone(),
@@ -476,6 +512,8 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
                 "{name} has the check, but git skips it because it {}",
                 switch_on(&name)
             ));
+            plan.guide_next
+                .push(format!("Run chmod +x {}.", word(&name)));
         }
         Marks::Part => {
             plan.preview = (
@@ -485,6 +523,9 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
             );
             plan.left.push(format!(
                 "{name} has only part of the precedent block, so it was left alone. {fix}"
+            ));
+            plan.guide_next.push(format!(
+                "Delete the partial precedent block in {name}, then run precedent init."
             ));
         }
         Marks::Muddled => {
@@ -496,16 +537,25 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
             plan.left.push(format!(
                 "{name} has the precedent marks more than once or in the wrong order, so it was left alone. {fix}"
             ));
+            plan.guide_next.push(format!(
+                "Delete the precedent marks in {name}, then run precedent init."
+            ));
         }
         Marks::Neither => match without_block(root, repo, &plan.path, content.as_deref(), &block) {
-            Without::Leave { said, short } => {
+            Without::Leave {
+                said,
+                short,
+                guide_step,
+            } => {
                 plan.preview = ('-', name, short.to_string());
                 plan.left.push(said);
+                plan.guide_next.push(guide_step);
             }
             Without::Write(change) => {
                 let name = shown(root, &plan.path);
                 let is_new = matches!(change, Change::New(_));
                 let executable = is_new || runs(&plan.path);
+                plan.checks_commits = executable;
                 let what = if executable {
                     "runs precedent check before each commit"
                 } else {
@@ -524,6 +574,7 @@ pub fn plan(root: &Path, repo: &Repo) -> Plan {
                 };
                 plan.preview = ('+', name.clone(), preview_what.to_string());
                 plan.next.extend(to_commit(repo, &plan.path, &name));
+                plan.guide_next = plan.next.clone();
                 plan.added = Some((name, what.to_string()));
                 plan.change = Some(change);
             }

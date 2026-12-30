@@ -17,7 +17,7 @@ Run these at the top of your repo. The examples are from a made-up town library.
 
 After installing, open a new terminal and run `precedent --version` to check that your shell finds it.
 
-In a terminal at the top of a new repo, typing `precedent` shows what setup would write and asks once before writing anything (`Enter` sets up, `c` chooses, `n` leaves). It runs `precedent init` and, when `~/.claude` is there with no precedent skill yet, `precedent skill install`. When `bd` isn't installed and Homebrew is available, it asks a separate question before running `brew install beads`.
+In a terminal at the top of a new repo, typing `precedent` shows what setup would write and asks once before writing anything (`Enter` sets up, `c` chooses, `n` cancels). It runs `precedent init` and, when `~/.claude` is there with no precedent skill yet, `precedent skill install`. For other agents, run `npx skills add dariye/precedent`. When `bd` isn't installed and Homebrew is available, it asks a separate question before running `brew install beads`.
 
 `precedent init` does the repo setup without questions, for scripts, agents and anyone who prefers a direct command. It guesses where things are, writes `precedent.toml`, sets up beads on the first run when `bd` is installed (`--tracker none` leaves beads out), and adds `precedent check` to your pre-commit hook. It never replaces a file. This made-up repo has `PRODUCT.md`, `src` and `tests`, without `bd` installed:
 
@@ -47,6 +47,13 @@ Next
 ```
 
 `precedent.toml` lists what gets checked. Fix what `init` guessed wrong. Then run `precedent check`. [Commands](commands.md#init) has more.
+
+Add these two lines to `AGENTS.md`, or whichever file your agent reads (if `check` scans that file, replace `7` in both places with a decision number your `DECISIONS.md` has):
+
+```markdown
+- Before you change a file, search it and the tests that cover it for `§`, even if you won't run them. `§7` is the entry headed `## 7.` in `DECISIONS.md`. Search the whole file for that heading and read the entry first: a long file gets cut short when you print it. If your change would undo it, leave the change out and say which entry.
+- If a test that cites a decision fails, read the entry before you touch the test.
+```
 
 ## Existing projects and migrations
 

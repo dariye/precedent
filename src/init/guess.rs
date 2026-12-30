@@ -22,6 +22,8 @@ pub struct Guess {
     pub missing: Vec<(&'static str, String)>,
     /// What was left out and anything else to know, one line each.
     pub notes: Vec<String>,
+    /// The chosen or created decisions file path, relative to the repo root.
+    pub decisions_path: String,
     /// One-line description of `precedent.toml` for the setup preview screen.
     pub preview_toml: String,
     /// Mark, path and description of the decisions file for the setup preview screen.
@@ -451,21 +453,20 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         checked.push(r.clone());
     }
     checked.extend(folders.code.iter().cloned());
-    let test_part = match (folders.tests.as_slice(), found_patterns.as_slice()) {
+    let tests_desc = match (folders.tests.as_slice(), found_patterns.as_slice()) {
         ([], []) => String::new(),
-        (dirs, []) => format!(", with tests in {}", and(dirs)),
-        ([], pats) => format!(", with tests matching {}", and(pats)),
-        (dirs, pats) => format!(", with tests in {} and matching {}", and(dirs), and(pats)),
+        (dirs, []) => format!("tests in {}", and(dirs)),
+        ([], pats) => format!("tests matching {}", and(pats)),
+        (dirs, pats) => format!("tests in {} and matching {}", and(dirs), and(pats)),
     };
-    let preview_toml = if !checked.is_empty() {
-        format!("checks {}{test_part}", and(&checked))
-    } else if !test_part.is_empty() {
-        format!("says what gets checked{test_part}")
-    } else {
-        "says what gets checked (no code folder found yet)".to_string()
+    let preview_toml = match (!checked.is_empty(), !tests_desc.is_empty()) {
+        (true, true) => format!("your settings (checks {}, {tests_desc})", and(&checked)),
+        (true, false) => format!("your settings (checks {})", and(&checked)),
+        (false, true) => format!("your settings ({tests_desc})"),
+        (false, false) => "your settings".to_string(),
     };
     let preview_decisions = if write_decisions {
-        ('+', "DECISIONS.md".to_string(), "empty, for your decisions")
+        ('+', "DECISIONS.md".to_string(), "where your decisions go")
     } else {
         ('-', visible(&decisions_path), "already here, left as it is")
     };
@@ -517,6 +518,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
 
     let code = visible(&folders.code.join(", "));
     let tests = visible(&test_items.join(", "));
+    let shown_decisions = visible(&decisions_path);
     let layout = [
         ("rules", rules.listed.unwrap_or_default()),
         ("decisions", decisions_path),
@@ -598,6 +600,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         layout,
         missing,
         notes,
+        decisions_path: shown_decisions,
         preview_toml,
         preview_decisions,
     })
