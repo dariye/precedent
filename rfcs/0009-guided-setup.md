@@ -47,17 +47,17 @@ Beads now does something for precedent's own job. When a decision changes, `impa
    The rows come from `init`'s own plan, so the screen can't promise what `init` won't do. Enter accepts every row with a `+`. What is already there, or can't be changed safely, has a `-` and says why, and a hook that is there says the check is added to it.
 2. **Choosing.** `c` asks at most three yes or no questions, each on its own line, and only those that apply: beads (yes), a GitHub Actions workflow (no), and the skill for Claude Code (yes). When none applies, `c` isn't offered. Folders, the hook and how to install beads are shown and never asked, because they can be worked out.
 3. **What it runs.** The same as `precedent init` with the flags chosen, then `precedent skill install`. It names both, so the person learns them, and ends with `init`'s report, without the lines on what was just chosen.
-4. **When `bd` isn't installed.** Its row says so, and Enter alone never downloads anything. With Homebrew there, one more question follows, after Enter or as the beads question under `c`:
+4. **When `bd` isn't installed.** Its row says so, and Enter alone never downloads anything. With Homebrew there, and when beads can be set up here (the main checkout, with no `.beads` yet), one more question follows, after Enter or as the beads question under `c`:
 
    ```
-     ? beads                  a task list for your agents. Not installed yet, so you are asked first
+     ? beads                  a task list for your agents. Not installed yet: brew install beads
    ```
 
    ```
    Install beads too? It runs brew install beads, which installs it for all your repos. [Y/n]
    ```
 
-   So beads is still picked by default, and the yes is to that command alone. It is asked before anything is written, and run last: the repo is set up and reported first, then brew runs with its own output, then beads is set up. If brew fails or is stopped, the repo is still set up, and one line says how to add beads later. Without Homebrew nothing is asked or installed: the row has a `-` and gives the address to install it from. precedent runs no other installer, and never a script from the internet.
+   So beads is still picked by default, and the yes is to that command alone. It is asked before anything is written, and run last: the repo is set up and reported first, then one line says that the repo is set up and how to add beads later, should this stop. After that brew runs with its own output, and then beads is set up. If brew fails or is stopped with Ctrl-C, that line has already said what to do. Without Homebrew nothing is asked or installed: the row has a `-` and gives the address to install it from. precedent runs no other installer, and never a script from the internet.
 5. **No terminal.** Plain `precedent` prints the same rows and writes nothing. In place of the question it lists a command for each choice, and says that `init` neither installs `bd` nor the skill. A terminal means that standard input and output are both one, `TERM` isn't `dumb` and `CI` isn't set.
 6. **Already set up, or not at the top of a git repo.** Plain `precedent` stays as it is today. In a subfolder, with no git or in a bare repo, it also says where to run `precedent init`. In a worktree the beads row says that beads lives in the main checkout.
 7. **`init`.** It asks nothing. `--tracker beads` sets beads up, `--tracker none` leaves it out, and `--beads` keeps working as the first. With no flag, on the run that writes `precedent.toml`, it sets beads up when `bd` is installed, and otherwise says in one line how to get it. It never installs `bd`. A later run without the flag changes nothing more, as today. `bd` is stopped when it takes longer than 30 seconds.
@@ -70,8 +70,10 @@ Beads now does something for precedent's own job. When a decision changes, `impa
    | Setup finished, and beads was asked for and failed. Enter, a yes and `--tracker beads` all ask for it | 1 | the reason on standard error |
    | `init` with no flag, and beads failed | 0, with a note | standard output |
    | `--tracker beads` with no `bd` | 0, with how to install it, as today | standard output |
-   | Couldn't write, the repo changed, or three answers it didn't understand | 2 | standard error |
-   | The skill couldn't be installed after the repo was set up | 2, and it says the repo is set up | standard error |
+   | Setup finished, and `bd` still isn't found after brew | 1, with a hint to open a new terminal | standard error |
+   | Ctrl-C, at a question or while brew runs | ended by the signal, which a shell shows as 130 | nothing more |
+   | Couldn't write, the repo changed, or three answers it didn't understand | 2, and nothing after it runs | standard error |
+   | The skill couldn't be installed after the repo was set up | 2, and it says the repo is set up. brew isn't run | standard error |
    | No terminal, already set up, or not at the top of a git repo | 2, as today | standard error |
 
 10. **The skill.** Its row is there when `~/.claude` is there and holds no precedent skill, and setup never touches one that is. For other agents a next step gives `npx skills add dariye/precedent`, which precedent never runs. The skill's own text on `init` names beads and `--tracker none`, because it tells the person what `init` writes before it asks.
@@ -106,7 +108,7 @@ Beads now does something for precedent's own job. When a decision changes, `impa
 - In a terminal: Enter, `c` with each answer, `n`, Ctrl-C and the end of input. After the last three no file has changed.
 - What the screen says will be written is what is written, for each combination, and for a repo with its own hook, a husky repo, one with a decisions file and an empty one.
 - `brew` is started only after a yes to its own question, only when `bd` is missing, only after the repo is set up, and with exactly `install beads`. Never by `init` with any flags.
-- brew fails, is stopped with Ctrl-C, or leaves no `bd`: the repo is set up whole, and one line says how to add beads.
+- brew fails, is stopped with Ctrl-C, or leaves no `bd`: the repo is set up whole, `bd` isn't run, and the line on adding beads was printed before brew started.
 - `init` with no flag: beads on the first run when `bd` is there, not on a later run, and exit code 0 when that default fails or takes too long. With the flag, 1.
 - `--beads` and `--tracker beads` do the same. An unknown tracker is refused with the names it knows.
 - Each line of the exit code table.
