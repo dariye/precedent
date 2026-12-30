@@ -21,25 +21,21 @@ Search the file, and the tests that cover it, for `§`, even if you won't run th
 - Changing a limit or a default that cites nothing: read the decision headings first.
 - The user still wants a change that undoes an entry: `decide`.
 
-A fix that restores what was meant needs nothing more: no entry, no RFC, no questions. If that is all you came for, stop here.
+A fix that restores what was meant needs nothing more: no entry, no RFC, no questions.
 
 ## Two questions that need no command
 
 - "Is this allowed?": read the rules file and the decisions file. Say whether it fits, adds a rule or contradicts one, and which. Write nothing.
 - "What did we decide about X?": read the decisions file and answer.
 
-`precedent.toml` names both files.
-
 ## Start here
 
-This skill needs the `precedent` command. Don't count or parse by hand what it reports.
+This skill needs the `precedent` command. Never count by hand what it reports.
 
 1. Look for `precedent.toml` here, then in each folder above, up to the top of the git repo. Work from the first that has one.
 2. This skill is for precedent 0.1.5. Run `precedent --version`. If the version isn't 0.1.5, or the command is missing, read `references/setup.md` before you go on. Don't install or update precedent or its skill yourself. Tell the user the command.
 3. If there is no `precedent.toml`, read `references/setup.md`. Run `precedent init` only on a yes.
-4. Run `precedent status --json`. If it fails, show its message and fix that first. Don't run `precedent init` to get past it.
-
-Use the paths it gives. File names here are the usual ones.
+4. Run `precedent status --json` and use its paths. If it fails, show its message and fix that first. Don't run `precedent init` to get past it.
 
 ## Always
 
@@ -49,9 +45,9 @@ Use the paths it gives. File names here are the usual ones.
 - Being asked to decide doesn't make you the guide. Never add a `**Guide:**` line without the user's yes, and never pass the role on.
 - Never invent a fact, or a rule nobody settled. Blank beats plausible: leave it open.
 - Don't accept an RFC this session drafted.
-- When a decision changes, rewrite its entry in place, dated that day, and every rule that relied on it, in the same change. No superseded marks or amendment notes. Then run `precedent impact N`, `N` being its number, and check every place it lists.
+- When a decision changes, rewrite its entry in place, dated that day, and every rule that relied on it, in the same change. No superseded marks or amendment notes. Then run `precedent impact N` and check every place listed. With beads, read what open ones cite, ranges too: `bd list --limit 0 --json | grep -E '"(id|title)"|§' | grep -B2 §`. Say which no longer hold. Ask before changing one.
 - A new rules file, RFC folder, code folder or test goes in `precedent.toml` (`references/formats.md`), or `precedent check` passes without reading it.
-- After a job changes files, commit only the ones you wrote, by name. Read the diff before you commit: it holds only what you say you changed. For commits, branches, pushing, merging and releases, follow the project's own docs, such as `AGENTS.md` or `CLAUDE.md`. Never skip a git hook.
+- After a job changes files, commit only the ones you wrote, by name. Read the diff before you commit: it holds only what you say you changed. For commits, branches, pushing, merging and releases, follow the project's own docs. Never skip a git hook.
 
 ## Jobs
 
@@ -75,5 +71,5 @@ Read a job's file first. Before any job, read `references/guide.md` if the rules
   - Nothing covers it, and it is how the code does it: build.
   - It contradicts one: say which. Offer `decide`, which rewrites the entry and the rules that rely on it, or `rfc` when it changes more than one decision or the user wants it written up first.
 - Something new to build, bigger than a script: offer once, in one sentence. If declined, just build.
-- Building or reviewing a change: run `precedent impact`. Read every place in the first list, and every decision in the second. Does the code still do what each says? A builder does this before handing over. The change that finishes an RFC's work, or a part of it, adds or updates its `Built:` line, and the reviewer checks that it is true.
+- Building or reviewing a change: run `precedent impact`. Read every place in the first list, every decision in the second and open beads. Does the code still do what each says? A builder does this before handing over. The change that finishes an RFC's work, or a part of it, adds or updates its `Built:` line, and the reviewer checks that it is true.
 - A pass isn't proof that code follows a decision.

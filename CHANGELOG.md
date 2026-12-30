@@ -4,6 +4,7 @@
 
 - `precedent entries` lists your decisions in the order of the file, a line each. `precedent entries --json` prints them for another tool, with each entry's lines and text ([JSON output](docs/json.md)). It reads only `precedent.toml` and the decisions file.
 - A decision's number is now its address: never give a number to another decision, even after its entry is removed.
+- Where your repo uses beads, the skill now has a work bead cite the decision it rests on, and when a decision changes it checks open beads for ones that no longer hold and asks before changing or closing them. It also checks git before picking a new decision's number, so a removed highest number isn't used again.
 
 ## 0.1.5
 
