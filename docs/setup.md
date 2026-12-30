@@ -29,9 +29,9 @@ Cargo and the install script put `precedent` in `~/.cargo/bin`. Open a new termi
 
 ## Guided setup and init
 
-In a terminal at the top of a new git repo, run `precedent`. It shows what setup will add (`precedent.toml` for your settings, `DECISIONS.md` for your decisions, `.git/hooks/pre-commit`, beads and the Claude Code skill when `~/.claude` is there with no precedent skill yet) and asks once: `Enter` to set up, `c` to choose or `n` to cancel. Files you already have won't be replaced. When `bd` isn't installed yet and Homebrew is available, a separate question asks before running `brew install beads`.
+In a terminal at the top of a new git repo, run `precedent`. It shows what setup will add (`precedent.toml` for your settings, `DECISIONS.md` for your decisions, your pre-commit hook (usually `.git/hooks/pre-commit`), beads and the Claude Code skill when `~/.claude` is there with no precedent skill yet) and asks once: `Enter` to set up, `c` to choose or `n` to cancel. Files you already have won't be replaced. When `bd` isn't installed yet and Homebrew is available, a separate question asks before running `brew install beads`.
 
-In a script or an agent, run `precedent init` instead so it won't stop to ask questions. It guesses where your files are, writes `precedent.toml` and an empty `DECISIONS.md` if you don't have one, sets up beads on the first run when `bd` is installed and adds `precedent check` to `.git/hooks/pre-commit`.
+In a script or an agent, run `precedent init` instead. It never asks anything. It guesses where your files are, writes `precedent.toml` and an empty `DECISIONS.md` if you don't have one, sets up beads on the first run when `bd` is installed and adds `precedent check` to your pre-commit hook (usually `.git/hooks/pre-commit`).
 
 Here is what `precedent init` prints in a repo with `PRODUCT.md`, `src` and `tests`, without `bd` installed:
 
@@ -99,7 +99,7 @@ For Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and [other agents](https
 npx skills add dariye/precedent
 ```
 
-Pass `-g` to install it for all your projects. `npx skills` is a separate tool that needs Node.js 22.20 or newer and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. Running it again replaces the skill folder, so any edits or files you added there are lost.
+Pass `-g` to install it for all your projects. `npx skills` is a separate tool that needs Node.js 22.20 or newer and sends its own telemetry unless you set `DISABLE_TELEMETRY=1`. Run it again after you update precedent. That replaces the skill folder, so any edits or files you added there are lost.
 
 For Claude Code without Node, run `precedent skill install` to put the skill in `~/.claude/skills/precedent`, then type `/precedent`.
 
@@ -138,6 +138,8 @@ def test_loan_length():
     assert LOAN_DAYS == 21  # §1
 ```
 
+If any of these files or folders are new, list them in `precedent.toml` first: `rules = "PRODUCT.md"`, `code = ["src"]` and `tests = ["tests"]`. `check` skips what isn't listed.
+
 Then run `precedent check`:
 
 ```console
@@ -158,7 +160,7 @@ Cite a decision only where someone might undo it by mistake. Most code cites not
 
 ## When a decision changes
 
-Rewrite its entry in place. On a branch that changes `§1` to 28 days:
+Commit your work on main, then make a branch and rewrite the entry in place. Here the branch changes `§1` to 28 days:
 
 ```console
 $ precedent impact
@@ -187,7 +189,7 @@ For a project that already has code, run `precedent init`, install the skill and
 
 The skill reads your docs, tests and commit messages, then shows up to ten things that look like decisions. You decide whether to keep, change or drop each one, and only the ones you keep become decisions. Anything you drop goes into `precedent/dropped.md`, so later rounds skip it unless its source changes or a new goal touches it.
 
-For a migration, the skill also asks what is changing and what ends it, putting first what the change threatens. You sort each item you keep into one of three groups: it must stay the same, it changes on purpose or it isn't decided yet (marked `**Proposed**` in `PRODUCT.md`). At the end, the skill offers to add the two [agent file lines](#agent-file-lines) and adds them only if you say yes.
+For a migration, the skill also asks what you're changing and how you'll know it's finished. It lists first what the change could break. You sort each item you keep into one of three groups: it must stay the same, it changes on purpose or it isn't decided yet (marked `**Proposed**` in `PRODUCT.md`). At the end, the skill offers to add the two [agent file lines](#agent-file-lines) and adds them only if you say yes.
 
 If your files already use `§` for something else, such as a contract or a law, put a space after the sign (`§ 4`) and write "sections" instead of `§§`. Or add those files to `ignore` in `precedent.toml` so `check` skips them.
 
@@ -201,9 +203,9 @@ When your tests live beside your code, add a filename pattern such as `*_test.go
 
 ## The pre-commit hook
 
-`init` adds a marked block to `.git/hooks/pre-commit` that stops a commit when `precedent check` fails. If `init` can't edit your hook safely, it leaves the hook alone and tells you what to do.
+`init` adds a marked block to your pre-commit hook (usually `.git/hooks/pre-commit`) that stops a commit when `precedent check` fails. If `init` can't edit your hook safely, it leaves the hook alone and tells you what to do.
 
-- The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It warns you when a tracked file has unstaged changes.
+- The hook checks your files as they are on disk, not what is staged, so it can pass a commit that leaves out a fix or a new file. It warns you when a tracked file has unstaged changes. A check in CI catches that.
 - If `precedent` isn't on your `PATH` or the branch has no `precedent.toml`, the hook prints a note and lets the commit through.
 - Git hooks live only in your local clone. Run `precedent init` in each fresh clone, or add [CI](#run-it-in-ci) to cover other clones, pull requests and cloud sessions.
 
@@ -244,7 +246,7 @@ Unlike `init`'s block, these stop the commit if `precedent` isn't installed.
 
 ## Run it in CI
 
-CI is optional, and `precedent init --ci` writes `.github/workflows/precedent.yml` for GitHub Actions on a first run or a later one, which you then commit.
+CI is optional. `precedent init --ci` writes `.github/workflows/precedent.yml` for GitHub Actions, on the first run or a later one. Commit that file.
 
 The workflow installs the version of `precedent` that generated it, so a newer release can't change your results until you bump the version in the URL. It runs `precedent check`, and on pull requests it also prints `precedent impact` in the job log and summary page without failing the job. The job is called `precedent`, and a failing job blocks a merge only when your branch rules require it.
 
@@ -256,7 +258,7 @@ The workflow installs the version of `precedent` that generated it, so a newer r
 - a workflow file in `.github/workflows` can't be read
 - git can't name a main branch, or its name can't be written safely into a workflow
 
-`init --ci` picks the branch named by `origin/HEAD` when that branch exists, else `main` or `master`, else the current branch, and prints the name it chose. For `main`, it writes:
+`init --ci` picks the branch named by `origin/HEAD` when that branch exists, else `main` or `master`, else the current branch, and prints the name it chose. Change it in the file if it isn't your main branch. For `main`, it writes:
 
 ```yaml
 name: precedent
@@ -323,11 +325,11 @@ To show a badge in your README, replace `OWNER/REPO`:
 - **During first setup:** `precedent` in a terminal offers to set up beads in the main checkout, and asks before running `brew install beads` when `bd` isn't installed yet and Homebrew is available. `precedent init` sets up beads on the first run in the main checkout when `bd` is already installed, keeping `.beads` out of git.
 - **Skip beads:** run `precedent init --tracker none`.
 - **Add beads later:** install `bd`, then run `precedent init --tracker beads` (`--beads` also works).
-- **Remove beads:** delete `.beads`, the Beads lines in `.git/info/exclude` and `[beads]` in `.git/config`.
+- **Remove beads:** see [Undo it](#undo-it).
 
 ## Undo it
 
-To undo setup, delete `precedent.toml` and remove the block marked `precedent` from `.git/hooks/pre-commit`. Delete `DECISIONS.md` too if `init` created it, and `.github/workflows/precedent.yml` if `init --ci` created it. If beads was set up, delete `.beads`, the Beads lines in `.git/info/exclude` and `[beads]` in `.git/config`.
+To undo setup, delete `precedent.toml` and remove the block marked `precedent` from your pre-commit hook (usually `.git/hooks/pre-commit`). Delete `DECISIONS.md` too if `init` created it, and `.github/workflows/precedent.yml` if `init --ci` created it. If beads was set up, delete `.beads`, the Beads lines in `.git/info/exclude` and `[beads]` in `.git/config`.
 
 ## Pin the version
 

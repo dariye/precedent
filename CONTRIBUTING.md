@@ -3,7 +3,7 @@
 ## What you need
 
 - Rust, from [rustup.rs](https://rustup.rs). It picks up the version this repo pins.
-- A C compiler. [The README](README.md#install) says how to get one.
+- A C compiler. [Setup](docs/setup.md#prerequisites) says how to get one.
 - git, and `jq` for the tests.
 
 ## Before you send a change

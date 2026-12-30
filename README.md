@@ -50,9 +50,9 @@ cargo install precedent --locked
 
 From 0.1.2, you can verify a downloaded release with `gh attestation verify <file> --repo dariye/precedent`.
 
-Cargo and the script install `precedent` into `~/.cargo/bin`. See [Setup](docs/setup.md#prerequisites) for Rust and C compiler prerequisites.
-
 </details>
+
+[Prerequisites](docs/setup.md#prerequisites) says how to get Rust and a C compiler, and what to do if your shell can't find `precedent`.
 
 ## Start
 
@@ -64,24 +64,26 @@ precedent
 precedent check
 ```
 
-In a terminal, `precedent` shows you what setup will add (`precedent.toml`, `DECISIONS.md`, a pre-commit hook, optional [beads](https://github.com/gastownhall/beads) and the Claude Code skill) and asks before it writes anything. It won't replace your files, collects nothing and only goes online if you say yes to `brew install beads`.
+In a terminal, `precedent` shows you what setup will add (`precedent.toml`, `DECISIONS.md`, a pre-commit hook, optional [beads](https://github.com/gastownhall/beads) and, if you have `~/.claude`, the Claude Code skill) and asks before it writes anything. It won't replace your files. precedent itself never goes online and collects nothing. If you say yes, it runs `brew install beads`, and what Homebrew downloads and reports is up to Homebrew.
 
-When you're running it from a script or an agent, use `precedent init` instead so it doesn't stop to ask questions (`--tracker none` leaves beads out and `--ci` adds a GitHub Actions workflow). If you use another coding agent, you can install the skill with `npx skills add dariye/precedent` (see [Setup](docs/setup.md#skill-for-other-agents) for Node requirements and telemetry).
+In a script, or when an agent sets up the repo, run `precedent init`, which never asks anything (`--tracker none` leaves beads out and `--ci` adds a GitHub Actions workflow). It doesn't install the skill, so run `precedent skill install` for Claude Code, or `npx skills add dariye/precedent` for other agents ([what it needs and sends](docs/setup.md#skill-for-other-agents)).
 
-Once it's set up, you can ask your agent:
+Once the skill is installed, you can ask your agent:
 
 > Record a decision: a loan lasts 21 days.
+
+Or write it yourself: [Write a decision and cite it](docs/setup.md#write-a-decision-and-cite-it) has the lines to copy. `check` and `impact` read only what `precedent.toml` lists, so if you add `PRODUCT.md`, a code folder or a tests folder after setup, list it there too.
 
 ## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/how-dark.svg">
-  <img src="assets/how-light.svg" alt="Decisions go into markdown rules and decisions. Code and tests cite them as §1. precedent checks citations without AI and lists broken links or files to reread.">
+  <img src="assets/how-light.svg" alt="Agents propose, and you or a guide you name decide. That goes into the rules and decisions. Agents build code and tests that cite them as §1. precedent checks every citation, without AI, and says what broke and what to reread.">
 </picture>
 
-- Your **rules** say what the product does and live in `PRODUCT.md`, while your **decisions** say what you chose and why in `DECISIONS.md`, written as `## 1. Loan length: **21 days**` with a `YYYY-MM-DD` date.
+- Your **rules** say what the product does. They live in `PRODUCT.md`. Your **decisions** say what you chose and why. They live in `DECISIONS.md`, each with a heading like `## 1. Loan length: **21 days**` and a date like 2026-03-04 under it.
 - You **cite** a decision by its number, like `LOAN_DAYS = 21  # §1: two weeks is too short` (Option+6 types `§` on a Mac with the US or ABC layout). Most code cites nothing, so you only add a citation where someone might undo a choice by mistake.
-- **RFCs** are written proposals in `rfcs/`. **Beads** is an optional to-do list your agents share on this machine, so when a decision changes, `impact` can also show you which open tasks cite it.
+- **RFCs** are written proposals in `rfcs/`. **Beads** is an optional to-do list your agents share on this machine. With it, `impact` also shows which open tasks cite a decision you changed.
 
 See [Thinking in precedent](docs/thinking-in-precedent.md) for a walkthrough.
 
@@ -98,6 +100,8 @@ See [Thinking in precedent](docs/thinking-in-precedent.md) for a walkthrough.
 | `precedent entries` | list the decisions in file order (`--json`) |
 | `precedent skill install` | install the skill for Claude Code in `~/.claude/skills/precedent` |
 
+`precedent impact` compares your files with main, so run it on a branch, or on main before you commit or push. `precedent impact 1` works at any time.
+
 [Every command](docs/commands.md) · [Setup, CI and undo](docs/setup.md) · [Reading files](docs/reading-files.md) · [JSON output](docs/json.md)
 
 ## With an agent
@@ -110,9 +114,9 @@ See [Thinking in precedent](docs/thinking-in-precedent.md) for a walkthrough.
 | "Fix this bug" | Reads the decisions cited in the file and its tests. It leaves out any change that would undo one and tells you which. |
 | "Let's build a booking app" | Interviews you, then writes `PRODUCT.md` and `DECISIONS.md`. |
 | "Does the code still match?" | Compares your code with the rules. |
-| "You decide until v0 is done" | Settles open questions, marks them as agent-decided and offers once to record a guide (which writes down why). You review those choices before v0 ends. |
+| "You decide until v0 is done" | Settles the open questions, marks each as decided by an agent and offers once to name a guide, who decides for you and writes down why, until v0 is done. You go through those choices before v0 counts as done. |
 
-Agents always ask you before changing the goal, changing who may decide, reversing a decision you made or doing anything public, costly or hard to undo. Your project docs may still allow a public step such as a release.
+The skill tells your agent to ask you before it changes the goal, changes who may decide, reverses a decision you made or does anything public, costly or hard to undo. Your project's docs can let agents do a public step, such as a release.
 
 <details>
 <summary>No skill? Paste these lines into AGENTS.md or CLAUDE.md</summary>
@@ -122,13 +126,13 @@ Agents always ask you before changing the goal, changing who may decide, reversi
 - If a test that cites a decision fails, read the entry before you touch the test.
 ```
 
-See [Setup](docs/setup.md#agent-file-lines) for the full snippet.
+See [Setup](docs/setup.md#agent-file-lines) for the full snippet (use your own decisions file name, and check that section if `check` reads that file).
 
 </details>
 
 ## Limits
 
-- A pass tells you that your citations and records hold up, so it doesn't prove the code follows a decision.
+- A pass means your citations and records hold up, not that the code follows a decision.
 - If you cite `§2` where you meant `§1`, it still passes.
 - It only finds explicit citations such as `§1` ([which forms count](docs/reading-files.md#citations-and-lists)).
 
@@ -142,7 +146,7 @@ In a small project, searching for `§1` does the same job.
 | [statute](https://github.com/Luolc/agent-constitution) | how coding agents behave | a rule library compiled into `AGENTS.md` |
 | [LLP](https://github.com/ccheever/llp) | your taste and decisions | numbered documents in `llp/` linked from code |
 
-precedent reads the markdown files you already have as they are, shows you what cites a decision you change and lists the decisions no test cites. Neither statute nor LLP works from those files as they are or gives you either list.
+precedent works on the markdown files you already have. It shows what cites a decision you change, and which decisions no test cites. statute and LLP give you neither list, and neither works from the files you already have.
 
 precedent checks its own [rules](PRODUCT.md) and [decisions](DECISIONS.md).
 

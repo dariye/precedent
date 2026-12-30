@@ -1,6 +1,6 @@
 # Reading files
 
-The high-level rules live in [PRODUCT.md](../PRODUCT.md). Below is how `precedent` finds files, decides what counts as text and parses citations.
+The rules are in [PRODUCT.md](../PRODUCT.md). Below is how `precedent` finds files, decides what counts as text and parses citations.
 
 ## Which files are read
 
@@ -62,9 +62,9 @@ A citation starts with `§` or `§§` followed by a number, and `precedent` read
 - A range counts every integer from start to end when both have one to three digits, no leading zero and the end is higher (`§4-6` counts as three citations). Otherwise only the two written numbers count.
 - A bare number is skipped if it has four or more digits, or is part of a date, a time, a fraction, a decimal written with a point, a percentage or a word like `5th`.
 - A number followed by a dot and a digit, such as `§4.2`, cites decision 4 when decision 4 exists, and is ignored (neither reported nor counted) when it doesn't. The `.2` is skipped and the list continues, so in `§4.2 and §9` a missing 9 is still an error.
-- Numbers inside a range inherit that dotted behaviour when either end has a dot, as in `§3.1-§5.2`.
+- The numbers inside a range are treated the same way when either end has a dot, as in `§3.1-§5.2`.
 - A list right after an RFC number belongs to that RFC, so `RFC 0012 §2 and §4` cites no decision, while `RFC 0012, §4` cites decision 4 because the comma comes before the first `§`. In records, a code span between an RFC number and its section is blanked, so ``RFC 6761 `x` §4`` cites no decision; in code, backticks aren't blanked, so it cites decision 4.
-- `§ 7` (one sign followed by a space) is legal section notation and isn't a citation.
+- `§ 7` (one sign followed by a space) is how laws are cited and isn't a citation.
 
 Known edge cases:
 
