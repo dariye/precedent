@@ -5,14 +5,12 @@
 //! repo, with reporting off and an empty home folder that is deleted afterwards.
 
 use super::git::Git;
-use crate::git;
+use crate::beads::{self, TempDir};
 use crate::style::visible;
 use std::fs;
 use std::io;
-use std::os::unix::fs::DirBuilderExt;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::Path;
+use std::process::Output;
 
 pub enum Beads {
     /// `bd` wasn't run, and this is why.
@@ -108,31 +106,9 @@ fn first_part(stream: &[u8]) -> String {
         .join("\n")
 }
 
-/// An empty folder to be `bd`'s home, removed when it goes out of scope.
-struct Home(PathBuf);
-
-impl Home {
-    fn new() -> io::Result<Home> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let path =
-            std::env::temp_dir().join(format!("precedent-bd-{}-{nanos}", std::process::id()));
-        // Fails if it is there already, so it is certainly empty and nobody else's.
-        fs::DirBuilder::new().mode(0o700).create(&path)?;
-        Ok(Home(path))
-    }
-}
-
-impl Drop for Home {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 fn run(root: &Path) -> io::Result<Output> {
-    let home = Home::new()?;
-    let mut command = Command::new("bd");
+    let home = TempDir::new()?;
+    let mut command = beads::command(home.path());
     command
         .args([
             "init",
@@ -142,34 +118,6 @@ fn run(root: &Path) -> io::Result<Output> {
             "--init-if-missing",
             "--non-interactive",
         ])
-        .current_dir(root)
-        .stdin(Stdio::null());
-    // Any of these could point bd, or the git it calls, at files outside the repo.
-    for (name, _) in std::env::vars_os() {
-        let name_text = name.to_string_lossy();
-        if ["BD_", "BEADS_", "DOLT_", "GIT_"]
-            .iter()
-            .any(|p| name_text.starts_with(p))
-        {
-            command.env_remove(&name);
-        }
-    }
-    // The git that bd runs gets the settings precedent's own git gets (§7).
-    command.env("GIT_CONFIG_COUNT", git::SETTINGS.len().to_string());
-    for (n, (key, value)) in git::SETTINGS.iter().enumerate() {
-        command.env(format!("GIT_CONFIG_KEY_{n}"), key);
-        command.env(format!("GIT_CONFIG_VALUE_{n}"), value);
-    }
-    command.envs(git::NO_FETCH);
-    command.env("BD_DISABLE_METRICS", "1");
-    for name in [
-        "HOME",
-        "XDG_CONFIG_HOME",
-        "XDG_DATA_HOME",
-        "XDG_STATE_HOME",
-        "XDG_CACHE_HOME",
-    ] {
-        command.env(name, &home.0);
-    }
+        .current_dir(root);
     command.output()
 }

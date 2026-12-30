@@ -26,4 +26,4 @@ Beads is optional, used where there is a `.beads` folder. `precedent init --bead
 
 When work rests on a decision, its bead says `§7`. Work that rests on none says nothing.
 
-When a decision changes, look for open beads that rest on it. The command in "Always" in `SKILL.md` prints the id, the title and each field that has a `§` in it, for every open bead. `§§2-4` cites 3 too. A bead that cites nothing isn't found, so look for the subject as well. For those that no longer hold, propose new words or closing them, and wait for a yes.
+When a decision changes, `precedent impact` lists the open beads that cite it under `open work`. When `impact` says open work wasn't read, search for open beads that rest on it with `bd list --limit 0 --json | grep -E '"(id|title)"|§' | grep -B2 §`, which prints the id, the title and each field that has a `§` in it, for every open bead. `§§2-4` cites 3 too. A bead that cites nothing isn't found, so look for the subject as well. For those that no longer hold, propose new words or closing them, and wait for a yes.
