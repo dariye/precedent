@@ -9,6 +9,7 @@ Released 2026-12-31.
 - When `bd` isn't installed and Homebrew is on `PATH`, guided setup in a terminal asks a separate yes/no question before running `brew install beads`. `precedent` itself still opens no network connection, and nothing without a terminal can start `brew`.
 - The report after setting up beads, and [Set up](docs/setup.md#undo-it), now say how to remove beads from a repo.
 - The skill tells agents to run `precedent init` rather than plain `precedent`, and explains `init`'s beads default and `--tracker none` before asking to run it.
+- The skill now tells agents to write decisions plain and direct, saying what was chosen, why and what was refused once, without circular reasons, reassurance, slogans or praise.
 
 ## 0.2.0
 

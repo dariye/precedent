@@ -10,6 +10,7 @@ The examples are from a made-up library. Each fence names the file its example g
 - An option nobody chose isn't refused until the user says so, even one you suggested and they passed over. One in the line they said yes to, as with an RFC, counts as said. When asked to decide in their place, and as the guide, the refused options are yours. Otherwise record no refused option.
 - A new decision takes the number one above the highest heading, or above a higher one that was removed: git shows it. Don't count the entries, reuse a number or renumber.
 - A decision says what was chosen and why. Leave out how it's built: the code is the record of that.
+- Write it plain and direct: what was chosen, why, and what was refused, each said once. Leave out reassurance, slogans, praise, and a reason that only repeats the choice. Keep the user's own words where they gave them; this applies to what you write yourself. For example, write "21 days, because two weeks was too short to finish a book", not "21 days, because it is the right loan length for our members". The same applies when rewriting an entry: rewrite it in place, don't add a new sentence after the old one.
 - A wording fix, or a detail of an existing decision, isn't a new entry. Fix the text and cite that decision.
 - After rewriting a section, read the whole section again. Old sentences survive.
 - Put the reason beside each citation in code, and ask for it where it is missing.
