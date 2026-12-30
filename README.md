@@ -9,20 +9,20 @@
 
 [![CI](https://github.com/dariye/precedent/actions/workflows/ci.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/ci.yml) [![precedent](https://github.com/dariye/precedent/actions/workflows/precedent.yml/badge.svg)](https://github.com/dariye/precedent/actions/workflows/precedent.yml) [![crates.io](https://img.shields.io/crates/v/precedent)](https://crates.io/crates/precedent) [![License](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#licence)
 
-precedent links your code to the decisions behind it. Write a decision down once and cite it in the code as `§1`. When it changes, `precedent impact` lists every place to look at again. If you delete a decision that is still cited, the commit stops.
+precedent links your code to the decisions behind it. You use it to write down product decisions once, and cite them anywhere in your code as `§1`. When a decision changes, `precedent impact` shows you every place that needs another look, and if you delete one that's still cited, the commit stops.
 
-It's a small command-line tool written in Rust, with a skill for coding agents. It is still pre-1.0, so things may change.
+It's a small command-line tool written in Rust, with a skill for coding agents. It's still pre-1.0, so things may change.
 
 ## What it looks like
 
-A town library lends books for 21 days and switches to 28. The code and test still say 21, so the tests pass. `precedent impact` lists every place you need to check:
+Say a town library lends books for 21 days, and then moves to 28. The code and its test still say 21, so the tests keep passing, and `precedent impact` shows you every place you need to check:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/cli-dark.svg">
   <img src="assets/cli-light.svg" alt="precedent impact output showing §1 Loan length cited in src/loans.py:1, tests/test_loans.py:5 and PRODUCT.md:3">
 </picture>
 
-If you delete a decision that code still cites, the pre-commit hook stops the commit:
+If you delete a decision that code still cites, the pre-commit hook stops your commit:
 
 ```console
 $ git commit
@@ -56,7 +56,7 @@ Cargo and the script install `precedent` into `~/.cargo/bin`. See [Setup](docs/s
 
 ## Start
 
-Run `precedent` at the top of a git repo:
+Run `precedent` at the top of your git repo:
 
 ```sh
 cd your-project
@@ -64,11 +64,11 @@ precedent
 precedent check
 ```
 
-In a terminal, `precedent` shows what setup will add (`precedent.toml`, `DECISIONS.md`, a pre-commit hook, optional [beads](https://github.com/gastownhall/beads) and the Claude Code skill) and asks before it writes. It never replaces files, collects nothing and goes online only if you answer yes to `brew install beads`.
+In a terminal, `precedent` shows you what setup will add (`precedent.toml`, `DECISIONS.md`, a pre-commit hook, optional [beads](https://github.com/gastownhall/beads) and the Claude Code skill) and asks before it writes anything. It won't replace your files, collects nothing and only goes online if you say yes to `brew install beads`.
 
-In a script or an agent, run `precedent init` instead. It asks no questions (`--tracker none` leaves beads out and `--ci` adds a GitHub Actions workflow). For other coding agents, install the skill with `npx skills add dariye/precedent` (see [Setup](docs/setup.md#skill-for-other-agents) for Node requirements and telemetry).
+When you're running it from a script or an agent, use `precedent init` instead so it doesn't stop to ask questions (`--tracker none` leaves beads out and `--ci` adds a GitHub Actions workflow). If you use another coding agent, you can install the skill with `npx skills add dariye/precedent` (see [Setup](docs/setup.md#skill-for-other-agents) for Node requirements and telemetry).
 
-Then ask your agent:
+Once it's set up, you can ask your agent:
 
 > Record a decision: a loan lasts 21 days.
 
@@ -79,11 +79,11 @@ Then ask your agent:
   <img src="assets/how-light.svg" alt="Decisions go into markdown rules and decisions. Code and tests cite them as §1. precedent checks citations without AI and lists broken links or files to reread.">
 </picture>
 
-- **Rules** say what the product does and live in `PRODUCT.md`. **Decisions** say what was chosen and why, and live in `DECISIONS.md` as `## 1. Loan length: **21 days**` with a `YYYY-MM-DD` date.
-- **Cite** a decision by its number: `LOAN_DAYS = 21  # §1: two weeks is too short`. On a Mac with the US or ABC layout, press Option+6 for `§`. Cite only what someone might undo by mistake.
-- **RFCs** are written proposals in `rfcs/`. **Beads** is an optional to-do list your agents share on this machine; with it, `impact` also lists open tasks that cite a changed decision.
+- Your **rules** say what the product does and live in `PRODUCT.md`, while your **decisions** say what you chose and why in `DECISIONS.md`, written as `## 1. Loan length: **21 days**` with a `YYYY-MM-DD` date.
+- You **cite** a decision by its number, like `LOAN_DAYS = 21  # §1: two weeks is too short` (Option+6 types `§` on a Mac with the US or ABC layout). Most code cites nothing, so you only add a citation where someone might undo a choice by mistake.
+- **RFCs** are written proposals in `rfcs/`. **Beads** is an optional to-do list your agents share on this machine, so when a decision changes, `impact` can also show you which open tasks cite it.
 
-See [Thinking in precedent](docs/thinking-in-precedent.md).
+See [Thinking in precedent](docs/thinking-in-precedent.md) for a walkthrough.
 
 ## Commands
 
@@ -128,9 +128,9 @@ See [Setup](docs/setup.md#agent-file-lines) for the full snippet.
 
 ## Limits
 
-- A pass checks that citations and records hold up. It does not prove the code follows a decision.
-- Citing `§2` where you meant `§1` still passes.
-- It finds only explicit citations such as `§1` ([which forms count](docs/reading-files.md#citations-and-lists)).
+- A pass tells you that your citations and records hold up, so it doesn't prove the code follows a decision.
+- If you cite `§2` where you meant `§1`, it still passes.
+- It only finds explicit citations such as `§1` ([which forms count](docs/reading-files.md#citations-and-lists)).
 
 In a small project, searching for `§1` does the same job.
 
@@ -142,7 +142,7 @@ In a small project, searching for `§1` does the same job.
 | [statute](https://github.com/Luolc/agent-constitution) | how coding agents behave | a rule library compiled into `AGENTS.md` |
 | [LLP](https://github.com/ccheever/llp) | your taste and decisions | numbered documents in `llp/` linked from code |
 
-precedent reads your existing markdown files as they are, lists what cites a decision you change and lists the decisions no test cites. Neither statute nor LLP reads those files as they are or has either list.
+precedent reads the markdown files you already have as they are, shows you what cites a decision you change and lists the decisions no test cites. Neither statute nor LLP works from those files as they are or gives you either list.
 
 precedent checks its own [rules](PRODUCT.md) and [decisions](DECISIONS.md).
 

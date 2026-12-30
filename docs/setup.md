@@ -31,7 +31,7 @@ Cargo and the install script put `precedent` in `~/.cargo/bin`. Open a new termi
 
 In a terminal at the top of a new git repo, run `precedent`. It shows what setup will add (`precedent.toml` for your settings, `DECISIONS.md` for your decisions, `.git/hooks/pre-commit`, beads and the Claude Code skill when `~/.claude` is there with no precedent skill yet) and asks once: `Enter` to set up, `c` to choose or `n` to cancel. Files you already have won't be replaced. When `bd` isn't installed yet and Homebrew is available, a separate question asks before running `brew install beads`.
 
-In a script or an agent, run `precedent init` instead. It asks no questions. It guesses where your files are, writes `precedent.toml` and an empty `DECISIONS.md` if you don't have one, sets up beads on the first run when `bd` is installed and adds `precedent check` to `.git/hooks/pre-commit`.
+In a script or an agent, run `precedent init` instead so it won't stop to ask questions. It guesses where your files are, writes `precedent.toml` and an empty `DECISIONS.md` if you don't have one, sets up beads on the first run when `bd` is installed and adds `precedent check` to `.git/hooks/pre-commit`.
 
 Here is what `precedent init` prints in a repo with `PRODUCT.md`, `src` and `tests`, without `bd` installed:
 
@@ -244,9 +244,9 @@ Unlike `init`'s block, these stop the commit if `precedent` isn't installed.
 
 ## Run it in CI
 
-CI is optional. `precedent init --ci` writes `.github/workflows/precedent.yml` for GitHub Actions, on a first run or a later one. Commit the file it writes.
+CI is optional, and `precedent init --ci` writes `.github/workflows/precedent.yml` for GitHub Actions on a first run or a later one, which you then commit.
 
-The workflow installs the version of `precedent` that generated it, so a newer release can't change your results until you bump the version in the URL. It runs `precedent check` and on pull requests prints `precedent impact` in the job log and summary page without failing the job. The job is called `precedent`. A failing job blocks a merge only when your branch rules require it.
+The workflow installs the version of `precedent` that generated it, so a newer release can't change your results until you bump the version in the URL. It runs `precedent check`, and on pull requests it also prints `precedent impact` in the job log and summary page without failing the job. The job is called `precedent`, and a failing job blocks a merge only when your branch rules require it.
 
 `init --ci` never overwrites a file, follows a symlink or edits an existing workflow. It writes nothing and explains why when:
 
