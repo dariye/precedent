@@ -31,95 +31,280 @@ Decided 2026-12-23 as a working name, and made final by the user on 2026-12-26, 
 
 Decided 2026-12-23, and changed by the user 2026-12-30 (RFC 0007). Reasoning: precedent-6vi.1, precedent-8a1, precedent-wkm, RFC 0007.
 
-- **Entries:** This format suits rewriting in place (§1), and the user's repos already cite decisions as `§N`. An entry needs a number, title, choice and date. The choice is the bold text in the heading after the colon or em dash. The date is any `YYYY-MM-DD` in the entry, because one of the user's repos never writes "Decided". Reason, refused options and bead link are optional.
-- **Permanent numbers (2026-12-30, RFC 0007):** A number is the decision's address and is never reused, even after its entry is removed. Cost: nothing checks this, because `check` reads one version of the file and can't see a removed number.
-- **RFCs:** An RFC is a file named `NNNN-title.md` directly in the `rfcs` folder, starting with a bullet-list header. The RFC index is the table in `rfcs/README.md`, and the number in a row's first cell may be a link.
+**Entries**
+- Numbered entries cited as `§N` suit rewriting in place (§1), and the user's repos already cite decisions this way.
+- An entry needs a number, a title, a choice and a date. The reason, refused options and bead link are optional.
+- The choice is the bold text in the heading after the colon or em dash.
+- The date is any `YYYY-MM-DD` in the entry, because one of the user's repos never writes "Decided".
 
-**Refused:** `D-007` entries with status fields; supporting two formats; requiring the word "Decided"; counting any bold text in the heading as the choice; treating every file that starts with four digits as an RFC, because one repo keeps demo files that share RFC numbers.
+**Permanent numbers (2026-12-30, RFC 0007)**
+- A number is the decision's address and is never given to another decision, even after its entry is gone. Cost: nothing checks this, because `check` reads one version of the file and can't see a number that is gone.
+
+**RFCs**
+- An RFC is a file named `NNNN-title.md` directly in the `rfcs` folder, starting with a bullet-list header.
+- The RFC index is the table in `rfcs/README.md`, and the number in a row's first cell may be a link.
+
+**Refused**
+- `D-007` entries with status fields.
+- Supporting two formats.
+- Requiring the word "Decided".
+- Counting any bold text in the heading as the choice.
+- Treating every file that starts with four digits as an RFC, because one repo keeps demo files that share RFC numbers.
 
 ## 7. CLI and skill: **facts in the CLI, judgement in the skill**
 
 Decided 2026-12-23, and changed by the user 2026-12-26, 2026-12-28 and 2026-12-30. Reasoning: precedent-6vi.2, precedent-p8c, RFC 0007, RFC 0008, RFC 0009.
 
-- **Repeatable checks:** The same files always give the same result from every command except `impact`, `init` and setup, so CI can block a merge on `check`. A pass means the links and records hold up, not that the code follows the decision. An agent added the detail: `init` and setup are excepted because they also look at what else is on the machine, such as whether `bd` is installed.
-- **No editing commands (settled 2026-12-28):** There is no command to add a decision and no `show`. The CLI never adds, changes or removes a decision, and never edits a rule, because it can't tell who was allowed to decide; that stays with the skill and people. Under RFC 0007 (2026-12-30), `entries --json` includes each entry's text for other programs (cost: an agent can use it as the refused `show`, though opening the file is shorter).
-- **Safe git reads (approved with the plan 2026-12-27):** precedent runs git so a repo's own git settings can't run a program or fetch anything, because reading a repo shouldn't run what it holds.
-- **Local beads in `impact` (RFC 0008, 2026-12-30):** `impact` also lists open work from beads on this machine (§14). Cost: its output can differ between machines or between a laptop and CI because beads often aren't in git; `check`, the only gate, never reads them. Because a repo's beads settings can send `bd` to a server or another project's beads, `impact` hides those settings from `bd` and refuses a beads folder that is a link or has a link anywhere in its database, so reading a repo opens no connection and shows no other project's work. What counts as keeping beads elsewhere (settled 2026-12-30): a `redirect` file, or settings or `.env` naming a database path, another beads folder, another backend, a shared server, or a server mode that `bd` follows from that file; a host, port or data folder alone doesn't count because `bd` ignores them without a server mode. An agent added the detail: in `.env` only another beads folder, a shared server or a server mode counts, because `bd` doesn't follow a database path or a backend named there.
-- **Homebrew install exception (RFC 0009, 2026-12-30):** precedent itself opens no connection, except in guided setup by plain `precedent` in a terminal, which runs `brew install beads` after a yes to its own question showing that command (§14), defaulting to yes (settled by the user). What brew fetches and reports is brew's. Nothing else can start it: not `init`, not a flag, not a run without a terminal. Cost: a first exception to never using the network, because one yes starts a program that does.
+**Repeatable checks**
+- The same files always give the same result from every command except `impact`, `init` and setup, so CI can block a merge on `check`.
+- A pass means the links and records hold up, not that the code follows the decision.
+- An agent added the detail: `init` and setup are excepted because they also look at what else is on the machine, such as whether `bd` is installed.
 
-**Refused:** model calls; network access by precedent itself; telemetry; any installer but Homebrew; a script from the internet; printing the brew command without ever running it, which leaves a newcomer two more commands to run; a command that adds a decision; a `show` command; editing or removing entries or rules from the CLI.
+**No editing commands**
+- Settled 2026-12-28: there is no command to add a decision and no `show`. The CLI never adds, changes or removes a decision, and never edits a rule, because it can't tell who was allowed to decide. That stays with the skill and the people using it.
+- Accepted in RFC 0007 (2026-12-30): there is still no `show`, but `entries --json` holds each entry's text so a program can get it. Cost: an agent can use it as the `show` that was refused, though opening the file is still shorter.
+
+**Safe git reads (approved with the plan 2026-12-27)**
+- precedent runs git so that a repo's own git settings can't run a program or fetch anything, because reading a repo shouldn't run what it holds.
+
+**Local beads in `impact` (2026-12-30, RFC 0008)**
+- `impact` also lists open work from the beads on this machine (§14). Cost: its output can differ between two machines, or between a laptop and CI, because beads often aren't in git. `check`, the only gate, never reads them.
+- A repo's own beads settings can send `bd` to a server or to another project's beads. When `impact` runs `bd`, `bd` never sees those settings, and a beads folder that is a link or has a link anywhere in its database is refused, so reading a repo opens no connection and shows no other project's work.
+- Settled by the user: keeping beads elsewhere means a `redirect` file, or settings or `.env` naming a database path, another beads folder, another backend, a shared server, or a server mode that `bd` follows from that file. A host, port or data folder alone doesn't count, because `bd` ignores them without a server mode.
+- An agent added the detail: in `.env` only another beads folder, a shared server or a server mode counts, because `bd` doesn't follow a database path or a backend named there.
+
+**Homebrew install exception (2026-12-30, RFC 0009)**
+- precedent itself still opens no connection. The one exception is setup by plain `precedent` in a terminal, which runs `brew install beads` after a yes to a question of its own that shows that command (§14).
+- Settled by the user: this question defaults to yes. What brew fetches and reports is brew's.
+- Nothing else can start it: not `init`, not a flag, not a run without a terminal. Cost: a first exception to never using the network, because one yes starts a program that does.
+
+**Refused**
+- Model calls.
+- Network access by precedent itself.
+- Telemetry.
+- Any installer but Homebrew.
+- A script from the internet.
+- Printing the brew command without ever running it, which leaves a newcomer two more commands to run.
+- A command that adds a decision.
+- A `show` command.
+- Editing or removing entries or rules from the CLI.
 
 ## 8. Repo layout: **declared in `precedent.toml`, written by `init`**
 
 Decided 2026-12-23, and changed by the user 2026-12-30. Reasoning: precedent-6vi.3, precedent-l94, precedent-le8, precedent-lph, precedent-xrz, precedent-tke.
 
-- **Explicit paths:** Nothing is guessed at check time, so a wrong guess can't skip a folder and still pass. Keys are `rules`, `decisions` and `rfcs` (one path each), and `code`, `tests` and `ignore` (lists, where `tests` items may be file name patterns, §12), all relative to the repo root. The rules file is scanned for citations too, because a rule can cite a removed decision just as code can. Any missing listed path (`ignore` included) is an error, and `check` prints what it scanned and what it left out.
-- **Invalid config:** Missing `precedent.toml`, broken TOML, an unknown key, no `decisions` key, or a path that is absolute or has `..` stops `check` with exit code 2 and says why (a path leaving the repo root would be read by nothing and still pass). Other keys may be omitted, and the summary says which.
-- **`.gitignore`, overlap, encoding and `.beads`:** Files matched by the repo's `.gitignore` files aren't read, because a build folder present locally but not in CI would otherwise need an `ignore` entry and a missing `ignore` path is an error (cost: a tracked file matching `.gitignore` isn't read, so `check` counts those). Each file is read once, and a record file never counts as code or tests (cost: a script in `rfcs` isn't checked, so `check` counts those in its summary). An agent added the detail: records under `rules`, `decisions` and `rfcs` are read even when an `ignore` path covers them. Non-UTF-8 files are skipped and counted with non-text files (settled 2026-12-25, because a PDF or key in a test folder isn't a mistake; cost: citations in a source file in an old encoding aren't read or reported), while invalid UTF-8 in `rules`, `decisions`, RFCs and the RFC index stays an error because those are always meant to be read. `.beads` is never read as code or tests, like `.git` (settled 2026-12-30, because with `code = ["."]` a text file in `.beads` would otherwise be checked and let a bead block a commit, §14). [Reading files](docs/reading-files.md) has the rest.
+**Explicit paths**
+- Nothing is guessed at check time, so a wrong guess can't skip a folder and still pass.
+- Keys are `rules`, `decisions` and `rfcs` (one path each), and `code`, `tests` and `ignore` (lists, where an item in `tests` may be a file name pattern, §12). All paths are relative to the repo root.
+- The rules file is scanned for citations too, because a rule can cite a decision that's gone, just as code can.
+- Any listed path that doesn't exist is an error, `ignore` paths included. `check` prints what it scanned and what it left out.
 
-**Refused:** detection on every run; unwritten defaults; leaving the rules file out; listing only `ignore` paths in `precedent.toml`; reading files loosely; carrying on after a bad config, because a typo would quietly skip a folder; stopping when a listed folder holds a record file; leaving that overlap as a known limit; an error for every file that isn't UTF-8; patterns in the other keys, because listing a folder covers them.
+**Invalid config**
+- With no `precedent.toml`, broken TOML, an unknown key, no `decisions` key, or a path that is absolute or has a `..` part, `check` stops with exit code 2 and says why. A path leaving the repo root would be read by nothing and still pass.
+- The other keys may be left out, and the summary says which.
+
+**What is skipped or read once**
+- In listed folders, files named by the repo's own `.gitignore` files aren't read. Otherwise a build folder present locally and not in CI would need an `ignore` entry, and a missing `ignore` path is an error. Cost: a tracked file matching `.gitignore` isn't read, which is why `check` counts those.
+- Each file is read once, and a record file never counts as code or tests. Cost: a script kept in `rfcs` isn't checked, so `check` counts those files in its summary.
+- An agent added the detail: the records listed under `rules`, `decisions` and `rfcs` are read even when a path in `ignore` covers them.
+
+**Encoding and `.beads`**
+- Settled 2026-12-25: a file that isn't valid UTF-8 is skipped and counted with non-text files, because a PDF or a key in a test folder isn't a mistake. Cost: citations in a source file saved in an old encoding aren't read, so a wrong one isn't reported.
+- In `rules`, `decisions`, RFCs and the RFC index, invalid UTF-8 stays an error, because those are always meant to be read.
+- Settled 2026-12-30: `.beads` is never read as code or tests, like `.git`. Otherwise with `code = ["."]` a text file in `.beads` would be checked and let a bead block a commit (§14).
+- [Reading files](docs/reading-files.md) has the rest.
+
+**Refused**
+- Detection on every run.
+- Unwritten defaults.
+- Leaving the rules file out.
+- Listing only `ignore` paths in `precedent.toml`.
+- Reading files loosely.
+- Carrying on after a bad config, because a typo would quietly skip a folder.
+- Stopping when a listed folder holds a record file.
+- Leaving that overlap as a known limit.
+- An error for every file that isn't UTF-8.
+- Patterns in the other keys, because listing a folder covers them.
 
 ## 9. Citations: **any `§N` or list of them in code, tests, the rules file, decisions or accepted RFCs counts, no reason required**
 
 Decided 2026-12-24. Reasoning: precedent-6vi.4, precedent-l94, precedent-50f, precedent-3en, precedent-b73, precedent-5zs.
 
-- **Where citations count:** Existing code already cites this way, nearly always with a reason beside it. In code and tests, `§N` in backticks counts because scripts hold real citations in template strings. In `rules`, `decisions` and RFCs, code spans and code blocks are examples and never count. Among records, `decisions` and accepted RFCs with their index rows are checked, because draft or refused RFCs may name unwritten decisions (cost: removing a decision means fixing every accepted RFC that cites it).
-- **Lists and ranges:** Every number in a list counts, ranges included (settled by the user), because reading only the number right after `§` let missing decisions pass; `§§1, 2 and 9` and `§4-6` are read whole. After a single `§`, a bare number can be a count or a date (`§3, 5 minutes` would otherwise cite decision 5), so `§1, 2 and 9 say` cites only decision 1 (confirmed 2026-12-25): a bare number there counts only in a tight range or in a list that ends the line or is closed by punctuation. An agent added the detail, kept by the user 2026-12-26: the agents who planned the work chose the rest of how to tell a list from a count or a date. [Reading files](docs/reading-files.md) has the detail.
-- **Dotted numbers (settled 2026-12-25):** A number followed by a dot and a digit (such as `§3.5`) cites that decision when it exists and is ignored when it doesn't, because standards number sections that way and some repos cite parts of their own decisions so. A plain `§36` with no decision 36 stays an error. Costs: a mistyped `§36.2` isn't reported, and a standard's `§3.5` counts as decision 3 where one exists. When a branch removes a decision, `impact` still lists places citing it with a dot because `check` doesn't. An accepted RFC naming only such a missing decision counts as naming none.
-- **RFC numbers:** An RFC number with a leading zero (`RFC 0012`) is the repo's own; any other RFC number is ignored. A list right after any RFC number belongs to that RFC (settled by the user), so its later sections aren't read as this repo's decisions.
+**Where citations count**
+- Existing code already cites decisions as `§N`, nearly always with a reason beside it.
+- In code and tests, `§N` in backticks is a citation, because scripts hold real ones in template strings.
+- In the rules file, the decisions file and RFCs, code spans and code blocks are examples and never count.
+- Among records, the decisions file and accepted RFCs with their index rows are checked, because draft or refused RFCs may name decisions never written. Cost: removing a decision means fixing every accepted RFC that cites it.
 
-**Refused:** a strict marker such as `@ref`; reporting a citation that has no reason; counting backticks everywhere or nowhere; checking draft and refused RFCs; checking no records; reading only the number right after `§`; warning that only the first number was read; reading every bare number after a single `§`; ignoring every number with a dot; reporting every one. An agent added the detail: the agents who planned the work also refused reading a spaced dash or an em dash as a range.
+**Lists and ranges**
+- Settled by the user: every number in a list counts, ranges included. Reading only the number right after `§` let a citation of a missing decision pass, so `§§1, 2 and 9` and `§4-6` are read whole.
+- Confirmed 2026-12-25: after a single `§`, `§1, 2 and 9 say` cites only decision 1, because a bare number there can be a count or a date (`§3, 5 minutes` would otherwise cite decision 5). A bare number after a single `§` counts only in a tight range, or in a list that ends the line or is closed by punctuation.
+- An agent added the detail, kept by the user 2026-12-26: the agents who planned the work chose the rest of how to tell a list from a count or a date. [Reading files](docs/reading-files.md) has the detail.
+
+**Dotted numbers (settled 2026-12-25)**
+- A number followed by a dot and a digit, as in `§3.5`, cites that decision when it exists and is ignored when it doesn't. Standards number sections that way, and some repos cite parts of their own decisions so.
+- A plain `§36` with no decision 36 stays an error. Costs: a mistyped `§36.2` isn't reported, and a standard's `§3.5` counts as decision 3 where there is one.
+- When a branch removes a decision, `impact` still lists places that cite it with a dot, because `check` doesn't. An accepted RFC naming only such a missing decision counts as naming none.
+
+**RFC numbers**
+- An RFC number with a leading zero, like `RFC 0012`, is the repo's own. Any other RFC number is ignored.
+- Settled by the user: a list right after any RFC number belongs to that RFC, so its later sections aren't read as this repo's decisions.
+
+**Refused**
+- A strict marker such as `@ref`.
+- Reporting a citation that has no reason.
+- Counting backticks everywhere or nowhere.
+- Checking draft and refused RFCs.
+- Checking no records.
+- Reading only the number right after `§`.
+- Warning that only the first number was read.
+- Reading every bare number after a single `§`.
+- Ignoring every number with a dot.
+- Reporting every number with a dot.
+- An agent added the detail: the agents who planned the work also refused reading a spaced dash or an em dash as a range.
 
 ## 10. Findings: **errors block, warnings don't**
 
 Decided 2026-12-23. Reasoning: precedent-6vi.5, precedent-can, precedent-qes, precedent-3en, precedent-m1c, precedent-le8, precedent-lph, precedent-1wc.
 
-- **Errors:** broken references, duplicate decision or RFC numbers, missing listed paths, unreadable files, a `tests` pattern matching no file (its tests would count as code), and an unfinished merge in `rules`, `decisions`, an RFC or the RFC index (one error, because half of what the file says would be wrong). A decisions file with no readable entry is one error when something cites a decision and says how to write an entry (settled 2026-12-26, because one error per citation hides the single cause); with nothing cited it passes, so a new project passes after `init`.
-- **Warnings:** missing details (a choice, a date, an RFC index row, a status that isn't Draft, Accepted or Refused, or the decision an accepted RFC became). Citations in an RFC with an unknown status aren't checked, because its warning comes first.
-- **Strict mode:** `check --strict` makes warnings block too; this repo runs it from the start.
+**Errors**
+- Broken references, duplicate decision or RFC numbers, missing listed paths and unreadable files are errors.
+- A pattern in `tests` that matches no file is an error like a missing path, because its tests would count as code.
+- An unfinished merge in the rules file, the decisions file, an RFC or the RFC index is one error, because half of what the file says would be wrong.
+- Settled 2026-12-26: a decisions file with no readable entry is one error when something cites a decision, and says how to write an entry. One error per citation would hide the single cause. With nothing cited it passes, so a new project passes after `init`.
 
-**Refused:** a baseline file of old findings; a full clean-up before a repo can start; letting two RFCs share a number; skipping a broken link without a finding.
+**Warnings and strict mode**
+- Warnings are missing details: a choice, a date, an RFC index row, a status that is none of Draft, Accepted or Refused, or the decision an accepted RFC became.
+- Citations in an RFC with an unknown status aren't checked, because its warning comes first.
+- `check --strict` makes warnings block too, and this repo runs it from the start.
+
+**Refused**
+- A baseline file of old findings.
+- A full clean-up before a repo can start.
+- Letting two RFCs share a number.
+- Skipping a broken link without a finding.
 
 ## 11. What to reread: **what cites a changed decision, and what changed code cites, never blocking**
 
 Decided 2026-12-23, 2026-12-25 for what changed code cites, and 2026-12-30 for open work. Reasoning: RFC 0008, precedent-6vi.6, RFC 0001 (accepted overnight by an agent for the user, kept by the user 2026-12-26), RFC 0004 (accepted by the user).
 
-- **Never blocking:** The CLI can't tell a wording fix from a real change, and one decision can be cited in 50 places. CI prints the list in the job log and on its summary page (which the PR links to) and never fails the job. The skill has the builder and reviewer go through it.
-- **Base and working tree:** `impact` compares the working tree with the commit where the branch left main, so uncommitted work counts. It takes no base flag (§21); when main can't be found, the error says what to do.
-- **Code, tests and records:** `impact` lists every place citing a changed decision (code, tests, and records §9 checks), then lists the decisions cited by changed code, tests and record lines, because most drift leaves the decision unchanged (of 28 mistakes planted in two projects, the first list pointed at 4 and the second at 16 more). Code and test files count whole; records count by changed lines. An agent added the detail: the decisions file isn't read for this second list, as RFC 0004 says. A changed file citing nothing is normal and never named.
-- **Summary lines (approved with the plan 2026-12-28):** `impact` names its decision numbers at the start and again just before the final decision-count line, with one labelled line for changed decisions and one for decisions to reread. An agent added the reason: a reader who takes only the first or last lines of a long list still sees every number. An agent added the detail: the words of the two lines, where they sit when there is only one list, and that the first reads `Added:` when every decision in it is new.
-- **Open beads (RFC 0008, 2026-12-30):** Under each changed decision, `impact` also lists open beads that cite it, of every type `bd list` shows, because open work goes stale when a decision changes and the other lists cover only code, tests and records. Types `bd list` hides unless asked (such as gates and templates) don't count (settled 2026-12-30). A bead cites a decision with `§N`, read as in code (§9), in its title, description, design or acceptance criteria; notes and comments don't count because they tell what happened. This list is never a finding. Costs: the bead that asked for the change is usually listed too, and work that doesn't cite the decision isn't seen.
+**Never blocking**
+- The CLI can't tell a wording fix from a real change, and one decision can be cited in 50 places.
+- CI prints the list in the job log and on its summary page (which the PR links to) and never fails the job. The skill has the builder and reviewer go through it.
 
-**Refused:** warning until each place is edited or acknowledged; blocking until every citing file is edited; comparing only commits; a `--base` flag; a comment on the PR, which needs a token that can write to it; counting only citations near the changed lines, which misses 5 of those 16; a separate command, which people forget.
+**Base and working tree**
+- `impact` compares the working tree with the commit where the branch left main, so work not committed yet counts.
+- It takes no flag for the base (§21). When main can't be found, the error says what to do.
+
+**Code, tests and records**
+- First, `impact` lists every place citing a changed decision: code, tests and the records §9 checks.
+- Second, it lists the decisions cited by changed code, tests and record lines, because most drift leaves the decision unchanged. Of 28 mistakes planted in two projects, the first list pointed at 4 and the second at 16 more.
+- A code or test file counts whole, and a record counts by its changed lines. A changed file that cites nothing is normal and never named.
+- An agent added the detail: the decisions file isn't read for this second list, as RFC 0004 says.
+
+**Summary lines (approved with the plan 2026-12-28)**
+- `impact` names its decision numbers at the start and again just before the last line that counts decisions, with one labelled line for those changed and one for those to reread.
+- An agent added the reason: a reader who takes only the first or last lines of a long list still sees every number.
+- An agent added the detail: the words of the two lines, where they sit when there is only one list, and that the first reads `Added:` when every decision in it is new.
+
+**Open beads (2026-12-30, RFC 0008)**
+- Under each changed decision, `impact` also lists the open beads that cite it, of every type `bd list` shows. Open work goes stale when a decision changes, and the other lists hold only code, tests and records.
+- Settled by the user: types `bd list` hides unless asked, such as gates and templates, don't count.
+- A bead cites a decision with `§N`, read as in code (§9), in its title, description, design or acceptance criteria. Notes and comments don't count, because they tell what happened.
+- This list is never a finding. Costs: the bead that asked for the change is usually listed too, and work that doesn't cite the decision isn't seen.
+
+**Refused**
+- Warning until each place is edited or acknowledged.
+- Blocking until every citing file is edited.
+- Comparing only commits.
+- A `--base` flag.
+- A comment on the PR, which needs a token that can write to it.
+- Counting only citations near the changed lines, which misses 5 of those 16.
+- A separate command, which people forget.
 
 ## 12. Decisions with no test: **a `**No test:**` line, shown only by `coverage`**
 
 Decided 2026-12-23. Reasoning: precedent-6vi.7, precedent-z0u, and RFC 0001 (accepted overnight by an agent for the user, kept by the user 2026-12-26).
 
-- **Reported only by `coverage`:** A missing test is normal between deciding and building, and a `check` warning would push people to write throwaway reasons. `coverage` lists a decision with `**No test:**` and a reason as deliberate, any other untested decision as a gap, a line with no reason as a gap, and a line on a tested decision as out of date. The skill runs it during review.
-- **What counts as a test:** A file under a `tests` path, or a file in a code folder matching a `tests` pattern such as `*_test.go`. Patterns (settled 2026-12-26) cover Go and JavaScript projects that keep tests beside code without hand-listed files missing new ones. A pattern is a file name with no folder and only `*` is special, so there is little to learn (§21). Cost: a test written inside a code file doesn't count, so its decision shows as a gap.
+**Reported only by `coverage`**
+- A missing test is normal between deciding and building, and a `check` warning would push people to write a throwaway reason.
+- `coverage` lists a decision with `**No test:**` and a reason as deliberate, any other untested decision as a gap, a line with no reason as a gap, and a line on a tested decision as out of date.
+- The skill runs `coverage` during review.
 
-**Refused:** a `check` warning when both the line and a test are missing; a list of exceptions in `precedent.toml`; finding test code inside source files, which differs for each language; patterns with folders in them.
+**What counts as a test**
+- A test is a file under a `tests` path, or a file in a code folder matching a pattern in `tests`, such as `*_test.go`.
+- Settled 2026-12-26: patterns cover Go and JavaScript projects that keep tests beside the code, where a hand-written list of files misses the next one.
+- A pattern is a file name with no folder, and only `*` is special, so there is little to learn (§21). Cost: a test written inside a code file doesn't count, so its decision shows as a gap.
+
+**Refused**
+- A `check` warning when both the line and a test are missing.
+- A list of exceptions in `precedent.toml`.
+- Finding test code inside source files, which differs for each language.
+- Patterns with folders in them.
 
 ## 13. RFC states: **Draft, Accepted or Refused, with an optional `Built:` line**
 
 Decided 2026-12-23, and 2026-12-27 for taking a name out. Reasoning: precedent-6vi.8, precedent-m1c, precedent-7xe.
 
-- **`Built:` line:** Approval and progress are separate facts, and RFCs are often built in parts. `Built:` says what shipped and when, such as `Built: 2026-12-03, slices 1-4`. The builder adds or updates it in the change that finishes the work or part of it, and the review confirms it (agreed 2026-12-26, because agents may merge without them). `status` lists accepted RFCs without `Built:` as not marked built, and `check` says nothing.
-- **Accepted RFC text:** Below its header, an accepted RFC keeps its text as the record of what was proposed. Only two edits are allowed: fixing a citation of a removed decision (§9), and taking out a name the user wants gone along with clauses that depend on it (settled 2026-12-27, because the repo is public and such a name means nothing to a reader). Rules and decisions say what is true now and win where the two disagree.
-- **Parsing status and decision:** Status is the `Status` item in the RFC's first list, where the first of `draft`, `accepted` or `refused` (in any case) wins: "Part A accepted 2025-05-01" is Accepted, and a status holding both draft and accepted counts as Draft when draft comes first. A status with none of the three is a warning (§10). The decision an RFC became is any `§N` in its header or in the index's Decision column.
+**The `Built:` line**
+- Approval and progress are separate facts, and RFCs are often built in parts. `Built:` says what shipped and when, such as `Built: 2026-12-03, slices 1-4`.
+- Agreed 2026-12-26: the builder adds or updates it in the change that finishes the work or part of it, and the review confirms it, because agents may merge without them.
+- `status` lists accepted RFCs without a `Built:` line as not marked built, and `check` says nothing.
 
-**Refused:** Built as a third status; leaving progress to beads; exact words only, which would turn "Part A accepted" into an unknown status; silence on a status it doesn't know, which would hide an accepted RFC.
+**Accepted RFC text**
+- Below its header, an accepted RFC keeps its text as the record of what was proposed. The rules and decisions say what is true now and win where the two disagree.
+- Only two edits are allowed: fixing a citation of a decision that is gone (§9), and taking out a name the user wants gone with the clauses that depend on it.
+- Settled 2026-12-27: taking out a name is allowed because the repo is public and such a name means nothing to a reader.
+
+**Parsing status and decision**
+- Status is the `Status` item in the RFC's first list, where the first of `draft`, `accepted` or `refused` (in any case) wins. "Part A accepted 2025-05-01" is Accepted, and a status holding both draft and accepted counts as Draft when draft comes first.
+- A status with none of the three is a warning (§10).
+- The decision an RFC became is any `§N` in its header or in the index's Decision column.
+
+**Refused**
+- Built as a third status.
+- Leaving progress to beads.
+- Exact words only, which would turn "Part A accepted" into an unknown status.
+- Silence on a status it doesn't know, which would hide an accepted RFC.
 
 ## 14. Beads: **optional, picked by default at setup, and `impact` lists open work**
 
 Decided 2026-12-23, and changed by the user 2026-12-30 (RFC 0008, RFC 0009). Reasoning: RFC 0008, RFC 0009, precedent-6vi.9, and RFC 0002 (accepted overnight by an agent for the user, kept by the user 2026-12-26).
 
-- **Role and `check`:** Beads holds the working record behind an RFC (tasks, design notes, evidence, reasoning), while the repo holds what a reader needs because beads may not be in git. The CLI reads bead ids in files as plain text and never looks them up, so a clone and CI get the same `check` result. When `init` sets beads up, its files stay out of git and no agent files are written; a repo that wants beads in git sets it up itself. `init` never installs `bd`: when missing, it says how to get it and the skill offers the install command, because precedent itself doesn't use the network (§7).
-- **Default at setup (RFC 0009, 2026-12-30):** Beads is picked by default on a repo's first setup, because otherwise `impact`'s open-work list is empty and most people never learn why. `--tracker none` leaves it out, `--tracker beads` asks for it, and `--beads` keeps working as the second. The choice is called `tracker` so another one is a new value rather than a new flag, though none is built. With no flag, the `init` run that writes `precedent.toml` sets beads up when `bd` is installed, and a failure there doesn't fail `init`. When `bd` is missing, setup by plain `precedent` in a terminal can have Homebrew install it after a question of its own that defaults to yes (§7): beads stays picked by default, the yes is to that command alone, and the Enter that starts setup never downloads anything. `precedent.toml` doesn't record the choice because beads is on one machine and found by its folder, and an unknown key stops every older version. `bd` is stopped here after 30 seconds. Cost: having `bd` installed doesn't mean wanting it in every repo, so the report says how to remove it.
-- **Open work in `impact` (RFC 0008, 2026-12-30):** Only `impact` reads this project's local beads, to list open work to reread when a decision changes (§11) so nobody has to remember to search. It runs `bd` once, only when there is a decision to list beads for and a beads database. When it can't read them, one line says why, the rest prints and the exit code stays 0, because the list never fails anything. `bd` is stopped after 10 seconds (approved with the build plan, because it can wait with no end in sight while another process holds the database). Costs: `impact` takes about half a second longer when a decision changed (longer when beads are busy); `bd` writes to its own files even when reading, so `impact` is no longer quite read-only; the list rests on where `bd` keeps its database and on a few output fields, so a `bd` update can stop it working; and (accepted by the user 2026-12-30) in a repo with more than one `precedent.toml` and one beads folder, a bead citing another folder's decision with the same number is listed too.
+**Role and `check`**
+- Beads holds the working record behind an RFC: tasks, design notes, evidence and reasoning. The repo holds what a reader needs, because beads may not be in git.
+- The CLI reads a bead id written in a file as plain text and never looks it up, so a clone and CI get the same result from `check`.
+- When `init` sets beads up, its files are kept out of git and no agent files are written. A repo that wants beads in git sets it up itself.
+- `init` never installs `bd`, because precedent itself doesn't use the network (§7). When `bd` isn't installed, `init` says how to get it and the skill offers to run the install command.
 
-**Refused:** requiring beads; a flag that installs `bd`; one Enter that also downloads it, because people press Enter on a short screen without reading and expect files in the repo, not a program for the whole machine; asking about the download only when the person chooses, which would leave beads off by default for nearly every newcomer; checking bead ids when beads is present; reporting work that cites nothing; reading beads in `check` or the hook or warning about one; reading the file `bd` can export, because it is off by default and goes out of date; following a repo's settings to beads kept on a server.
+**Default at setup (2026-12-30, RFC 0009)**
+- Beads is picked by default on a repo's first setup, because otherwise `impact`'s open-work list is empty and most people would never learn why.
+- `--tracker none` leaves it out, `--tracker beads` asks for it, and `--beads` keeps working as the second. The choice is called `tracker` so another one is a new value rather than a new flag, though none is built.
+- With no flag, the run of `init` that writes `precedent.toml` sets beads up when `bd` is installed, and a failure then doesn't fail `init`.
+- When `bd` is missing, setup by plain `precedent` in a terminal can have Homebrew install it after a question of its own that defaults to yes (§7). Beads stays picked by default, the yes is to that command alone, and the Enter that starts setup never downloads anything.
+- `precedent.toml` doesn't record the choice, because beads is on one machine and found by its folder, and an unknown key stops every older version.
+- `bd` is stopped here when it takes longer than 30 seconds. Cost: having `bd` installed doesn't mean wanting it in every repo, so the report says how to remove it.
+
+**Open work in `impact` (2026-12-30, RFC 0008)**
+- Only `impact` reads this project's beads on this machine, to list open work to reread when a decision changes (§11) so nobody has to remember to search.
+- It runs `bd` once, and only when there is a decision to list beads for and a beads database. When it can't read them, one line says why, the rest prints and the exit code stays 0, because the list never fails anything.
+- Approved with the build plan: `bd` is stopped after 10 seconds, because it can wait with no end in sight while another process holds the database.
+- Costs:
+  - `impact` takes about half a second longer when a decision changed, and longer when beads are busy.
+  - `bd` writes to its own files even when it only reads, so `impact` is no longer quite read-only.
+  - The list rests on where `bd` keeps its database and on a few fields of its output, so an update of `bd` can stop it from working.
+  - Accepted by the user: in a repo with more than one `precedent.toml` and one beads folder, a bead citing another folder's decision with the same number is listed too.
+
+**Refused**
+- Requiring beads.
+- A flag that installs `bd`.
+- One Enter that also downloads `bd`, because people press Enter on a short screen without reading and expect files in the repo, not a program for the whole machine.
+- Asking about the download only when the person chooses, which would leave beads off by default for nearly every newcomer.
+- Checking bead ids when beads is present.
+- Reporting work that cites nothing.
+- Reading beads in `check` or the hook, or warning about one.
+- Reading the file `bd` can export, because it is off by default and goes out of date.
+- Following a repo's settings to beads kept on a server.
 
 ## 15. GitHub remote: **private until the first release, then public**
 
