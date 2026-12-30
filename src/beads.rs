@@ -539,23 +539,11 @@ fn walk_embedded(embedded: &Path, db_dir: &Path) -> Result<(), Why> {
     }
 }
 
-/// Settings the approved plan refuses even though `bd` ignores them on their own in embedded mode.
-/// Kept in one small place apart from the deciding keys so dropping them later is a few lines.
-const PLAN_METADATA_ELSEWHERE: &[&str] = &["dolt_server_host", "dolt_server_port", "dolt_data_dir"];
-const PLAN_YAML_ELSEWHERE: &[&str] = &["host", "port", "data-dir"];
-
-/// Checks `metadata.json`, in any key case, for backend, mode, or plan-listed server fields that
-/// place beads somewhere else.
+/// Checks `metadata.json`, in any key case, for backend or mode settings that place beads
+/// somewhere else.
 fn metadata_check_elsewhere(map: &serde_json::Map<String, Value>) -> Result<(), Why> {
     for (key, value) in map {
-        let lower = key.to_ascii_lowercase();
-        if PLAN_METADATA_ELSEWHERE.contains(&lower.as_str()) {
-            if !json_value_is_unset(value) {
-                return Err(Why::Elsewhere);
-            }
-            continue;
-        }
-        let ours = match lower.as_str() {
+        let ours = match key.to_ascii_lowercase().as_str() {
             "backend" => "dolt",
             "dolt_mode" => "embedded",
             _ => continue,
@@ -570,24 +558,8 @@ fn metadata_check_elsewhere(map: &serde_json::Map<String, Value>) -> Result<(), 
     Ok(())
 }
 
-fn json_value_is_unset(value: &Value) -> bool {
-    match value {
-        Value::Null | Value::Bool(false) => true,
-        Value::String(s) => {
-            matches!(
-                s.to_ascii_lowercase().as_str(),
-                "" | "0" | "false" | "no" | "off"
-            )
-        }
-        Value::Number(n) => {
-            n.as_u64() == Some(0) || n.as_i64() == Some(0) || n.as_f64() == Some(0.0)
-        }
-        _ => false,
-    }
-}
-
-/// Whether a YAML settings file names another place for the beads: `db`, `shared-server`, `mode`
-/// (`server` or `proxied-server`), or `PLAN_YAML_ELSEWHERE`, in any case and at any depth.
+/// Whether a YAML settings file names another place for the beads: `db`, `shared-server`, or
+/// `mode: server`, in any case and at any depth.
 fn yaml_says_elsewhere(text: &str) -> bool {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let lines: Vec<String> = text
@@ -595,15 +567,13 @@ fn yaml_says_elsewhere(text: &str) -> bool {
         .map(|l| strip_yaml_comment(l).to_lowercase())
         .filter(|l| !l.trim().is_empty())
         .collect();
-    let keys = ["db", "shared-server", "mode"]
-        .iter()
-        .chain(PLAN_YAML_ELSEWHERE);
+    let keys = ["db", "shared-server", "mode"];
     lines.iter().enumerate().any(|(n, line)| {
         // A quoted key written with escapes could spell any of these.
         if has_escaped_quoted_key(line) {
             return true;
         }
-        keys.clone().any(|key| {
+        keys.iter().any(|key| {
             line.match_indices(key).any(|(at, _)| {
                 let word = |c: char| c.is_alphanumeric() || c == '-' || c == '_' || c == '/';
                 let before = line[..at].chars().next_back();
@@ -659,7 +629,7 @@ fn yaml_says_elsewhere(text: &str) -> bool {
                     return true;
                 }
                 match *key {
-                    "mode" => matches!(value, "server" | "proxied-server"),
+                    "mode" => value == "server",
                     "db" => true,
                     _ => !matches!(value, "false" | "no" | "off" | "0"),
                 }

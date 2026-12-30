@@ -7,7 +7,7 @@ Released 2026-12-30.
 - Where your repo uses beads, `precedent impact` and `precedent impact 7` now list the open beads that cite a changed or named decision, under `open work`, without giving `bd` the repo's own beads settings or following links. Because beads often isn't in git, `impact` can differ between two machines, or between your laptop and CI; `check` never reads beads. When open work can't be read, one line says why and `impact` still prints the rest.
 - `precedent entries` lists your decisions in the order of the file, a line each. `precedent entries --json` prints them for another tool, with each entry's lines and text ([JSON output](docs/json.md)). It reads only `precedent.toml` and the decisions file.
 - A decision's number is now its address: never give a number to another decision, even after its entry is removed.
-- Where your repo uses beads, the skill now has a work bead cite the decision it rests on, reads the open beads `impact` lists when a decision changes (or searches them itself when `impact` says open work wasn't read), and asks before changing or closing one. It also checks git before picking a new decision's number, so a removed highest number isn't used again.
+- Where your repo uses beads, the skill now has a work bead cite the decision it rests on, reads the open beads `impact` lists when a decision changes (searching them itself when `bd` was busy, failed or printed something else, and asking you first when `impact` says the beads are kept somewhere else, have a link in the folder or can't be read safely), and asks before changing or closing one. It also checks git before picking a new decision's number, so a removed highest number isn't used again.
 
 ## 0.1.5
 

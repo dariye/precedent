@@ -887,22 +887,6 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
             "meta-proxied",
             r#"{"dolt_mode":"proxied-server","dolt_database":"library"}"#,
         ),
-        (
-            "meta-host",
-            r#"{"dolt_server_host":"127.0.0.1","dolt_database":"library"}"#,
-        ),
-        (
-            "meta-upper-host",
-            r#"{"DOLT_SERVER_HOST":"127.0.0.1","dolt_database":"library"}"#,
-        ),
-        (
-            "meta-port",
-            r#"{"dolt_server_port":3307,"dolt_database":"library"}"#,
-        ),
-        (
-            "meta-datadir",
-            r#"{"dolt_data_dir":"/tmp/other","dolt_database":"library"}"#,
-        ),
     ];
     for (tag, json) in elsewhere_meta {
         let w = repo(tag);
@@ -956,10 +940,6 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
         ("yaml-flow-shared", "dolt: { shared-server: true }\n"),
         ("yaml-flat-mode", "dolt.mode: server\n"),
         ("yaml-nested-mode", "dolt:\n  mode: server\n"),
-        ("yaml-flat-host", "dolt.host: 127.0.0.1\n"),
-        ("yaml-nested-host", "dolt:\n  host: 127.0.0.1\n"),
-        ("yaml-port", "dolt.port: 3307\n"),
-        ("yaml-datadir", "dolt.data-dir: /tmp/other\n"),
     ];
     for (tag, yaml) in elsewhere_yaml {
         let w = repo(tag);
@@ -1025,19 +1005,19 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
     );
     assert_eq!(calls(&w), "");
 
-    // Benign embedded settings ARE read (including off, no, empty backend/dolt_mode, mixed-case
-    // Dolt_Database, BOM + inline comments, and keys the plan doesn't name such as user, socket,
-    // tls, team, sqlite_path, redirect_to, proxied_dir).
+    // Benign embedded settings ARE read (including a set host, port or data folder on its own,
+    // off, no, empty backend/dolt_mode, mixed-case Dolt_Database, BOM + inline comments, and
+    // non-deciding keys such as user, socket, tls, team, sqlite_path, redirect_to, proxied_dir).
     let w = repo("benign-settings");
     add_store(&w);
     change_two(&w);
     w.write(
         ".beads/metadata.json",
-        r#"{"Dolt_Database":"library","backend":"","dolt_mode":"","dolt_server_host":"","dolt_server_port":0,"dolt_data_dir":null,"dolt_server_user":"bob","dolt_server_socket":"/tmp/s.sock","dolt_server_tls":true,"dolt_team_server":true,"sqlite_path":"old.db","redirect_to":"/tmp/x","proxied_dir":"/tmp/p"}"#,
+        r#"{"Dolt_Database":"library","backend":"","dolt_mode":"","dolt_server_host":"127.0.0.1","dolt_server_port":3307,"dolt_data_dir":"/tmp/other","dolt_server_user":"bob","dolt_server_socket":"/tmp/s.sock","dolt_server_tls":true,"dolt_team_server":true,"sqlite_path":"old.db","redirect_to":"/tmp/x","proxied_dir":"/tmp/p"}"#,
     );
     w.write(
         ".beads/config.yaml",
-        "\u{feff}# db: /other\n# dolt.shared-server: true\ndb: \"\" # empty\ndolt.shared-server: off # comment\ndolt.auto-start: no\ndolt.user: bob\ndolt.socket: /tmp/s.sock\ndolt.tls: true\ndolt.team-server: true\ndolt.server-host: 10.0.0.1\ndolt.shared_server: true\nvalidation.metadata.mode: strict\ndolt:\n  mode: embedded\n  port: 0\n  host: no\n",
+        "\u{feff}# db: /other\n# dolt.shared-server: true\ndb: \"\" # empty\ndolt.shared-server: off # comment\ndolt.auto-start: no\ndolt.host: 127.0.0.1\ndolt.port: 3307\ndolt.data-dir: /tmp/other\ndolt.user: bob\ndolt.socket: /tmp/s.sock\ndolt.tls: true\ndolt.team-server: true\ndolt.server-host: 10.0.0.1\ndolt.shared_server: true\nvalidation.metadata.mode: strict\ndolt:\n  mode: embedded\n  port: 3307\n  host: 127.0.0.1\n",
     );
     w.write(".beads/config.local.yaml", "dolt.shared-server: no\n");
     w.write(
@@ -1486,37 +1466,92 @@ fn real_bd_reads_only_this_repo_and_never_connects_or_follows_another_store() {
         );
     }
 
+    // Host and port set alone in embedded mode list our beads and still make no TCP connection.
+    fs::write(
+        ours.join(".beads/metadata.json"),
+        format!(
+            "{{\"backend\":\"dolt\",\"dolt_mode\":\"embedded\",\"dolt_server_host\":\"127.0.0.1\",\"dolt_server_port\":{port},\"dolt_database\":\"ours\"}}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        ours.join(".beads/config.yaml"),
+        format!("dolt:\n  host: 127.0.0.1\n  port: {port}\n"),
+    )
+    .unwrap();
+    let out = run_precedent();
+    assert!(out.contains("Our open work \u{a7}2"), "{out}");
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(
+        listener.accept().is_err(),
+        "precedent allowed a TCP connection to the local listener!"
+    );
+
     // 3. Pointing at `other` in every way bd has never shows `other`'s beads.
     fs::write(ours.join(".beads/metadata.json"), &orig_meta).unwrap();
     fs::write(ours.join(".beads/config.yaml"), &orig_cfg).unwrap();
 
-    // 3a. redirect
-    fs::write(
-        ours.join(".beads/redirect"),
-        format!("{}\n", other.join(".beads").display()),
-    )
-    .unwrap();
-    let out = run_precedent();
-    assert!(out.contains("the beads are kept somewhere else."), "{out}");
-    assert!(!out.contains("Other project secret"), "{out}");
-    fs::remove_file(ours.join(".beads/redirect")).unwrap();
+    // 3a. redirect, config.yaml db:, config.local.yaml db:, and .env BEADS_DIR
+    for (rel, body) in [
+        (
+            ".beads/redirect",
+            format!("{}\n", other.join(".beads").display()),
+        ),
+        (
+            ".beads/config.yaml",
+            format!("db: {}\n", other.join(".beads/embeddeddolt").display()),
+        ),
+        (
+            ".beads/config.local.yaml",
+            format!("db: {}\n", other.join(".beads/embeddeddolt").display()),
+        ),
+        (
+            ".beads/.env",
+            format!("BEADS_DIR={}\n", other.join(".beads").display()),
+        ),
+    ] {
+        fs::write(ours.join(rel), body).unwrap();
+        let out = run_precedent();
+        assert!(
+            out.contains("the beads are kept somewhere else."),
+            "{rel}: {out}"
+        );
+        assert!(!out.contains("Other project secret"), "{rel}: {out}");
+        if rel == ".beads/config.yaml" {
+            fs::write(ours.join(".beads/config.yaml"), &orig_cfg).unwrap();
+        } else {
+            fs::remove_file(ours.join(rel)).unwrap();
+        }
+    }
 
-    // 3b. config.yaml db: and dolt.data-dir:
-    for cfg in [
-        format!("db: {}\n", other.join(".beads/embeddeddolt").display()),
+    // 3b. dolt.data-dir and dolt_data_dir on their own are ignored by bd in embedded mode: our
+    //     beads are read and `other`'s beads are never shown (and naming `other`'s database
+    //     without `other` inside our embeddeddolt refuses safely).
+    fs::write(
+        ours.join(".beads/config.yaml"),
         format!(
             "dolt.data-dir: {}\n",
             other.join(".beads/embeddeddolt").display()
         ),
-    ] {
-        fs::write(ours.join(".beads/config.yaml"), cfg).unwrap();
-        let out = run_precedent();
-        assert!(out.contains("the beads are kept somewhere else."), "{out}");
-        assert!(!out.contains("Other project secret"), "{out}");
-    }
+    )
+    .unwrap();
+    let out = run_precedent();
+    assert!(out.contains("Our open work \u{a7}2"), "{out}");
+    assert!(!out.contains("Other project secret"), "{out}");
     fs::write(ours.join(".beads/config.yaml"), &orig_cfg).unwrap();
 
-    // 3c. metadata.json dolt_data_dir
+    fs::write(
+        ours.join(".beads/metadata.json"),
+        format!(
+            "{{\"backend\":\"dolt\",\"dolt_mode\":\"embedded\",\"dolt_database\":\"ours\",\"dolt_data_dir\":\"{}\"}}\n",
+            other.join(".beads/embeddeddolt").display()
+        ),
+    )
+    .unwrap();
+    let out = run_precedent();
+    assert!(out.contains("Our open work \u{a7}2"), "{out}");
+    assert!(!out.contains("Other project secret"), "{out}");
+
     fs::write(
         ours.join(".beads/metadata.json"),
         format!(
@@ -1526,7 +1561,10 @@ fn real_bd_reads_only_this_repo_and_never_connects_or_follows_another_store() {
     )
     .unwrap();
     let out = run_precedent();
-    assert!(out.contains("the beads are kept somewhere else."), "{out}");
+    assert!(
+        out.contains("the beads folder can't be read safely."),
+        "{out}"
+    );
     assert!(!out.contains("Other project secret"), "{out}");
     fs::write(ours.join(".beads/metadata.json"), &orig_meta).unwrap();
 
