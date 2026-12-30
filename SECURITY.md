@@ -12,7 +12,7 @@ The command reads your files and prints. `init`, guided setup and `skill install
 
 - `git`, set so that a repo's own git settings can't run a program or fetch anything.
 - `bd`, for `precedent init`, guided setup and `precedent impact`.
-- `/bin/kill`, to stop `bd` when it takes too long.
+- `/bin/kill`, to stop `bd` when it takes too long or after Ctrl-C.
 - `brew`, as `brew install beads`, only in guided setup in a terminal, after a yes to its own question.
 
 The skill holds no scripts and never tells an agent to fetch one and run it.
