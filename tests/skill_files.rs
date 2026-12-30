@@ -1190,8 +1190,33 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "With beads, read what open ones cite, ranges too: `bd list --limit 0 --json | grep -E '\"(id|title)\"|\u{a7}' | grep -B2 \u{a7}`. Say which no longer hold. Ask before changing one.",
-        "changing a decision checks open beads and asks before changing one",
+        "With beads, read each open bead under `open work`. Say which no longer hold. Ask before changing one.",
+        "changing a decision checks open beads under open work and asks before changing one",
+    ),
+    (
+        "SKILL.md",
+        "If it wasn't read, search as `references/setup.md` says.",
+        "when open work wasn't read the agent falls back to the search in setup.md",
+    ),
+    (
+        "references/setup.md",
+        "When `impact` says open work wasn't read because `the beads are kept somewhere else`, `there is a link in the beads folder` or `the beads folder can't be read safely`, tell the user that reason and ask before running `bd list`.",
+        "when impact refused the beads folder the agent tells the user why and asks before running bd list",
+    ),
+    (
+        "references/setup.md",
+        "When it says `bd isn't installed` or `bd couldn't be run`, tell the user that open work wasn't read, and offer to run `brew install beads` (see https://github.com/gastownhall/beads) only when `bd` isn't installed.",
+        "when bd is missing or unrunnable the agent says open work wasn't read and offers install only when missing",
+    ),
+    (
+        "references/setup.md",
+        "When `bd` was busy, failed or printed something else than a list, search without asking:",
+        "when bd failed, was busy or printed something else the agent searches without asking",
+    ),
+    (
+        "references/setup.md",
+        "`bd list --limit 0 --json | grep -E '\"(id|title)\"|\u{a7}' | grep -B2 \u{a7}`",
+        "setup.md keeps the fallback search command for open beads",
     ),
     (
         "SKILL.md",
@@ -1341,4 +1366,46 @@ fn every_example_passes_check_strict() {
     assert_eq!(facts["rfcs"][0]["decisions"], serde_json::json!(["4"]));
     assert_eq!(facts["rfcs"][1]["status"], "draft");
     assert_eq!(facts["rfcs"][1]["decisions"], serde_json::json!([]));
+}
+
+// The refusal reasons `setup.md` tells an agent to ask about match the exact lines `impact` prints (§24).
+#[test]
+fn refusal_reasons_in_setup_match_what_impact_prints() {
+    use std::os::unix::fs::symlink;
+
+    let setup = file("references/setup.md");
+    let check_reason = |tag: &str, prepare: &dyn Fn(&Path)| {
+        let repo = Temp::new(tag);
+        repo.write("precedent.toml", "decisions = \"DECISIONS.md\"\n");
+        repo.write(
+            "DECISIONS.md",
+            "# Decisions\n\n## 1. Fees: **none**\n\nDecided 2026-01-10.\n",
+        );
+        prepare(repo.path());
+        let run = run_with_home(repo.path(), &["impact", "1"], repo.path());
+        assert_eq!(run.code, 0, "{tag}: {}", run.err);
+        let note = run
+            .out
+            .lines()
+            .find_map(|l| l.strip_prefix("Open work wasn't read: "))
+            .unwrap_or_else(|| panic!("{tag}: no refusal line in:\n{}", run.out));
+        let reason = note.strip_suffix('.').unwrap_or(note);
+        assert!(
+            setup.contains(&format!("`{reason}`")),
+            "setup.md doesn't name `{reason}` from `{note}`"
+        );
+    };
+
+    check_reason("elsewhere", &|root| {
+        fs::create_dir_all(root.join(".beads")).unwrap();
+        fs::write(root.join(".beads/redirect"), "../other/.beads\n").unwrap();
+    });
+    check_reason("link", &|root| {
+        let target = root.join("elsewhere");
+        fs::create_dir_all(&target).unwrap();
+        symlink(&target, root.join(".beads")).unwrap();
+    });
+    check_reason("unsafe", &|root| {
+        fs::write(root.join(".beads"), "not a folder\n").unwrap();
+    });
 }

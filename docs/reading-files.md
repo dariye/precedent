@@ -6,7 +6,7 @@ How `precedent` reads a repo. [PRODUCT.md](../PRODUCT.md) has the rules. This pa
 
 Every file in a listed folder is read, hidden files too, except:
 
-- `.git`, whether it is a folder or a file
+- `.git` and `.beads`, whether a folder or a file
 - the `ignore` paths in `precedent.toml`
 - files named by the repo's own `.gitignore` files
 

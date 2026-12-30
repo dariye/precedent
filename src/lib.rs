@@ -3,6 +3,7 @@
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 compile_error!("precedent runs on Mac and Linux only for now.");
 
+mod beads;
 mod check;
 pub mod citations;
 pub mod config;

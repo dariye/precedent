@@ -33,7 +33,7 @@ A fix that restores what was meant needs nothing more: no entry, no RFC, no ques
 This skill needs the `precedent` command. Never count by hand what it reports.
 
 1. Look for `precedent.toml` here, then in each folder above, up to the top of the git repo. Work from the first that has one.
-2. This skill is for precedent 0.1.5. Run `precedent --version`. If the version isn't 0.1.5, or the command is missing, read `references/setup.md` before you go on. Don't install or update precedent or its skill yourself. Tell the user the command.
+2. This skill is for precedent 0.2.0. Run `precedent --version`. If the version isn't 0.2.0, or the command is missing, read `references/setup.md` before you go on. Don't install or update precedent or its skill yourself. Tell the user the command.
 3. If there is no `precedent.toml`, read `references/setup.md`. Run `precedent init` only on a yes.
 4. Run `precedent status --json` and use its paths. If it fails, show its message and fix that first. Don't run `precedent init` to get past it.
 
@@ -45,7 +45,7 @@ This skill needs the `precedent` command. Never count by hand what it reports.
 - Being asked to decide doesn't make you the guide. Never add a `**Guide:**` line without the user's yes, and never pass the role on.
 - Never invent a fact, or a rule nobody settled. Blank beats plausible: leave it open.
 - Don't accept an RFC this session drafted.
-- When a decision changes, rewrite its entry in place, dated that day, and every rule that relied on it, in the same change. No superseded marks or amendment notes. Then run `precedent impact N` and check every place listed. With beads, read what open ones cite, ranges too: `bd list --limit 0 --json | grep -E '"(id|title)"|§' | grep -B2 §`. Say which no longer hold. Ask before changing one.
+- When a decision changes, rewrite its entry in place, dated that day, and every rule that relied on it, in the same change. No superseded marks or amendment notes. Then run `precedent impact N` and check every place listed. With beads, read each open bead under `open work`. Say which no longer hold. Ask before changing one. If it wasn't read, search as `references/setup.md` says.
 - A new rules file, RFC folder, code folder or test goes in `precedent.toml` (`references/formats.md`), or `precedent check` passes without reading it.
 - After a job changes files, commit only the ones you wrote, by name. Read the diff before you commit: it holds only what you say you changed. For commits, branches, pushing, merging and releases, follow the project's own docs. Never skip a git hook.
 

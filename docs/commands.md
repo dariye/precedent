@@ -119,7 +119,7 @@ Check: 0 errors, 0 warnings.
 
 `precedent impact` lists what to reread before you merge. It compares your files with the commit where the branch left main, so work you haven't committed counts too. On main it sees only work that main doesn't have yet, so run it before you commit or push there. After that, use `precedent impact 1` with the decision's number. When main already has everything here, it says there is nothing to compare. If it can't find main, it says what to do.
 
-- First, it lists every place citing a decision your branch changed, so you can check that each still holds.
+- First, it lists every place citing a decision your branch changed, so you can check that each still holds, and with [beads](#init) it lists the open beads that cite it too, under `open work`.
 - Then it lists the decisions cited by what else your branch changed, so you can check that each change still does what they say.
 - A code or test file counts whole. The rules file and accepted RFCs count by their changed lines.
 - It names the numbers of both at the start and again just before the last line that counts them, so output cut to its first or last lines still names every one. The first label reads `Added:` when every decision in it is new.
@@ -174,6 +174,8 @@ $ precedent impact 1
   records
     PRODUCT.md:7
 ```
+
+Where the repo uses beads, `impact` and `impact 1` also list open beads that cite the decision in their title, description, design or acceptance criteria, as a group called `open work` after the files, in id order. The counts at the end still count places in files only; when only open beads cite what changed, the line says the decisions are cited in no file yet. It looks for `.beads` beside `precedent.toml`, then at the top of the repo, then at the top of the main checkout when you are in a worktree (without git, only in the first place), passing over a folder that holds no database. A worktree moved by hand needs `git worktree repair` before `impact` can find its main checkout. Because beads comes from this machine and often isn't in git, `impact` can differ between two machines, or between your laptop and CI. `check` never reads beads, so it gives the same answer everywhere. When `bd` is missing, fails, takes longer than 10 seconds or prints something that isn't a list, or the beads are kept somewhere else, can't be read safely or have a link in the way, one line says `Open work wasn't read: ...` with the reason, the rest of the list is still printed, and the exit code stays 0. Stopping `impact` with Ctrl-C while `bd` is running can leave two private (`0700`) `precedent-bd-*` folders in your temporary directory, one holding `bd`'s output so far and a link to the database.
 
 ## coverage
 

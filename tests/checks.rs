@@ -439,6 +439,74 @@ fn the_git_folder_and_a_git_file_are_never_read() {
     assert!(findings(&t).is_empty());
 }
 
+// `.beads` is never read as code or tests, like `.git`, in every command that scans (§8, §14).
+#[test]
+fn the_beads_folder_and_a_beads_file_are_never_read() {
+    // 1. `code = ["."]` with a text file in `.beads` (at the root and in a subfolder) citing a missing decision.
+    let t = repo(&[
+        ("src/ok.py", "x = 1\n"),
+        (".beads/issues.jsonl", &format!("{}\n", decision(99))),
+        ("src/.beads/issues.jsonl", &format!("{}\n", decision(99))),
+    ]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\".\"]\ntests = [\"src\"]\n",
+    );
+    assert!(findings(&t).is_empty(), "{:?}", findings(&t));
+    assert_eq!(run(t.path(), &["check", "--strict"]).code, 0);
+    assert!(run(t.path(), &["status"]).out.contains("0 errors"));
+
+    // 2. `.beads` as a file is skipped too, like a `.git` file.
+    let t = repo(&[(".beads", &format!("redirect: {}\n", decision(99)))]);
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\".\"]\n",
+    );
+    assert!(findings(&t).is_empty(), "{:?}", findings(&t));
+
+    // 3. When `.beads` itself is a listed folder, it is treated the same way `.git` is treated.
+    let t = repo(&[]);
+    t.write(
+        ".git/hooks/sample",
+        format!("# {} {}\n", decision(1), decision(99)),
+    );
+    t.write(
+        ".beads/issues.jsonl",
+        format!("# {} {}\n", decision(1), decision(99)),
+    );
+    t.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\".git\", \".beads\"]\ntests = [\".git\", \".beads\"]\n",
+    );
+    assert!(findings(&t).is_empty(), "{:?}", findings(&t));
+    let rows = scanned_rows(&run(t.path(), &["check"]).out);
+    assert_eq!(
+        rows,
+        vec![
+            "DECISIONS.md 0 citations 1 decision",
+            ".git 0 citations 0 files",
+            ".beads 0 citations 0 files",
+            ".git 0 citations 0 files",
+            ".beads 0 citations 0 files",
+        ]
+    );
+    // Neither `coverage` nor `impact 1` sees the citations inside `.beads` as code or tests.
+    let cov = run(t.path(), &["coverage"]).out;
+    assert!(cov.contains("0 of 1 decision is cited by a test."), "{cov}");
+    let imp = run(t.path(), &["impact", "1"]).out;
+    assert!(imp.contains("  Nothing cites it yet.\n"), "{imp}");
+
+    // And when a listed `.beads` path does not exist, it reports `missing-path` just as `.git` does.
+    let missing = repo(&[]);
+    missing.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\".git\", \".beads\"]\n",
+    );
+    let found = findings(&missing);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.iter().all(|f| f.kind == "missing-path"), "{found:?}");
+}
+
 /// A repo with one RFC, whose header status and body are given.
 fn repo_with_rfc(status: &str, body: &str) -> Temp {
     let t = repo(&[]);
