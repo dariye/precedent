@@ -28,20 +28,20 @@ One miss is not many. What makes it worth it is that the link is there already: 
 
    ```
    §2 changed: Late fees
-     Code
+     code
        src/fees.rs:14
-     Open work
+     open work
        lib-4f2  Send a letter about unpaid fees
        lib-9c1  Drop the fee table
    ```
 
-   Beads are in the order of their ids. A decision that no open bead cites has no such group. The second list, of decisions a changed file cites, has none either, because those decisions stayed as they were. The first and last lines stay as §11 has them, and count places in files only. When only beads cite a decision, `impact` doesn't say that nothing does.
+   Beads are in the order of their ids. A decision that no open bead cites has no such group. The second list, of decisions a changed file cites, has none either, because those decisions stayed as they were. The first and last lines stay as §11 has them, and count places in files only. When only beads cite the decisions that changed, the last line says they are cited in no file yet, instead of nowhere.
 2. **What counts as citing.** A `§2`, read as in code (§9), so one in backticks counts, in a bead's title, description, design or acceptance criteria. Notes and comments don't count, because they tell what happened. Beads of every type count, and open means what `bd list` lists when it is given no status.
 3. **It never says something is wrong.** There is no finding, and `impact` still exits with 0 when it ran.
-4. **Where it looks.** For a `.beads` folder beside `precedent.toml`, then at the top of the repo, then at the top of the main checkout when this is a worktree. Without git it looks only in the first place. The first one found is used.
-5. **When it runs `bd`.** Once, and only when there is a decision to list beads for and the folder holds a beads database. So with no beads, in CI, and on a branch that changes no decision, nothing is run and the output is what it is today, byte for byte.
-6. **Only this project's beads, and never the network.** A repo's own beads settings can send `bd` to a server or to another project's beads: we tried both, and `bd list --readonly` followed them. So `bd` never sees those settings. precedent gives it a temporary settings folder of its own, which names this project's database and nothing else. A repo that keeps its beads on a server, or somewhere else, isn't read.
-7. **When it can't.** `bd` is missing or fails, it prints something else than a list, or the beads are kept elsewhere: one line says open work wasn't read and why. The rest is printed, and the exit code stays 0.
+4. **Where it looks.** For a `.beads` folder beside `precedent.toml`, then at the top of the repo, then at the top of the main checkout when this is a worktree. Without git it looks only in the first place. A folder with no database in it is passed over, because a worktree can hold a copy of the settings without the beads. The first one that holds a database, or says its beads are kept elsewhere, is used.
+5. **When it runs `bd`.** Once, and only when there is a decision to list beads for and the folder holds a beads database. So with no database, as in most CI, and on a branch that changes no decision, nothing is run and the output is what it is today, byte for byte. The one exception is a repo that keeps its beads elsewhere, which gets the line in point 7.
+6. **Only this project's beads, and never the network.** A repo's own beads settings can send `bd` to a server or to another project's beads: we tried both, and `bd list --readonly` followed them. So `bd` never sees those settings. precedent gives it a temporary settings folder of its own, which names this project's database and nothing else. precedent reads the repo's settings itself, only to see whether they send `bd` elsewhere. If they do, nothing is read, not even an old database left behind. It also stops at a link in the beads folder or anywhere in the database, because a link there led `bd` to another project's beads too.
+7. **When it can't.** `bd` is missing or fails, it prints something else than a list, the beads are kept elsewhere, or there is a link in the way: one line says open work wasn't read and why. The rest is printed, and the exit code stays 0.
 8. **The skill.** When work rests on a decision, its bead says `§7`. Work that rests on none says nothing, and nobody is asked about it. After a decision changes, the agent reads each open bead `impact` lists, and changes it, closes it or leaves it. Closing or changing work the user asked for needs the user's yes. Whether work matches what a decision meant is judged there, never by the CLI (§7).
 
 ## What it costs
@@ -69,11 +69,12 @@ One miss is not many. What makes it worth it is that the link is there already: 
 - A branch rewrites decision 2: an open bead with `§2` is listed, for each of the four fields, for a bead in progress, and for `§2` in backticks and in `§§1-3`. A closed bead isn't, and neither is one with `§2` only in its notes, with `§20`, or with `RFC 0002 §2`.
 - The same for a decision that was added, one that is gone, and `impact 2` with nothing changed.
 - A bead that cites two changed decisions is under both.
-- The first and last lines are the same with and without beads.
+- The first and last lines are the same with and without beads, except when only beads cite what changed.
 - A changed file cites decision 1, which didn't change: no bead is listed for it.
 - `bd` is never started with no `.beads`, with a `.beads` that holds no database, and with no decision changed.
-- In a worktree the main checkout's beads are read, and in a subfolder those at the top. `impact 2` runs without git.
-- A repo whose beads settings name a server: nothing connects. One whose settings point at another project's beads: none of those beads are shown. Both in every way `bd` has for it: `redirect`, `config.yaml` and `metadata.json`.
+- In a worktree the main checkout's beads are read, also when the worktree has a `.beads` with settings and no database, and in a subfolder those at the top. `impact 2` runs without git.
+- A repo whose beads settings name a server: nothing connects. One whose settings point at another project's beads: none of those beads are shown. Both in every way `bd` has for it: `redirect`, `config.yaml` and `metadata.json`. The same with an old database left beside those settings: it isn't read, and one line says why.
+- A link in place of the `.beads` folder, the database folder, or a folder or file inside it: `bd` is never started, and one line says why.
 - `bd` gets no `BD_`, `BEADS_`, `DOLT_` or `GIT_` variable of the user's, and has usage reporting off.
 - `bd` missing, failing, and printing something that isn't a list: one line each, the rest of the output, and exit code 0.
 - Control characters and CI workflow commands in a bead's title and in what `bd` says are shown as text (§27).
