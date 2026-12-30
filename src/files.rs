@@ -12,8 +12,8 @@ pub fn normal(path: &str) -> PathBuf {
         .collect()
 }
 
-/// Every file under the `listed` paths, as paths from `root`, except `.git`, the `ignore` paths,
-/// and (when `use_gitignore` is set) what the repo's own `.gitignore` files name.
+/// Every file under the `listed` paths, as paths from `root`, except `.git`, `.beads`, the `ignore`
+/// paths, and (when `use_gitignore` is set) what the repo's own `.gitignore` files name.
 ///
 /// The walk is set up by name because the crate's defaults differ from the rules: hidden files are read,
 /// and nothing outside the repo (a parent folder's ignore file, the user's global one, `.git/info/exclude`)
@@ -39,6 +39,7 @@ pub fn walk(
             move |entry| {
                 let rel = entry.path().strip_prefix(&root).unwrap_or(entry.path());
                 entry.file_name() != ".git"
+                    && entry.file_name() != ".beads"
                     && listed
                         .iter()
                         .any(|l| rel.starts_with(l) || l.starts_with(rel))

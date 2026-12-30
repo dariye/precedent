@@ -86,34 +86,7 @@ impl TempDir {
 
 impl Drop for TempDir {
     fn drop(&mut self) {
-        let _ = remove_no_follow(&self.0);
-    }
-}
-
-/// Removes `path` without ever entering or following a symbolic link.
-fn remove_no_follow(path: &Path) -> io::Result<()> {
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    };
-    let kind = meta.file_type();
-    if kind.is_symlink() || !kind.is_dir() {
-        match fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        }
-    } else {
-        for entry in fs::read_dir(path)? {
-            let entry = entry?;
-            remove_no_follow(&entry.path())?;
-        }
-        match fs::remove_dir(path) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-        }
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -284,6 +257,15 @@ fn git_places(root: &Path) -> Vec<PathBuf> {
         return Vec::new();
     };
     let top = PathBuf::from(top);
+    let real = |p: &Path| fs::canonicalize(p).ok();
+    let here = real(root).and_then(|r| {
+        r.ancestors()
+            .find(|a| fs::symlink_metadata(a.join(".git")).is_ok())
+            .map(Path::to_path_buf)
+    });
+    if here.is_none() || real(&top) != here {
+        return Vec::new();
+    }
     let mut out = vec![top.clone()];
     if git_dir != common
         && let Some(worktrees) = run_git(&top, &["worktree", "list", "--porcelain"])
@@ -292,7 +274,14 @@ fn git_places(root: &Path) -> Vec<PathBuf> {
             .iter()
             .take_while(|l| !l.is_empty())
             .any(|l| l == "bare");
-        if !bare && let Some(main) = worktrees.iter().find_map(|l| l.strip_prefix("worktree ")) {
+        let ours = worktrees
+            .iter()
+            .filter_map(|l| l.strip_prefix("worktree "))
+            .any(|w| real(Path::new(w)) == here);
+        if ours
+            && !bare
+            && let Some(main) = worktrees.iter().find_map(|l| l.strip_prefix("worktree "))
+        {
             out.push(PathBuf::from(main));
         }
     }
@@ -316,7 +305,7 @@ fn look_at(beads_dir: &Path) -> Look {
         }
     }
 
-    // 2. `redirect`, `metadata.json`, `config.yaml` and `embeddeddolt`, plus any other link in `.beads`.
+    // 2. Settings files and `embeddeddolt`, plus any other link in `.beads`.
     let has_redirect = match check_plain_entry(beads_dir, "redirect") {
         Ok(present) => present,
         Err(why) => return Look::Refuse(why),
@@ -326,6 +315,14 @@ fn look_at(beads_dir: &Path) -> Look {
         Err(why) => return Look::Refuse(why),
     };
     let config_text = match read_capped_settings(beads_dir, "config.yaml") {
+        Ok(text) => text,
+        Err(why) => return Look::Refuse(why),
+    };
+    let config_local_text = match read_capped_settings(beads_dir, "config.local.yaml") {
+        Ok(text) => text,
+        Err(why) => return Look::Refuse(why),
+    };
+    let env_text = match read_capped_settings(beads_dir, ".env") {
         Ok(text) => text,
         Err(why) => return Look::Refuse(why),
     };
@@ -341,8 +338,13 @@ fn look_at(beads_dir: &Path) -> Look {
     if has_redirect {
         return Look::Refuse(Why::Elsewhere);
     }
-    if let Some(ref yaml) = config_text
-        && yaml_says_elsewhere(yaml)
+    for yaml in [&config_text, &config_local_text].into_iter().flatten() {
+        if yaml_says_elsewhere(yaml) {
+            return Look::Refuse(Why::Elsewhere);
+        }
+    }
+    if let Some(ref env) = env_text
+        && env_says_elsewhere(env)
     {
         return Look::Refuse(Why::Elsewhere);
     }
@@ -364,16 +366,25 @@ fn look_at(beads_dir: &Path) -> Look {
         return Look::PassOver;
     }
 
-    // 5. `metadata.json` object, valid `dolt_database`, and `embeddeddolt/<db>` folder.
+    // 5. `metadata.json` object, valid `dolt_database` (in any key case), and `embeddeddolt/<db>` folder.
     let Some(map) = metadata_obj else {
         return Look::Refuse(Why::Unsafe);
     };
-    let Some(Value::String(database)) = map.get("dolt_database") else {
+    let mut database: Option<&str> = None;
+    for (key, val) in &map {
+        if key.eq_ignore_ascii_case("dolt_database") {
+            let Value::String(s) = val else {
+                return Look::Refuse(Why::Unsafe);
+            };
+            if !valid_database_name(s) || database.is_some_and(|prev| prev != s) {
+                return Look::Refuse(Why::Unsafe);
+            }
+            database = Some(s.as_str());
+        }
+    }
+    let Some(database) = database else {
         return Look::Refuse(Why::Unsafe);
     };
-    if !valid_database_name(database) {
-        return Look::Refuse(Why::Unsafe);
-    }
     let embedded = beads_dir.join("embeddeddolt");
     let db_dir = embedded.join(database);
     match fs::symlink_metadata(&db_dir) {
@@ -404,7 +415,7 @@ fn look_at(beads_dir: &Path) -> Look {
     };
     Look::Found(Store {
         embeddeddolt,
-        database: database.clone(),
+        database: database.to_string(),
     })
 }
 
@@ -528,194 +539,192 @@ fn walk_embedded(embedded: &Path, db_dir: &Path) -> Result<(), Why> {
     }
 }
 
-/// Checks `metadata.json` for backend, mode, or server fields that place beads somewhere else.
+/// Checks `metadata.json`, in any key case, for backend or mode settings that place beads
+/// somewhere else.
 fn metadata_check_elsewhere(map: &serde_json::Map<String, Value>) -> Result<(), Why> {
-    match map.get("backend") {
-        None | Some(Value::Null) => {}
-        Some(Value::String(s)) if s == "dolt" => {}
-        Some(Value::String(_)) => return Err(Why::Elsewhere),
-        Some(_) => return Err(Why::Unsafe),
-    }
-    match map.get("dolt_mode") {
-        None | Some(Value::Null) => {}
-        Some(Value::String(s)) if s == "embedded" => {}
-        Some(Value::String(_)) => return Err(Why::Elsewhere),
-        Some(_) => return Err(Why::Unsafe),
-    }
-    // Every server or external-path field `bd` 1.3.1 reads from `metadata.json`.
-    for key in [
-        "dolt_server_host",
-        "dolt_server_port",
-        "dolt_data_dir",
-        "dolt_server_socket",
-        "dolt_server_user",
-        "dolt_server_tls",
-        "dolt_team_server",
-        "sqlite_path",
-        "redirect_to",
-        "proxied_dir",
-    ] {
-        if let Some(value) = map.get(key)
-            && !json_value_is_unset(value)
-        {
-            return Err(Why::Elsewhere);
+    for (key, value) in map {
+        let ours = match key.to_ascii_lowercase().as_str() {
+            "backend" => "dolt",
+            "dolt_mode" => "embedded",
+            _ => continue,
+        };
+        match value {
+            Value::Null => {}
+            Value::String(s) if s.is_empty() || s.eq_ignore_ascii_case(ours) => {}
+            Value::String(_) => return Err(Why::Elsewhere),
+            _ => return Err(Why::Unsafe),
         }
     }
     Ok(())
 }
 
-fn json_value_is_unset(value: &Value) -> bool {
-    match value {
-        Value::Null | Value::Bool(false) => true,
-        Value::String(s) => s.is_empty(),
-        Value::Number(n) => {
-            n.as_u64() == Some(0) || n.as_i64() == Some(0) || n.as_f64() == Some(0.0)
+/// Whether a YAML settings file names another place for the beads: `db`, `shared-server`, or
+/// `mode: server`, in any case and at any depth.
+fn yaml_says_elsewhere(text: &str) -> bool {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let lines: Vec<String> = text
+        .lines()
+        .map(|l| strip_yaml_comment(l).to_lowercase())
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    let keys = ["db", "shared-server", "mode"];
+    lines.iter().enumerate().any(|(n, line)| {
+        // A quoted key written with escapes could spell any of these.
+        if has_escaped_quoted_key(line) {
+            return true;
         }
-        _ => false,
+        keys.iter().any(|key| {
+            line.match_indices(key).any(|(at, _)| {
+                let word = |c: char| c.is_alphanumeric() || c == '-' || c == '_' || c == '/';
+                let before = line[..at].chars().next_back();
+                if before.is_some_and(word) {
+                    return false;
+                }
+                if before == Some('.') && (*key == "db" || !line[..at].ends_with("dolt.")) {
+                    return false;
+                }
+                let after_key = line[at + key.len()..]
+                    .trim_start_matches(['"', '\''])
+                    .trim_start();
+                let explicit_key = line.trim_start().starts_with('?')
+                    || line[..at]
+                        .trim_end_matches("dolt.")
+                        .trim_end_matches(['"', '\''])
+                        .trim_end()
+                        .ends_with('?');
+                let rest = if let Some(rest) = after_key.strip_prefix(':') {
+                    rest
+                } else if after_key.is_empty()
+                    && explicit_key
+                    && let Some(next) = lines.get(n + 1)
+                    && let Some(rest) = next.trim_start().strip_prefix(':')
+                {
+                    rest
+                } else {
+                    return false;
+                };
+                let mut raw =
+                    strip_yaml_decorators(rest.split([',', '}']).next().unwrap_or("").trim());
+                if raw.is_empty()
+                    && let Some(next) = lines.get(n + 1)
+                {
+                    let next_trim =
+                        strip_yaml_decorators(next.trim().trim_end_matches([',', '}']).trim());
+                    let next_is_key = next_trim.ends_with(':')
+                        || next_trim.contains(": ")
+                        || next_trim.contains(":\t")
+                        || next_trim.starts_with('?');
+                    let next_is_end = matches!(next_trim, "" | "---" | "...");
+                    if !next_is_key && !next_is_end {
+                        raw = next_trim;
+                    }
+                }
+                let quoted = (raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"'))
+                    || (raw.len() >= 2 && raw.starts_with('\'') && raw.ends_with('\''));
+                let value = raw.trim_matches(['"', '\'']);
+                if value.is_empty() || (!quoted && matches!(value, "~" | "null")) {
+                    return false;
+                }
+                if !quoted && value.starts_with('*') {
+                    return true;
+                }
+                match *key {
+                    "mode" => value == "server",
+                    "db" => true,
+                    _ => !matches!(value, "false" | "no" | "off" | "0"),
+                }
+            })
+        })
+    })
+}
+
+fn strip_yaml_decorators(mut s: &str) -> &str {
+    loop {
+        s = s.trim_start();
+        if s.starts_with('&') || s.starts_with('!') {
+            match s.find([' ', '\t']) {
+                Some(at) => s = &s[at..],
+                None => return "",
+            }
+        } else {
+            return s;
+        }
     }
 }
 
-/// `dolt` server keys read from `config.yaml` by `bd` 1.3.1 (`dolt.<key>` or `<key>` under `dolt:`).
-const DOLT_SERVER_KEYS: &[&str] = &[
-    "shared-server",
-    "shared_server",
-    "mode",
-    "host",
-    "server-host",
-    "server_host",
-    "port",
-    "server-port",
-    "server_port",
-    "data-dir",
-    "data_dir",
-    "socket",
-    "server-socket",
-    "server_socket",
-    "user",
-    "server-user",
-    "server_user",
-    "tls",
-    "server-tls",
-    "server_tls",
-    "team-server",
-    "team_server",
-];
-
-fn yaml_says_elsewhere(text: &str) -> bool {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut in_dolt = false;
-    let mut pending: Option<(usize, String)> = None;
-
-    for raw_line in text.lines() {
-        let stripped = strip_yaml_comment(raw_line).trim_end();
-        let trimmed = stripped.trim_start();
-        if trimmed.is_empty() {
-            continue;
-        }
-        if trimmed == "---" || trimmed == "..." {
-            in_dolt = false;
-            pending = None;
-            continue;
-        }
-        let indent = stripped.len() - trimmed.len();
-        if let Some((prev_indent, ref key)) = pending {
-            if indent > prev_indent {
-                if yaml_value_points_elsewhere(key, trimmed) {
-                    return true;
+fn has_escaped_quoted_key(line: &str) -> bool {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\'' {
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\'' {
+                    if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                        i += 2;
+                        continue;
+                    }
+                    i += 1;
+                    break;
                 }
-                pending = None;
-                continue;
+                i += 1;
             }
-            pending = None;
-        }
-
-        if indent == 0 {
-            in_dolt = false;
-            let Some((raw_key, rest)) = split_yaml_key_value(trimmed) else {
-                continue;
-            };
-            let key = unquote_yaml(raw_key);
-            let rest = rest.trim();
-            if key == "dolt" {
-                if rest.is_empty() {
-                    in_dolt = true;
-                } else if let Some(inner) = rest.strip_prefix('{').and_then(|r| r.strip_suffix('}'))
-                    && flow_dolt_says_elsewhere(inner)
+        } else if bytes[i] == b'"' {
+            let start = i;
+            i += 1;
+            let mut has_backslash = false;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' {
+                    has_backslash = true;
+                    i = (i + 2).min(bytes.len());
+                    continue;
+                }
+                if bytes[i] == b'"' {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            if has_backslash {
+                let before = line[..start].trim_end();
+                let after = line[i..].trim_start();
+                if after.starts_with(':')
+                    || before.ends_with('?')
+                    || (after.is_empty() && line[..start].trim_start().starts_with('?'))
                 {
                     return true;
                 }
-            } else if key == "db" {
-                if rest.is_empty() {
-                    pending = Some((0, "db".to_string()));
-                } else if yaml_value_points_elsewhere("db", rest) {
-                    return true;
-                }
-            } else if let Some(subkey) = key.strip_prefix("dolt.")
-                && DOLT_SERVER_KEYS.contains(&subkey)
-            {
-                if rest.is_empty() {
-                    pending = Some((0, subkey.to_string()));
-                } else if yaml_value_points_elsewhere(subkey, rest) {
-                    return true;
-                }
             }
-        } else if in_dolt && let Some((raw_key, rest)) = split_yaml_key_value(trimmed) {
-            let subkey = unquote_yaml(raw_key);
-            let rest = rest.trim();
-            if DOLT_SERVER_KEYS.contains(&subkey.as_str()) {
-                if rest.is_empty() {
-                    pending = Some((indent, subkey));
-                } else if yaml_value_points_elsewhere(&subkey, rest) {
-                    return true;
-                }
-            }
+        } else {
+            i += 1;
         }
     }
     false
 }
 
-fn flow_dolt_says_elsewhere(inner: &str) -> bool {
-    for part in split_flow_entries(inner) {
-        let part = part.trim();
-        if let Some((raw_key, rest)) = split_yaml_key_value(part) {
-            let subkey = unquote_yaml(raw_key);
-            if DOLT_SERVER_KEYS.contains(&subkey.as_str())
-                && yaml_value_points_elsewhere(&subkey, rest.trim())
-            {
-                return true;
-            }
-        }
-    }
-    false
+/// Whether `.beads/.env`, which `bd` also reads, sends it elsewhere.
+fn env_says_elsewhere(text: &str) -> bool {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    text.lines().any(|raw_line| {
+        let line = strip_yaml_comment(raw_line).trim();
+        let line = line
+            .strip_prefix("export")
+            .filter(|rest| rest.starts_with([' ', '\t']))
+            .unwrap_or(line)
+            .trim_start();
+        let Some((name, value)) = line.split_once('=') else {
+            return false;
+        };
+        let value = value.trim().trim_matches(['"', '\'']);
+        matches!(
+            name.trim(),
+            "BEADS_DIR" | "BEADS_DOLT_SERVER_MODE" | "BEADS_DOLT_SHARED_SERVER"
+        ) && !(matches!(value, "" | "0") || value.eq_ignore_ascii_case("false"))
+    })
 }
 
-fn split_flow_entries(inner: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut start = 0;
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for (i, c) in inner.char_indices() {
-        if let Some(q) = quote {
-            if q == '"' && escaped {
-                escaped = false;
-            } else if q == '"' && c == '\\' {
-                escaped = true;
-            } else if c == q {
-                quote = None;
-            }
-        } else if c == '"' || c == '\'' {
-            quote = Some(c);
-        } else if c == ',' {
-            parts.push(&inner[start..i]);
-            start = i + 1;
-        }
-    }
-    parts.push(&inner[start..]);
-    parts
-}
-
-/// Strips a YAML `#` comment when `#` is at the start of the line or preceded by whitespace,
-/// outside single or double quotes.
+/// Strips a `#` comment when `#` is at the start of the line or preceded by whitespace, outside
+/// single or double quotes.
 fn strip_yaml_comment(line: &str) -> &str {
     let mut quote: Option<char> = None;
     let mut escaped = false;
@@ -740,64 +749,6 @@ fn strip_yaml_comment(line: &str) -> &str {
         }
     }
     line
-}
-
-/// Splits `key: value` where `:` is outside quotes and followed by end-of-line or whitespace.
-fn split_yaml_key_value(line: &str) -> Option<(&str, &str)> {
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for (i, c) in line.char_indices() {
-        if let Some(q) = quote {
-            if q == '"' && escaped {
-                escaped = false;
-            } else if q == '"' && c == '\\' {
-                escaped = true;
-            } else if c == q {
-                quote = None;
-            }
-        } else if c == '"' || c == '\'' {
-            quote = Some(c);
-        } else if c == ':' {
-            let after = &line[i + 1..];
-            if after.is_empty() || after.starts_with(' ') || after.starts_with('\t') {
-                return Some((line[..i].trim(), after));
-            }
-        }
-    }
-    None
-}
-
-fn unquote_yaml(raw: &str) -> String {
-    let raw = raw.trim();
-    if raw.len() >= 2 && raw.starts_with('\'') && raw.ends_with('\'') {
-        return raw[1..raw.len() - 1].replace("''", "'");
-    }
-    if raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"') {
-        return raw[1..raw.len() - 1]
-            .replace("\\\"", "\"")
-            .replace("\\\\", "\\");
-    }
-    raw.to_string()
-}
-
-fn yaml_value_points_elsewhere(key: &str, raw: &str) -> bool {
-    let raw = raw.trim();
-    let is_quoted = (raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"'))
-        || (raw.len() >= 2 && raw.starts_with('\'') && raw.ends_with('\''));
-    if !is_quoted && (raw.is_empty() || raw == "~" || raw.eq_ignore_ascii_case("null")) {
-        return false;
-    }
-    let val = unquote_yaml(raw);
-    if val.is_empty() {
-        return false;
-    }
-    if key == "db" {
-        return true;
-    }
-    if key == "mode" {
-        return val != "embedded";
-    }
-    !(val.eq_ignore_ascii_case("false") || val == "0")
 }
 
 /// Runs `bd` once from an isolated temporary `0700` folder, redirects stdout and stderr to files
@@ -1099,10 +1050,43 @@ mod tests {
                 "intact\n"
             );
         }
+        fn assert_pid_stopped(&self, pid_file: &Path) {
+            let pid = fs::read_to_string(pid_file)
+                .unwrap_or_else(|e| panic!("stand-in never wrote {}: {e}", pid_file.display()));
+            let pid = pid.trim();
+            assert!(!pid.is_empty());
+            let alive = Command::new("/bin/kill")
+                .args(["-0", pid])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .unwrap()
+                .success();
+            assert!(!alive, "stand-in pid {pid} is still running");
+        }
     }
 
     impl Drop for TestEnv {
         fn drop(&mut self) {
+            if let Ok(entries) = fs::read_dir(&self.dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().is_some_and(|e| e == "pid")
+                        && let Ok(pid) = fs::read_to_string(&path)
+                    {
+                        let pid = pid.trim();
+                        if !pid.is_empty() {
+                            let _ = Command::new("/bin/kill")
+                                .args(["-KILL", pid])
+                                .stdin(Stdio::null())
+                                .stdout(Stdio::null())
+                                .stderr(Stdio::null())
+                                .status();
+                        }
+                    }
+                }
+            }
             let _ = fs::remove_dir_all(&self.dir);
         }
     }
@@ -1110,10 +1094,21 @@ mod tests {
     #[test]
     fn bd_that_never_ends_is_stopped_with_term_and_cleans_up() {
         let env = TestEnv::new("hang");
-        let bd = env.write_bd("exec /bin/sleep 30");
+        let pid_file = env.dir.join("bd.pid");
+        let term_file = env.dir.join("term-seen");
+        let bd = env.write_bd(&format!(
+            "echo $$ > '{}'\ntrap 'echo stopped > \"{}\"; exit 0' TERM\ni=0\nwhile [ \"$i\" -lt 60 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone",
+            pid_file.display(),
+            term_file.display()
+        ));
         let started = Instant::now();
-        let out = env.run_impact(bd, Duration::from_millis(120));
-        assert!(started.elapsed() < Duration::from_secs(5));
+        let out = env.run_impact(bd, Duration::from_millis(1500));
+        assert!(started.elapsed() < Duration::from_secs(6));
+        env.assert_pid_stopped(&pid_file);
+        assert!(
+            term_file.is_file(),
+            "bd was not asked to stop with SIGTERM first"
+        );
         assert!(
             out.contains("\u{a7}2: Fees") && out.contains("  Nothing cites it yet.\n"),
             "{out}"
@@ -1128,11 +1123,18 @@ mod tests {
     #[test]
     fn bd_that_ignores_term_is_forced_to_stop_and_cleans_up() {
         let env = TestEnv::new("ignore-term");
-        // Ignore SIGTERM in the shell itself without forking a separate sleep child.
-        let bd = env.write_bd("trap '' TERM\nwhile :; do :; done");
+        let pid_file = env.dir.join("bd.pid");
+        let ready_file = env.dir.join("ready");
+        let bd = env.write_bd(&format!(
+            "echo $$ > '{}'\ntrap '' TERM\necho ready > '{}'\ni=0\nwhile [ \"$i\" -lt 60 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone",
+            pid_file.display(),
+            ready_file.display()
+        ));
         let started = Instant::now();
-        let out = env.run_impact(bd, Duration::from_millis(100));
-        assert!(started.elapsed() < Duration::from_secs(5));
+        let out = env.run_impact(bd, Duration::from_millis(1500));
+        assert!(started.elapsed() < Duration::from_secs(6));
+        assert!(ready_file.is_file(), "stand-in never reached trap setup");
+        env.assert_pid_stopped(&pid_file);
         assert!(
             out.contains("Open work wasn't read: bd was busy for 10 seconds.\n"),
             "{out}"
@@ -1143,17 +1145,21 @@ mod tests {
     #[test]
     fn bd_leaving_a_child_holding_output_does_not_keep_impact_waiting() {
         let env = TestEnv::new("grandchild");
-        let pid_file = env.dir.join("grandchild.pid");
+        let bd_pid = env.dir.join("bd.pid");
+        let child_pid = env.dir.join("grandchild.pid");
         let bd = env.write_bd(&format!(
-            "/bin/sleep 30 &\necho $! > '{}'\nexec /bin/sleep 30",
-            pid_file.display()
+            "echo $$ > '{}'\n/bin/sleep 8 &\necho $! > '{}'\ni=0\nwhile [ \"$i\" -lt 60 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone",
+            bd_pid.display(),
+            child_pid.display()
         ));
         let started = Instant::now();
-        let out = env.run_impact(bd, Duration::from_millis(120));
+        let out = env.run_impact(bd, Duration::from_millis(1500));
         let elapsed = started.elapsed();
-        if let Ok(pid) = fs::read_to_string(&pid_file) {
+        env.assert_pid_stopped(&bd_pid);
+        if let Ok(pid) = fs::read_to_string(&child_pid) {
             let _ = Command::new("/bin/kill")
                 .args(["-KILL", pid.trim()])
+                .stderr(Stdio::null())
                 .status();
         }
         assert!(
@@ -1165,6 +1171,43 @@ mod tests {
             "{out}"
         );
         env.assert_cleaned_and_intact();
+    }
+
+    #[test]
+    fn temp_folders_and_beads_dir_are_created_with_mode_0700() {
+        let env = TestEnv::new("modes");
+        let ready = env.dir.join("ready");
+        let go = env.dir.join("go");
+        let bd = env.write_bd(&format!(
+            "echo ok > '{}'\ni=0\nwhile [ ! -f '{}' ] && [ \"$i\" -lt 50 ]; do\n  /bin/sleep 0.05\n  i=$((i + 1))\ndone\nprintf '[]\\n'",
+            ready.display(),
+            go.display()
+        ));
+        let env_arc = Arc::new(env);
+        let worker = Arc::clone(&env_arc);
+        let handle = thread::spawn(move || worker.run_impact(bd, Duration::from_secs(5)));
+
+        while !ready.is_file() {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let mut temp_count = 0;
+        let mut beads_count = 0;
+        for entry in fs::read_dir(env_arc.dir.join("tmp")).unwrap() {
+            let path = entry.unwrap().path();
+            temp_count += 1;
+            let mode = fs::symlink_metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700, "{}: {:o}", path.display(), mode);
+            let inner = path.join(".beads");
+            if let Ok(meta) = fs::symlink_metadata(&inner) {
+                beads_count += 1;
+                assert_eq!(meta.permissions().mode() & 0o777, 0o700);
+            }
+        }
+        assert_eq!(temp_count, 2);
+        assert_eq!(beads_count, 1);
+        fs::write(&go, "go\n").unwrap();
+        let _ = handle.join().unwrap();
+        env_arc.assert_cleaned_and_intact();
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # RFC 0003: The skill and skill install
 
-- **Status**: Accepted 2026-12-23, by an agent the user asked to decide overnight
+- **Status**: Accepted 2026-12-23, by an agent the user asked to decide overnight, kept by the user 2026-12-30
 - **Decision**: §24
 - **Built**: 2026-12-24, all of it
 
