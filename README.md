@@ -11,7 +11,7 @@
 
 precedent links your code to the decisions behind it. You use it to write down product decisions once, and cite them anywhere in your code as `§1`. When a decision changes, `precedent impact` shows you every place that needs another look, and if you delete one that's still cited, the commit stops.
 
-It's a small command-line tool written in Rust, with a skill for coding agents. It's still pre-1.0, so things may change.
+You can think about it as a product constitution: the rules your product keeps to, and why. It's a small command-line tool written in Rust, with a skill for coding agents. It's still pre-1.0, so things may change.
 
 ## What it looks like
 
@@ -138,7 +138,7 @@ In a small project, searching for `§1` does the same job.
 
 | Tool | What it covers | What it starts from |
 | --- | --- | --- |
-| **precedent** | product rules and decisions (a product constitution) | the markdown files already in your repo |
+| **precedent** | product rules and decisions | the markdown files already in your repo |
 | [statute](https://github.com/Luolc/agent-constitution) | how coding agents behave | a rule library compiled into `AGENTS.md` |
 | [LLP](https://github.com/ccheever/llp) | your taste and decisions | numbered documents in `llp/` linked from code |
 
