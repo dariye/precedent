@@ -10,4 +10,5 @@ Proposals that change `PRODUCT.md` or `DECISIONS.md`. A draft is a proposal, not
 | [0004](0004-impact-from-changed-files.md) | impact, starting from the code | Accepted 2026-12-25 | §11 |
 | [0005](0005-a-guide-and-a-goal.md) | a guide and a goal | Accepted 2026-12-25 | §24, §26 |
 | [0006](0006-adopt-an-existing-project.md) | precedent in a project that already exists | Accepted 2026-12-26 | §24 |
-| [0007](0007-open-work-and-other-tools.md) | open work that cites a decision, and decisions other tools can read | Draft | |
+| [0007](0007-decisions-for-other-tools.md) | decisions other tools can read and link to | Draft | |
+| [0008](0008-open-work-that-cites-a-decision.md) | open work that cites a decision | Draft | |
