@@ -176,7 +176,7 @@ fn without_a_terminal_plain_precedent_writes_nothing_never_waits_and_exits_2() {
                 assert_eq!(ran.out, "");
                 assert!(
                     ran.err
-                        .contains("precedent init installs neither bd nor the skill."),
+                        .contains("precedent init doesn't install beads or the skill."),
                     "{}",
                     ran.err
                 );
@@ -235,7 +235,7 @@ fn enter_yes_c_n_and_eof_follow_every_choice() {
         stub_bd(&w, "mkdir .beads");
         let (code, out, err) = run_guide(&w, input, true);
         assert_eq!((code, err.as_str()), (0, ""), "{tag}: {out}");
-        let starting = "Setting up beads, which takes a few seconds. If you stop it, delete .beads, then run precedent init --tracker beads.";
+        let starting = "Setting up beads, which takes a few seconds. If you stop it, delete .beads, then run precedent init --tracker beads and precedent skill install.";
         let ran_line = "Ran precedent init, then precedent skill install.";
         assert!(
             out.find(starting).expect("pre-bd line") < out.find(ran_line).expect("ran line"),
@@ -406,7 +406,7 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         rows.contains(&(
             '-',
             "beads".to_string(),
-            "not installed yet: https://github.com/gastownhall/beads".to_string()
+            "not installed: https://github.com/gastownhall/beads".to_string()
         )),
         "{rows:?}"
     );
@@ -443,11 +443,14 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         preview_rows(&out_brew).contains(&(
             '?',
             "beads".to_string(),
-            "a to-do list your agents share on this machine (not installed yet)".to_string()
+            "a to-do list for your agents (not installed yet)".to_string()
         )),
         "{:?}",
         preview_rows(&out_brew)
     );
+    for line in out_brew.lines().take_while(|l| !l.starts_with("Enter to")) {
+        assert!(line.chars().count() < 80, "line >= 80 cols: {line:?}");
+    }
     let with_bd = new_repo("shape-with-bd");
     stub_bd(&with_bd, "mkdir .beads");
     let (_, out_bd, _) = run_guide(&with_bd, "n\n", true);
@@ -455,11 +458,14 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         preview_rows(&out_bd).contains(&(
             '+',
             "beads".to_string(),
-            "a to-do list your agents share on this machine".to_string()
+            "a to-do list for your agents".to_string()
         )),
         "{:?}",
         preview_rows(&out_bd)
     );
+    for line in out_bd.lines().take_while(|l| !l.starts_with("Enter to")) {
+        assert!(line.chars().count() < 80, "line >= 80 cols: {line:?}");
+    }
 
     // 2. Existing DECISIONS.md and existing shell hook (appended, not replaced).
     let own_hook = new_repo("shape-own-hook");
@@ -485,7 +491,7 @@ fn preview_rows_match_what_is_written_across_repo_shapes() {
         rows.contains(&(
             '+',
             ".git/hooks/pre-commit".to_string(),
-            "adds precedent check to the hook that is there".to_string()
+            "adds precedent check to your hook".to_string()
         )),
         "{rows:?}"
     );
@@ -786,7 +792,7 @@ fn brew_runs_last_only_after_yes_with_exact_args_and_no_leaves_beads_out() {
         "repo and skill were not written before brew started"
     );
     assert!(w.has(".beads"), "{out}");
-    let pre_brew = "The repo is set up. Running brew install beads now (if this stops, run brew install beads and precedent init --tracker beads later).";
+    let pre_brew = "The repo is set up. Now installing beads. If this stops, run brew install beads, then precedent init --tracker beads.";
     let pre_bd = "Setting up beads, which takes a few seconds. If you stop it, delete .beads, then run precedent init --tracker beads.";
     let beads_wrote = "✓ .beads  sets up beads, for your tasks";
     let ending = "\nprecedent is set up.\n";
@@ -905,18 +911,124 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
     assert_eq!(code, 2, "{err_text}");
     assert!(w.has("precedent.toml"));
     assert_eq!(brew_calls(&w), "");
-    assert!(!out_text.contains("precedent is set up"), "{out_text}");
     assert!(
-        err_text.contains("The repo is set up, and beads wasn't added."),
-        "{err_text}"
+        out_text.contains(
+            "\nprecedent is set up.\n\nNext\n  1. Fix that, then run precedent skill install.\n  2. Run brew install beads, then precedent init --tracker beads.\n  3. Check that precedent.toml looks right.\n"
+        ),
+        "{out_text}"
     );
+
+    // 3b. Skill failed alone (beads already set up) -> exit 2, normal ending with only the skill fix
+    // step first.
+    let w = new_repo("fail-skill-only");
+    stub_bd(&w, "mkdir .beads");
+    let claude = w.root.join("home/.claude");
+    let mut reader = LockOnRead {
+        inner: Cursor::new(&b"\n"[..]),
+        lock_dir: claude.clone(),
+        reads: 1,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let home = w.root.join("home");
+    let path = world_path(&w);
+    let code = guide::run_with(
+        &w.repo(),
+        &mut reader,
+        &mut out,
+        &mut err,
+        true,
+        Some(home.as_os_str()),
+        Some(path.as_os_str()),
+    );
+    fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
+    let out_text = String::from_utf8(out).unwrap();
+    let err_text = String::from_utf8(err).unwrap();
+    assert_eq!(code, 2, "{err_text}");
+    assert!(
+        out_text.contains(
+            "\nprecedent is set up.\n\nNext\n  1. Fix that, then run precedent skill install.\n  2. Check that precedent.toml looks right.\n"
+        ),
+        "{out_text}"
+    );
+
+    // 3c. Skill failed AND `bd` failed -> exit 2, stderr does NOT claim "Everything else was.", and
+    // Next lists the skill fix first and the beads retry step second.
+    let w = new_repo("fail-skill-and-bd");
+    stub_bd(&w, "mkdir .beads\necho 'Error: disk full' >&2\nexit 1");
+    let claude = w.root.join("home/.claude");
+    let mut reader = LockOnRead {
+        inner: Cursor::new(&b"\n"[..]),
+        lock_dir: claude.clone(),
+        reads: 1,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let home = w.root.join("home");
+    let path = world_path(&w);
+    let code = guide::run_with(
+        &w.repo(),
+        &mut reader,
+        &mut out,
+        &mut err,
+        true,
+        Some(home.as_os_str()),
+        Some(path.as_os_str()),
+    );
+    fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
+    let out_text = String::from_utf8(out).unwrap();
+    let err_text = String::from_utf8(err).unwrap();
+    assert_eq!(code, 2, "{err_text}");
+    assert!(!err_text.contains("Everything else was."), "{err_text}");
+    assert!(
+        out_text.contains(
+            "\nprecedent is set up.\n\nNext\n  1. Fix that, then run precedent skill install.\n  2. Delete .beads, then run precedent init --tracker beads.\n"
+        ),
+        "{out_text}"
+    );
+
+    // 3d. Hook failed (`.git/hooks` read-only), both without and with the skill wanted -> exit 2,
+    // empty line before `Wrote`, no `precedent is set up.`, and Next gives `precedent init` (plus
+    // `precedent skill install` when the skill was wanted).
+    for (tag, with_skill) in [("fail-hook-noskill", false), ("fail-hook-skill", true)] {
+        let w = new_repo(tag);
+        stub_bd(&w, "mkdir .beads");
+        if !with_skill {
+            fs::remove_dir_all(w.root.join("home/.claude")).unwrap();
+        }
+        let hooks = w.repo().join(".git/hooks");
+        fs::create_dir_all(&hooks).unwrap();
+        fs::write(hooks.join("pre-commit"), "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&hooks, fs::Permissions::from_mode(0o555)).unwrap();
+        let (code, out_text, err_text) = run_guide(&w, "\n", true);
+        fs::set_permissions(&hooks, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(code, 2, "{tag}: {out_text}\n{err_text}");
+        assert!(err_text.contains("couldn't write"), "{tag}: {err_text}");
+        assert!(
+            out_text.contains("\n\nWrote\n"),
+            "missing blank line before Wrote in {tag}:\n{out_text}"
+        );
+        assert!(
+            !out_text.contains("precedent is set up"),
+            "{tag}: {out_text}"
+        );
+        assert!(
+            out_text.contains(
+                "\nNext\n  1. Fix that, then run precedent init. It adds what is missing.\n"
+            ),
+            "{tag}: {out_text}"
+        );
+        assert_eq!(
+            out_text.contains("  2. Run precedent skill install.\n"),
+            with_skill,
+            "{tag}: {out_text}"
+        );
+    }
 
     // 4. `brew` fails (non-zero) -> exit 1, pre-brew line printed, Next starts with fix, no `.beads`.
     let w = new_repo("fail-brew");
     stub_brew(&w, "exit 1");
     let (code, out, err) = run_guide(&w, "\n\n", true);
     assert_eq!(code, 1, "{out}\n{err}");
-    assert!(out.contains("Running brew install beads now"), "{out}");
+    assert!(out.contains("Now installing beads."), "{out}");
     assert!(err.contains("brew install beads failed"), "{err}");
     assert!(
         out.contains(
@@ -933,11 +1045,11 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
     assert_eq!((code, err.as_str()), (130, ""));
     assert!(w.has("precedent.toml") && !w.has(".beads"));
 
-    // 6. `brew` killed by signal (`SIGINT`) -> returns 130 (never 1), with nothing added on stderr.
-    let w = new_repo("brew-sigint");
-    stub_brew(&w, "kill -INT $$");
+    // 6. `brew` killed by signal (`SIGTERM`) -> returns 143 (never 1), with nothing added on stderr.
+    let w = new_repo("brew-sigterm");
+    stub_brew(&w, "kill -TERM $$");
     let (code, _, err) = run_guide(&w, "\n\n", true);
-    assert_eq!((code, err.as_str()), (130, ""));
+    assert_eq!((code, err.as_str()), (143, ""));
     assert!(w.has("precedent.toml") && !w.has(".beads"));
 
     // 7. `brew` exits 0 and leaves no runnable `bd` on PATH -> hint to open a new terminal, exit 1.
@@ -953,6 +1065,27 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
         "{out}"
     );
     assert!(!err.contains("brew install beads"), "{err}");
+
+    // 8. `brew` succeeds and installs `bd`, which then fails leaving an unfinished `.beads` folder ->
+    // exit 1, and Next starts with `Delete .beads, then run precedent init --tracker beads.`
+    let w = new_repo("brew-then-bd-unfinished");
+    let bd_target = w.root.join("stub/bd");
+    stub_brew(
+        &w,
+        &format!(
+            "printf '#!/bin/sh\\nmkdir .beads\\necho \"Error: disk full\" >&2\\nexit 1\\n' > '{}'\n/bin/chmod +x '{}'\n",
+            bd_target.display(),
+            bd_target.display(),
+        ),
+    );
+    let (code, out, err) = run_guide(&w, "\n\n", true);
+    assert_eq!(code, 1, "{out}\n{err}");
+    assert!(
+        out.contains(
+            "\nprecedent is set up.\n\nNext\n  1. Delete .beads, then run precedent init --tracker beads.\n"
+        ),
+        "{out}"
+    );
 }
 
 #[test]
@@ -1009,12 +1142,40 @@ fn new_screen_copy_keeps_surviving_notes_and_stays_true_for_ci_hooks_and_flat_re
     assert_eq!((code, err.as_str()), (0, ""), "{out}");
     assert!(
         out.contains(
-            "No code folder found: files at the top aren't listed. code = [\".\"] checks them, the README included. Add ignore = [\"docs\"] with it, or check reads it too."
+            "Files at the top of the repo aren't checked. If your code is there, set code = [\".\"] in precedent.toml. That checks the README too. Add ignore = [\"docs\"] with it, or check reads it too."
         ),
         "{out}"
     );
     assert!(
         out.contains("docs/adr looks like a folder of decision records."),
+        "{out}"
+    );
+
+    // 4. `core.hooksPath = /dev/null` vs another non-folder file.
+    let off = new_repo("copy-hooks-off");
+    off.git(&["config", "core.hooksPath", "/dev/null"]);
+    let (code, out, err) = run_guide(&off, "\n", true);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(
+        out.contains("precedent is set up, but commits aren't checked yet."),
+        "{out}"
+    );
+    assert!(
+        out.contains(
+            "  1. Git hooks are turned off here. To check commits, point core.hooksPath at a folder, then run precedent init.\n"
+        ),
+        "{out}"
+    );
+
+    let file_hooks = new_repo("copy-hooks-file");
+    file_hooks.write("not-a-dir", "plain\n");
+    file_hooks.git(&["config", "core.hooksPath", "not-a-dir"]);
+    let (code, out, err) = run_guide(&file_hooks, "\n", true);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(
+        out.contains(
+            "  1. Git's hooks path isn't a folder. To check commits, point core.hooksPath at a folder, then run precedent init.\n"
+        ),
         "{out}"
     );
 }

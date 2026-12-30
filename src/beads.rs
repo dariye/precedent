@@ -910,7 +910,7 @@ impl SignalGuard {
         CAUGHT_SIGNAL.load(Ordering::Relaxed)
     }
 
-    fn restore_all() {
+    fn restore_all() -> bool {
         let mut guard = SIGNAL_STATE
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -928,8 +928,24 @@ impl SignalGuard {
                         slot.installed = false;
                     }
                 }
+                return true;
             }
         }
+        false
+    }
+
+    fn raise_default(sig: libc::c_int) -> ! {
+        // SAFETY: setting `sig` to `SIG_DFL`, unblocking it and raising it terminates the process
+        // with the original signal status.
+        unsafe {
+            libc::signal(sig, libc::SIG_DFL);
+            let mut set: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut set);
+            libc::sigaddset(&mut set, sig);
+            libc::sigprocmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut());
+            libc::raise(sig);
+        }
+        std::process::exit(128i32.saturating_add(sig))
     }
 
     /// Restores signal dispositions and re-raises `sig` after the caller has dropped its temp
@@ -953,24 +969,17 @@ impl SignalGuard {
                 }
             }
         }
-        // SAFETY: setting `sig` to `SIG_DFL`, unblocking it and raising it terminates the process
-        // with the original signal status.
-        unsafe {
-            libc::signal(sig, libc::SIG_DFL);
-            let mut set: libc::sigset_t = std::mem::zeroed();
-            libc::sigemptyset(&mut set);
-            libc::sigaddset(&mut set, sig);
-            libc::sigprocmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut());
-            libc::raise(sig);
-        }
-        std::process::exit(128i32.saturating_add(sig))
+        Self::raise_default(sig)
     }
 }
 
 impl Drop for SignalGuard {
     fn drop(&mut self) {
-        if self.active {
-            Self::restore_all();
+        if self.active && Self::restore_all() {
+            let sig = CAUGHT_SIGNAL.swap(0, Ordering::Relaxed);
+            if sig != 0 {
+                Self::raise_default(sig);
+            }
         }
     }
 }

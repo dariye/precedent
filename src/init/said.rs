@@ -24,6 +24,7 @@ pub struct Said {
     /// Facts guided setup uses to build its shorter ending.
     pub commits_checked: bool,
     pub guide_hook_next: Vec<String>,
+    pub toml_written: bool,
     pub new_workflow: bool,
     pub decisions_path: String,
     pub bd_unfinished: bool,

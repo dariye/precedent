@@ -161,6 +161,12 @@ fn terminal_interactive_with(
     let mut captured = Vec::new();
 
     for (wait_for, send) in steps {
+        if let Some(ms) = wait_for.strip_prefix(":sleep_ms:") {
+            std::thread::sleep(Duration::from_millis(ms.parse().unwrap()));
+            let _ = stdin.write_all(send);
+            let _ = stdin.flush();
+            continue;
+        }
         loop {
             let text = String::from_utf8_lossy(&captured);
             if plain(&clean_pty_text(&text)).contains(wait_for) {
@@ -745,6 +751,35 @@ fn typing_ahead_in_a_real_terminal_does_not_answer_the_brew_question() {
         "early type-ahead answered brew question:\n{shown}"
     );
     assert!(repo.join("precedent.toml").is_file(), "{shown}");
+
+    // 3. A second Enter sent 100 ms after the first (a fast human double-press): the 500 ms pause
+    // before the brew question catches and flushes it, so brew still waits for an explicit answer.
+    let (t, repo, stub) = fresh_git_repo("pty-double-enter-100ms");
+    let ran_brew = t.path().join("brew-ran");
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!("#!/bin/sh\necho ran > '{}'\nexit 0\n", ran_brew.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to cancel: ", b"\n"),
+            (":sleep_ms:100", b"\n"),
+            ("(brew install beads) [Y/n] ", b"n\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(
+        !ran_brew.exists(),
+        "second Enter 100 ms later started brew:\n{shown}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(!repo.join(".beads").exists(), "{shown}");
 }
 
 #[test]
