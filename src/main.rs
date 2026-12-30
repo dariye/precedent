@@ -1,5 +1,5 @@
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
-use precedent::{init::Tracker, start, style};
+use precedent::{guide, init::Tracker, style};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -90,10 +90,9 @@ fn run(command: Command, root: &Path) -> Result<(String, u8), String> {
 /// The command, or what to show and the exit code when there is none to run. clap would pick its
 /// own colours for help and for mistakes, so they are printed here instead (§27).
 fn parse() -> Result<Command, ExitCode> {
-    // With no arguments, the start screen. It goes where clap's help for a missing command went.
+    // With no arguments, offer guided setup or list the commands (§23, §27).
     if std::env::args_os().len() <= 1 {
-        let _ = style::write(std::io::stderr().lock(), &start::screen());
-        return Err(ExitCode::from(2));
+        return Err(guide::run());
     }
     let command = Cli::try_parse().map(|cli| cli.command).map_err(|e| {
         let text = e.render().ansi().to_string();

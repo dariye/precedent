@@ -44,7 +44,7 @@ precedent: the commit was stopped. Fix what is listed above and commit again.
 - Rules go in `PRODUCT.md`. A decision goes in `DECISIONS.md` as `## 1. Loan length: **21 days**`, then a date.
 - `§1` means decision 1. Cite it with the reason: `LOAN_DAYS = 21  # §1: two weeks is too short`. On a Mac, Option+6 types `§` (US or ABC layout).
 - Most code cites nothing. Cite only what someone might undo by mistake.
-- The command never goes online and collects nothing. For `check`, the same files always give the same answer.
+- precedent itself never goes online and collects nothing. In one place, guided setup in a terminal, it runs `brew install beads` after you answer yes to a question showing that command; what Homebrew fetches and reports is Homebrew's. For `check`, the same files always give the same answer.
 
 [Thinking in precedent](docs/thinking-in-precedent.md)
 
@@ -79,17 +79,19 @@ Cargo and the script put `precedent` in `~/.cargo/bin`. Then open a new terminal
 
 ## Start
 
+In a terminal, at the top of your git repo:
+
 ```sh
 cd your-project
-precedent init     # finds your files, adds a check before each commit
+precedent          # shows what setup would write, then asks before writing
 precedent check
 ```
 
-`init` never replaces a file. It writes `precedent.toml`, its guess at where things are. Fix it if it's wrong: `check` reads only what is listed there.
+Setup never replaces a file. It writes `precedent.toml` (its guess at where things are), adds a pre-commit check, sets up [beads](https://github.com/gastownhall/beads) (optional, kept out of git) if you accept, and installs the Claude Code skill when `~/.claude` is present with no precedent skill yet. Fix `precedent.toml` if the guess is wrong: `check` reads only what is listed there.
 
-To run the check on GitHub Actions too, run `precedent init --ci`. CI is optional.
+In a script or an agent, run `precedent init` instead: it asks no questions (`precedent init --tracker none` leaves beads out). To run the check on GitHub Actions too, run `precedent init --ci`. CI is optional.
 
-Give your agent the skill:
+For another agent, or to install the skill per project:
 
 ```sh
 npx skills add dariye/precedent
@@ -145,7 +147,8 @@ This repo uses precedent. The rules are in `PRODUCT.md`, and why they hold is in
 
 | Command | What it does |
 | --- | --- |
-| `precedent init` | set up a repo |
+| `precedent` | guide setup in a new repo, or list the commands |
+| `precedent init` | set up a repo without questions |
 | `precedent check` | fail when something cites a missing decision or RFC (a written proposal) |
 | `precedent impact` | list what to reread before you merge |
 | `precedent coverage` | list the decisions no test cites |

@@ -2,6 +2,7 @@
 
 - **Status**: Accepted 2026-12-30, by the user
 - **Decision**: §7, §14, §23, §24, §27
+- **Built**: 2026-12-30, all of it
 
 **How it fits:** it changes five decisions. RFC 0002 keeps its text, as an accepted RFC does.
 

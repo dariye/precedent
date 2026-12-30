@@ -22,6 +22,10 @@ pub struct Guess {
     pub missing: Vec<(&'static str, String)>,
     /// What was left out and anything else to know, one line each.
     pub notes: Vec<String>,
+    /// One-line description of `precedent.toml` for the setup preview screen.
+    pub preview_toml: String,
+    /// Mark, path and description of the decisions file for the setup preview screen.
+    pub preview_decisions: (char, String, &'static str),
 }
 
 /// The files that a clone would have, or close to it: everything git doesn't ignore.
@@ -435,8 +439,36 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         missing.push(("a code folder", hint));
     }
 
+    let found_patterns = patterns(root, &folders.code, &listing);
     let mut test_items = folders.tests.clone();
-    test_items.extend(patterns(root, &folders.code, &listing));
+    test_items.extend(found_patterns.iter().cloned());
+
+    let mut checked = Vec::new();
+    if let Some(ref r) = rules.listed {
+        checked.push(r.clone());
+    }
+    if let Some(ref r) = rfcs {
+        checked.push(r.clone());
+    }
+    checked.extend(folders.code.iter().cloned());
+    let test_part = match (folders.tests.as_slice(), found_patterns.as_slice()) {
+        ([], []) => String::new(),
+        (dirs, []) => format!(", with tests in {}", and(dirs)),
+        ([], pats) => format!(", with tests matching {}", and(pats)),
+        (dirs, pats) => format!(", with tests in {} and matching {}", and(dirs), and(pats)),
+    };
+    let preview_toml = if !checked.is_empty() {
+        format!("checks {}{test_part}", and(&checked))
+    } else if !test_part.is_empty() {
+        format!("says what gets checked{test_part}")
+    } else {
+        "says what gets checked (no code folder found yet)".to_string()
+    };
+    let preview_decisions = if write_decisions {
+        ('+', "DECISIONS.md".to_string(), "empty, for your decisions")
+    } else {
+        ('-', visible(&decisions_path), "already here, left as it is")
+    };
 
     let mut toml = String::new();
     let some_list = |v: &[String]| (!v.is_empty()).then(|| list(v));
@@ -566,5 +598,7 @@ pub fn look(root: &Path, git: &Git) -> Result<Guess, String> {
         layout,
         missing,
         notes,
+        preview_toml,
+        preview_decisions,
     })
 }

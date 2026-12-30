@@ -17,7 +17,9 @@ Run these at the top of your repo. The examples are from a made-up town library.
 
 After installing, open a new terminal and run `precedent --version` to check that your shell finds it.
 
-`precedent init` guesses where things are, writes `precedent.toml` and adds `precedent check` to your pre-commit hook. It asks no questions and never replaces a file. This made-up repo has `PRODUCT.md`, `src` and `tests`.
+In a terminal at the top of a new repo, typing `precedent` shows what setup would write and asks once before writing anything (`Enter` sets up, `c` chooses, `n` leaves). It runs `precedent init` and, when `~/.claude` is there with no precedent skill yet, `precedent skill install`. When `bd` isn't installed and Homebrew is available, it asks a separate question before running `brew install beads`.
+
+`precedent init` does the repo setup without questions, for scripts, agents and anyone who prefers a direct command. It guesses where things are, writes `precedent.toml`, sets up beads on the first run when `bd` is installed (`--tracker none` leaves beads out), and adds `precedent check` to your pre-commit hook. It never replaces a file. This made-up repo has `PRODUCT.md`, `src` and `tests`, without `bd` installed:
 
 ```console
 $ precedent init
@@ -32,6 +34,9 @@ Wrote
 
 Not found
   - an rfcs folder         if you add one, list it in precedent.toml
+
+Note
+  - Beads isn't installed. Install it from https://github.com/gastownhall/beads, then run precedent init --tracker beads.
 
 Next
   1. Read precedent.toml and correct anything it got wrong.
@@ -226,7 +231,7 @@ jobs:
           fetch-depth: 0
       - name: Install precedent
         run: |
-          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.2.0/precedent-installer.sh | sh
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.3.0/precedent-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: List what to reread
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -262,10 +267,10 @@ To show a badge, add this to your README, with your own owner and repo:
 
 ## Undo it
 
-To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and `.github/workflows/precedent.yml` if `init --ci` wrote it.
+To undo `init`, delete `precedent.toml` and the block marked `precedent` in your pre-commit hook. Delete `DECISIONS.md` too if `init` wrote it, and `.github/workflows/precedent.yml` if `init --ci` wrote it. If beads was set up, delete `.beads` and the Beads lines in `.git/info/exclude`.
 
 ## Optional
 
-**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.2.0` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
+**Pin the version for a project.** With [mise](https://mise.jdx.dev), `mise use github:dariye/precedent@0.3.0` writes the version to the project's `mise.toml`, so everyone who uses mise runs the same one. The hook runs the `precedent` on your PATH, so mise has to be active where you commit.
 
-**Track tasks.** `precedent init --beads` also sets up [beads](https://github.com/gastownhall/beads), a task tracker, with its files kept out of git. If `bd` is missing, it prints the command that installs it.
+**Track tasks.** On a first setup in the main checkout, `precedent init` sets up [beads](https://github.com/gastownhall/beads), a task tracker, when `bd` is installed, keeping its files out of git. `precedent init --tracker none` leaves beads out, and `precedent init --tracker beads` sets it up later (`--beads` still works too). If `bd` is missing, `init` prints how to install it and never downloads it itself.

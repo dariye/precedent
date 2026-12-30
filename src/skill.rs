@@ -4,7 +4,7 @@ use crate::style::{COMMAND, GOOD, HEADING, paint, visible};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Write};
 use std::os::unix::fs::MetadataExt;
@@ -109,8 +109,13 @@ impl Made {
             })
             .collect();
         for path in missing.into_iter().rev() {
-            fs::create_dir(path)?;
-            self.folders.push(path.to_path_buf());
+            match fs::create_dir(path) {
+                Ok(()) => self.folders.push(path.to_path_buf()),
+                Err(e)
+                    if e.kind() == io::ErrorKind::AlreadyExists
+                        && fs::symlink_metadata(path).is_ok_and(|m| m.is_dir()) => {}
+                Err(e) => return Err(e),
+            }
         }
         Ok(())
     }
@@ -559,6 +564,39 @@ pub fn install(home: &Path, files: &[(&str, &str)]) -> Result<String, String> {
         folder: home.join(FOLDER),
     };
     target.install(&wanted)
+}
+
+/// What is in `~/.claude/skills/precedent` without writing anything (§24).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    /// No valid `HOME` or no `~/.claude` folder.
+    NoClaude,
+    /// `~/.claude` is a folder and nothing sits at `~/.claude/skills/precedent`.
+    NothingThere,
+    /// Something is already at `~/.claude/skills/precedent` (links included), or blocks `skills`.
+    SomethingThere,
+}
+
+/// Checks whether `~/.claude` is present and free for a first install, without writing anything.
+pub fn look(home: Option<&OsStr>) -> Look {
+    let Some(home) = home.and_then(|v| home_folder(Some(v.to_os_string())).ok()) else {
+        return Look::NoClaude;
+    };
+    let claude = home.join(".claude");
+    if !fs::metadata(&claude).is_ok_and(|m| m.is_dir()) {
+        return Look::NoClaude;
+    }
+    let skills = claude.join("skills");
+    match fs::symlink_metadata(&skills) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Look::NothingThere,
+        Err(_) => return Look::SomethingThere,
+        Ok(_) if !fs::metadata(&skills).is_ok_and(|m| m.is_dir()) => return Look::SomethingThere,
+        Ok(_) => {}
+    }
+    match fs::symlink_metadata(home.join(FOLDER)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Look::NothingThere,
+        Ok(_) | Err(_) => Look::SomethingThere,
+    }
 }
 
 /// `precedent skill install`: the bundled skill, into the home folder of whoever runs it.

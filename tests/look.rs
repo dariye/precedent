@@ -4,9 +4,14 @@
 mod common;
 
 use common::Temp;
+use std::fs;
+use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_precedent");
 
@@ -23,18 +28,21 @@ fn script_bin() -> &'static Path {
     SCRIPT.get_or_init(|| find_tool("script"))
 }
 
-/// A pinned `PATH` folder holding only `git` and `sh`, so host `bd` or `brew` is never seen.
+/// A pinned `PATH` folder holding only `git`, `sh` and `mkdir`, so host `bd` or `brew` is never seen.
 fn pinned_tools() -> Temp {
-    static FOUND: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
-    let (git, sh) = FOUND.get_or_init(|| (find_tool("git"), find_tool("sh")));
+    static FOUND: OnceLock<(PathBuf, PathBuf, PathBuf)> = OnceLock::new();
+    let (git, sh, mkdir) =
+        FOUND.get_or_init(|| (find_tool("git"), find_tool("sh"), find_tool("mkdir")));
     let tools = Temp::new("look-tools");
     std::os::unix::fs::symlink(git, tools.path().join("git")).unwrap();
     std::os::unix::fs::symlink(sh, tools.path().join("sh")).unwrap();
+    std::os::unix::fs::symlink(mkdir, tools.path().join("mkdir")).unwrap();
     tools
 }
 
 struct Ran {
-    code: i32,
+    code: Option<i32>,
+    signal: Option<i32>,
     out: String,
     err: String,
 }
@@ -57,7 +65,8 @@ fn clean(command: &mut Command, cwd: &Path, tools: &Path, env: &[(&str, &str)]) 
 
 fn ran(out: std::process::Output) -> Ran {
     Ran {
-        code: out.status.code().unwrap(),
+        code: out.status.code(),
+        signal: out.status.signal(),
         out: String::from_utf8(out.stdout).unwrap(),
         err: String::from_utf8(out.stderr).unwrap(),
     }
@@ -71,10 +80,7 @@ fn piped(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Ran {
     ran(command.output().unwrap())
 }
 
-/// Runs precedent with a terminal on stdout and stderr, through `script`. Gives back what the
-/// terminal showed, both streams together.
-fn terminal(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, String) {
-    let tools = pinned_tools();
+fn script_command(args: &[&str]) -> Command {
     let mut command = Command::new(script_bin());
     if cfg!(target_os = "macos") {
         command.args(["-q", "/dev/null", BIN]).args(args);
@@ -86,11 +92,125 @@ fn terminal(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, String) {
             .collect();
         command.args(["-qec", &line.join(" "), "/dev/null"]);
     }
+    command
+}
+
+fn clean_pty_text(raw: &str) -> String {
+    raw.replace("^D\u{8}\u{8}", "").replace("\r\n", "\n")
+}
+
+/// Runs precedent with a terminal on stdout and stderr, through `script`. Gives back how it ended
+/// (`code`, `signal`) and what the terminal showed, both streams together.
+fn terminal_status(
+    cwd: &Path,
+    args: &[&str],
+    env: &[(&str, &str)],
+) -> (Option<i32>, Option<i32>, String) {
+    let tools = pinned_tools();
+    let mut command = script_command(args);
     clean(&mut command, cwd, tools.path(), env);
     let ran = ran(command.output().unwrap());
     // A terminal ends lines with a carriage return, and a Mac's `script` echoes its end of input.
-    let shown = ran.out.replace("^D\u{8}\u{8}", "").replace("\r\n", "\n");
-    (ran.code, shown)
+    (ran.code, ran.signal, clean_pty_text(&ran.out))
+}
+
+fn terminal(cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> (Option<i32>, String) {
+    let (code, _, shown) = terminal_status(cwd, args, env);
+    (code, shown)
+}
+
+/// Runs `precedent` in a pseudo-terminal through `script`, waiting for each substring in `steps`
+/// before sending its bytes, with a strict time limit so a stuck prompt never hangs the suite.
+fn terminal_interactive(
+    cwd: &Path,
+    extra_bin: Option<&Path>,
+    steps: &[(&str, &[u8])],
+) -> (Option<i32>, Option<i32>, String) {
+    let tools = pinned_tools();
+    let path = match extra_bin {
+        Some(extra) => std::env::join_paths([extra, tools.path()]).unwrap(),
+        None => tools.path().as_os_str().to_os_string(),
+    };
+    let mut command = script_command(&[]);
+    clean(&mut command, cwd, tools.path(), &[]);
+    command
+        .env("PATH", path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = command.spawn().unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    let reader = std::thread::spawn(move || {
+        let mut buf = [0u8; 256];
+        while let Ok(n) = stdout.read(&mut buf) {
+            if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+                break;
+            }
+        }
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut captured = Vec::new();
+
+    for (wait_for, send) in steps {
+        loop {
+            let text = String::from_utf8_lossy(&captured);
+            if plain(&clean_pty_text(&text)).contains(wait_for) {
+                break;
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!(
+                    "timed out waiting for {wait_for:?} in PTY output:\n{}",
+                    String::from_utf8_lossy(&captured)
+                );
+            }
+            match rx.recv_timeout(remaining.min(Duration::from_millis(50))) {
+                Ok(chunk) => captured.extend_from_slice(&chunk),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!(
+                        "PTY closed before showing {wait_for:?}:\n{}",
+                        String::from_utf8_lossy(&captured)
+                    );
+                }
+            }
+        }
+        let _ = stdin.write_all(send);
+        let _ = stdin.flush();
+    }
+
+    let status = loop {
+        while let Ok(chunk) = rx.try_recv() {
+            captured.extend_from_slice(&chunk);
+        }
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!(
+                "timed out waiting for precedent in PTY to exit:\n{}",
+                String::from_utf8_lossy(&captured)
+            );
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    drop(stdin);
+    let _ = reader.join();
+    while let Ok(chunk) = rx.try_recv() {
+        captured.extend_from_slice(&chunk);
+    }
+    let shown = clean_pty_text(&String::from_utf8_lossy(&captured));
+    (status.code(), status.signal(), shown)
 }
 
 fn plain(text: &str) -> String {
@@ -191,7 +311,7 @@ fn json_is_never_coloured() {
     let t = repo("json", 1);
     for command in ["status", "entries"] {
         let (code, shown) = terminal(t.path(), &[command, "--json"], &[]);
-        assert_eq!(code, 0, "{command}: {shown}");
+        assert_eq!(code, Some(0), "{command}: {shown}");
         assert!(!shown.contains('\u{1b}'), "{command}: {shown:?}");
         assert_eq!(shown, piped(t.path(), &[command, "--json"], &[]).out);
     }
@@ -213,7 +333,7 @@ fn listed(help: &str) -> Vec<String> {
 fn the_start_screen_names_every_command() {
     let t = Temp::new("start");
     let bare = piped(t.path(), &[], &[]);
-    assert_eq!(bare.code, 2);
+    assert_eq!(bare.code, Some(2));
     assert_eq!(bare.out, "");
     let top = listed(&piped(t.path(), &["--help"], &[]).out);
     assert!(top.len() > 5, "{top:?}");
@@ -239,7 +359,7 @@ fn the_start_screen_names_every_command() {
 
 #[test]
 fn the_start_screen_is_grouped_by_what_you_are_doing() {
-    let t = Temp::new("groups");
+    let t = repo("groups", 1);
     let version = env!("CARGO_PKG_VERSION");
     let expected = format!(
         "precedent {version}
@@ -262,12 +382,21 @@ precedent help <command> says more about one.
 "
     );
     assert_eq!(piped(t.path(), &[], &[]).err, expected);
+
+    let nogit = Temp::new("groups-nogit");
+    let err = piped(nogit.path(), &[], &[]).err;
+    assert!(
+        err.contains(
+            "This isn't a git repo. Run git init, then precedent init at the top of the repo.\n"
+        ),
+        "{err}"
+    );
 }
 
 #[test]
 fn check_lists_findings_then_what_it_scanned_then_the_result() {
     let failing = piped(repo("layout-fail", 4).path(), &["check"], &[]);
-    assert_eq!(failing.code, 1);
+    assert_eq!(failing.code, Some(1));
     assert_eq!(
         failing.out,
         "src/reminders.py:1: error: \u{a7}4 is cited but DECISIONS.md has no entry 4.
@@ -301,7 +430,7 @@ Not listed in precedent.toml: rules, rfcs, tests, ignore.
     );
 
     let strict = piped(warned("layout-strict").path(), &["check", "--strict"], &[]);
-    assert_eq!(strict.code, 1);
+    assert_eq!(strict.code, Some(1));
     assert!(
         strict.out.ends_with(
             "\n✗ 0 errors, 1 warning.\nFailed only because of --strict, which fails on warnings. Without it, this passes.\n"
@@ -324,7 +453,7 @@ fn init_says_what_it_wrote_what_it_missed_and_what_is_next() {
     t.write("src/loans.py", "x = 1\n");
     t.write("tests/test_loans.py", "x = 1\n");
     let ran = piped(t.path(), &["init"], &[]);
-    assert_eq!(ran.code, 0, "{}{}", ran.out, ran.err);
+    assert_eq!(ran.code, Some(0), "{}{}", ran.out, ran.err);
     assert_eq!(
         ran.out,
         "Wrote
@@ -371,4 +500,176 @@ fn init_says_what_it_left_alone() {
         "{}",
         ran.out
     );
+}
+
+fn fresh_git_repo(tag: &str) -> (Temp, PathBuf, PathBuf) {
+    let t = Temp::new(tag);
+    let repo = t.path().join("repo");
+    fs::create_dir_all(repo.join(".home/.claude")).unwrap();
+    let stub = t.path().join("stub");
+    fs::create_dir_all(&stub).unwrap();
+    let git = Command::new("git")
+        .args(["init", "-qb", "main"])
+        .current_dir(&repo)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("HOME", repo.join(".home"))
+        .status()
+        .unwrap();
+    assert!(git.success());
+    t.write("repo/src/loans.py", "x = 1\n");
+    t.write("repo/tests/test_loans.py", "x = 1\n");
+    (t, repo, stub)
+}
+
+#[test]
+fn real_terminal_guided_setup_handles_enter_c_n_and_ctrl_c() {
+    // 1. Enter sets up repo, beads and skill.
+    let (_t, repo, stub) = fresh_git_repo("pty-enter");
+    let bd = stub.join("bd");
+    fs::write(&bd, "#!/bin/sh\nmkdir .beads\n").unwrap();
+    fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, signal, shown) =
+        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"\n")]);
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(
+        shown.contains('\u{1b}'),
+        "expected colour in PTY: {shown:?}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(repo.join("DECISIONS.md").is_file(), "{shown}");
+    assert!(repo.join(".git/hooks/pre-commit").is_file(), "{shown}");
+    assert!(repo.join(".beads").is_dir(), "{shown}");
+    assert!(
+        repo.join(".home/.claude/skills/precedent/SKILL.md")
+            .is_file(),
+        "{shown}"
+    );
+
+    // 2. `c` chooses: no beads, yes CI, yes skill.
+    let (_t, repo, stub) = fresh_git_repo("pty-choose");
+    let bd = stub.join("bd");
+    fs::write(&bd, "#!/bin/sh\nmkdir .beads\n").unwrap();
+    fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to leave: ", b"c\n"),
+            ("Track open work with beads? [Y/n] ", b"n\n"),
+            (
+                "Add a GitHub Actions workflow that runs the check? [y/N] ",
+                b"y\n",
+            ),
+            ("Install the skill for Claude Code? [Y/n] ", b"\n"),
+        ],
+    );
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(!repo.join(".beads").exists(), "{shown}");
+    assert!(
+        repo.join(".github/workflows/precedent.yml").is_file(),
+        "{shown}"
+    );
+    assert!(
+        repo.join(".home/.claude/skills/precedent/SKILL.md")
+            .is_file(),
+        "{shown}"
+    );
+
+    // 3. `n` leaves without writing anything.
+    let (_t, repo, stub) = fresh_git_repo("pty-leave");
+    let (code, signal, shown) =
+        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"n\n")]);
+    assert_eq!((code, signal), (Some(0), None), "{shown}");
+    assert!(!repo.join("precedent.toml").exists(), "{shown}");
+    assert!(!repo.join("DECISIONS.md").exists(), "{shown}");
+    assert!(!repo.join(".home/.claude/skills").exists(), "{shown}");
+
+    // 4. Ctrl-C at the prompt ends by signal and writes nothing.
+    let (_t, repo, stub) = fresh_git_repo("pty-ctrlc");
+    let (code, signal, shown) =
+        terminal_interactive(&repo, Some(&stub), &[("n to leave: ", b"\x03")]);
+    assert!(
+        matches!((code, signal), (Some(2 | 130), _) | (_, Some(2))),
+        "unexpected Ctrl-C status ({code:?}, {signal:?}):\n{shown}"
+    );
+    assert!(!repo.join("precedent.toml").exists(), "{shown}");
+    assert!(!repo.join("DECISIONS.md").exists(), "{shown}");
+}
+
+#[test]
+fn ctrl_c_during_slow_brew_in_real_terminal_leaves_repo_whole_and_stops_brew() {
+    let (t, repo, stub) = fresh_git_repo("pty-brew-ctrlc");
+    let pid_file = t.path().join("brew.pid");
+    struct Guard(PathBuf);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            if let Ok(pid) = fs::read_to_string(&self.0) {
+                let pid = pid.trim();
+                if !pid.is_empty() {
+                    let _ = Command::new("/bin/kill")
+                        .args(["-KILL", pid])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status();
+                }
+            }
+        }
+    }
+    let _guard = Guard(pid_file.clone());
+
+    let brew = stub.join("brew");
+    fs::write(
+        &brew,
+        format!(
+            "#!/bin/sh\necho $$ > '{}'\nprintf 'brew-running\\n'\ni=0\nwhile [ \"$i\" -lt 100 ]; do\n  /bin/sleep 0.1\n  i=$((i + 1))\ndone\n",
+            pid_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&brew, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, signal, shown) = terminal_interactive(
+        &repo,
+        Some(&stub),
+        &[
+            ("n to leave: ", b"\n"),
+            ("for all your repos. [Y/n] ", b"\n"),
+            ("brew-running", b"\x03"),
+        ],
+    );
+    assert!(
+        matches!((code, signal), (Some(2 | 130), _) | (_, Some(2))),
+        "unexpected Ctrl-C status ({code:?}, {signal:?}):\n{shown}"
+    );
+    assert!(repo.join("precedent.toml").is_file(), "{shown}");
+    assert!(repo.join("DECISIONS.md").is_file(), "{shown}");
+    assert!(repo.join(".git/hooks/pre-commit").is_file(), "{shown}");
+    assert!(
+        repo.join(".home/.claude/skills/precedent/SKILL.md")
+            .is_file(),
+        "{shown}"
+    );
+    assert!(!repo.join(".beads").exists(), "{shown}");
+
+    let pid = fs::read_to_string(&pid_file).expect("stand-in brew recorded its pid");
+    let pid = pid.trim();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        let alive = Command::new("/bin/kill")
+            .args(["-0", pid])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        if !alive {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("stand-in brew pid {pid} is still running after Ctrl-C");
 }

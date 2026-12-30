@@ -32,6 +32,10 @@ const GROUPS: &[(&str, &[(&str, &str)])] = &[
 ];
 
 pub fn screen() -> String {
+    screen_with_hint(None)
+}
+
+pub fn screen_with_hint(hint: Option<&str>) -> String {
     let width = GROUPS
         .iter()
         .flat_map(|(_, commands)| *commands)
@@ -43,6 +47,9 @@ pub fn screen() -> String {
         paint(HEADING, "precedent"),
         paint(QUIET, env!("CARGO_PKG_VERSION"))
     );
+    if let Some(hint) = hint {
+        out.push_str(&format!("\n{hint}\n"));
+    }
     for (heading, commands) in GROUPS {
         out.push_str(&format!("\n{}\n", paint(HEADING, heading)));
         for (command, what) in *commands {
