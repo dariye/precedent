@@ -22,6 +22,10 @@ We replayed the history of four real projects: 180 times a decision was rewritte
 
 One miss is not many. What makes it worth it is that the link is there already: 67 of 325 work beads in those projects cite a decision, without being asked to. Use differs: from 1 in 22 in one project to 38 in 174 in another.
 
+## Why it waits
+
+On 2026-12-30 we tried this against a simpler way: two sentences in the skill that have the agent search the beads itself with `bd list --desc-contains`. A stand-in played the part of `impact`. In 60 short sessions on a made-up library, a decision changed and one open bead no longer fitted it. With today's skill the agent noticed the bead in 12 of 20 sessions, and with either way in 20 of 20, also among 300 other open beads. So the skill comes first. This RFC is worth taking up again if agents skip the search in real use, or if it misses beads that matter: it reads only descriptions, and doesn't find `§2` in `§§1-3`.
+
 ## Proposal
 
 1. **What it adds.** Under each decision the branch changed, added or removed, `impact` lists the open beads that cite it, after the places. `impact 2` does the same for decision 2:
