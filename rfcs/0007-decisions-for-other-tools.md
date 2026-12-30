@@ -1,6 +1,7 @@
 # RFC 0007: decisions other tools can read and link to
 
-- **Status**: Draft
+- **Status**: Accepted 2026-12-30, by the user
+- **Decision**: §6, §7, §22, §27
 
 **How it fits:** it changes one decision and adds to three. It needs no beads, and RFC 0008 doesn't depend on it.
 

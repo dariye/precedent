@@ -26,14 +26,16 @@ Decided 2026-12-23 as a working name, and made final by the user on 2026-12-26, 
 
 ## 6. File format: **numbered entries, cited as §N**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.1, precedent-8a1, precedent-wkm. It suits rewriting in place (§1), and the user's repos already cite decisions this way. An entry needs a number, a title, a choice and a date. The choice is the bold text in the heading after the colon or em dash. The date is any `YYYY-MM-DD` in the entry, because one of the user's repos never writes "Decided". The reason, refused options and bead link are optional. An RFC is a file named `NNNN-title.md` directly in the `rfcs` folder, and it starts with a bullet-list header. The RFC index is the table in `README.md` there, and the number in a row's first cell may be a link.
+Decided 2026-12-23, and changed by the user 2026-12-30, who accepted RFC 0007. Reasoning: precedent-6vi.1, precedent-8a1, precedent-wkm, RFC 0007. It suits rewriting in place (§1), and the user's repos already cite decisions this way. An entry needs a number, a title, a choice and a date. The choice is the bold text in the heading after the colon or em dash. The date is any `YYYY-MM-DD` in the entry, because one of the user's repos never writes "Decided". The reason, refused options and bead link are optional. An RFC is a file named `NNNN-title.md` directly in the `rfcs` folder, and it starts with a bullet-list header. The RFC index is the table in `README.md` there, and the number in a row's first cell may be a link.
+On 2026-12-30 the user accepted that a number is the decision's address: it is never given to another decision, even after its entry is gone. The cost: nothing checks it, because `check` reads one version of the file and can't see a number that is gone.
 **Refused:** `D-007` entries with status fields, supporting two formats, requiring the word "Decided", counting any bold text in the heading as the choice, and treating every file that starts with four digits as an RFC, because one repo keeps demo files that share RFC numbers.
 
 ## 7. CLI and skill: **facts in the CLI, judgement in the skill**
 
-Decided 2026-12-23, and changed by the user 2026-12-26 and 2026-12-28. Reasoning: precedent-6vi.2, precedent-p8c. The same files always give the same result, so CI can block a merge on it. A pass means the links and records hold up, not that the code follows the decision.
+Decided 2026-12-23, and changed by the user 2026-12-26, 2026-12-28 and 2026-12-30. Reasoning: precedent-6vi.2, precedent-p8c, RFC 0007. The same files always give the same result, so CI can block a merge on it. A pass means the links and records hold up, not that the code follows the decision.
 
 On 2026-12-28 the user settled that there is no command to add a decision, and no `show`. The CLI never adds, changes or removes a decision, and never edits a rule. It can't tell who was allowed to decide, so that stays with the skill and the people using it.
+On 2026-12-30 the user accepted RFC 0007: there is still no `show`, but `entries --json` holds each entry's text, so a program can get it. The cost: an agent can use it as the `show` that was refused, though opening the file is still shorter.
 On 2026-12-27 the user approved with the plan that precedent runs git so that a repo's own git settings can't run a program or fetch anything, because reading a repo shouldn't run what it holds.
 **Refused:** model calls, network access, telemetry, a command that adds a decision, a `show` command, and editing or removing entries or rules from the CLI.
 
@@ -118,10 +120,10 @@ Decided 2026-12-23, and the goal 2026-12-28, when the user chose it. Reasoning: 
 
 Decided 2026-12-23 by the user: "the devx needs to be plain, simple and human." It covers the commands, flags, output, errors, `precedent.toml`, the README and the skill. That means few flags, defaults that work, output a person understands on first read, and errors that say what to do next.
 
-## 22. `status`, `impact` and `coverage`: **they report, and `check` stays the only gate**
+## 22. `status`, `impact`, `coverage` and `entries`: **they report, and `check` stays the only gate**
 
-Decided 2026-12-23 by an agent the user asked to decide overnight, kept by the user 2026-12-26. Reasoning: RFC 0001. A second command that fails on `check`'s errors would be a second gate, so the three only say how many there are and that their list may be incomplete. They do stop when the decisions file can't be read or has an unfinished merge, because an empty list would read as nothing to do. Only `status` takes `--json`, because the skill is its one reader (§21). `check` counts the citations under each path, because a wrong folder that exists would otherwise pass with no sign that nothing was read.
-**Refused:** failing on `check`'s errors, which would make a second gate, `--json` on `impact` and `coverage`, a version number in the JSON, and a warning for a folder with no citations, which would fail a new repo under `--strict`.
+Decided 2026-12-23 by an agent the user asked to decide overnight, kept by the user 2026-12-26, and changed 2026-12-30 by the user, who accepted RFC 0007. Reasoning: RFC 0001, RFC 0007. A second command that fails on `check`'s errors would be a second gate, so `status`, `impact` and `coverage` only say how many there are and that their list may be incomplete. They do stop when the decisions file can't be read or has an unfinished merge, because an empty list would read as nothing to do. `entries` lists the decisions. It reads only `precedent.toml` and the decisions file, so it stays fast in a big repo, and it neither looks for `check`'s errors nor counts them. It too stops when the decisions file can't be read or has an unfinished merge. `status` takes `--json` for the skill (§21). `entries` takes it for tools outside the project, which otherwise read the markdown themselves and have to get right what counts as an entry. Fields are only added to `entries --json`. `check` counts the citations under each path, because a wrong folder that exists would otherwise pass with no sign that nothing was read.
+**Refused:** failing on `check`'s errors, which would make a second gate, `--json` on `impact` and `coverage`, a version number in the JSON, the decisions inside `status --json`, because `status` reads every file and the skill would read every entry at each job, and a warning for a folder with no citations, which would fail a new repo under `--strict`.
 
 ## 23. What `init` writes: **only what is missing, from a guess it prints**
 
@@ -155,6 +157,7 @@ Decided 2026-12-25 by the user, who accepted RFC 0005 and then left releases to 
 
 Decided 2026-12-26 by the user, who asked for "a nice dx like homebrew or claude or antigravity" and chose this from three options. Output has short headings, one thing per line, and what to do next at the end. The words and layout are the same in a terminal, a pipe and CI, so a person and an agent read the same thing. Colour never carries meaning on its own, because it is gone in a pipe and some people can't tell the colours apart. This sits under §21: no questions, and no new flags.
 On 2026-12-27 the user approved with the plan that text from the repo is shown as text, with control characters as escapes and no CI workflow command, and JSON unchanged, because a name or title could otherwise drive a terminal or a build log.
+On 2026-12-30 the user accepted RFC 0007, so `entries --json` is never coloured, as `status --json` isn't.
 **Refused:** colour on the old text, which stays dense, and a separate layout for terminals, which is two versions to keep right.
 
 ## 28. Examples: **the skill asks for them and points builders at them, and a person compares**
