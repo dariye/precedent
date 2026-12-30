@@ -22,11 +22,11 @@ We replayed the history of four real projects: 180 times a decision was rewritte
 
 One miss is not many. What makes it worth it is that the link is there already: 67 of 325 work beads in those projects cite a decision, without being asked to. Use differs: from 1 in 22 in one project to 38 in 174 in another.
 
-## Why it waits
+## What we tried first
 
 On 2026-12-30 we tried this against a simpler way: a line in the skill that has the agent search the beads itself. A stand-in played the part of `impact`. In short sessions on a made-up library, a decision changed and one open bead no longer fitted it. The hardest two cases had 300 other open beads, and in one of them the bead cited a range, outside its description. There, agents noticed the bead in 4 of 8 sessions with today's skill, in 12 of 12 with one line that prints what every open bead cites, and in 20 of 20 with the stand-in. A plainer search, of descriptions only, missed it about as often as not when the citation was a range.
 
-So the skill comes first, because it needs no change to §7 or §14. This RFC is worth taking up again if agents skip the search in real use, or if there are too many open beads to print.
+So the skill gets that line first, because it needs no change to §7 or §14. What this RFC adds is that nobody has to remember it: whoever runs `impact` sees the open beads, whether or not they use the skill, and only those that cite what changed. When it is built, the line in the skill gives way to reading what `impact` lists.
 
 ## Proposal
 
