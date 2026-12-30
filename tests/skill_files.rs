@@ -1213,6 +1213,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "For those that no longer hold, propose new words or closing them, and wait for a yes.",
         "out-of-date beads wait for a yes before being changed or closed",
     ),
+    (
+        "references/decide.md",
+        "A bead for work that rests on a decision says `\u{a7}7`, and the end of `references/setup.md` says how to look for open ones.",
+        "`decide` points to the rule on work beads and how to search open ones",
+    ),
 ];
 
 // `check` can't see a rule go from the skill, so a change to one has to be made here too (§24).
