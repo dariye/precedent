@@ -2,6 +2,7 @@
 
 - **Status**: Accepted 2026-12-30, by the user
 - **Decision**: §7, §11, §14, §24, §27
+- **Built**: 2026-12-30, all of it
 
 **How it fits:** it changes two decisions and adds to three.
 

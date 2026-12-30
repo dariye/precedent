@@ -44,7 +44,7 @@ precedent: the commit was stopped. Fix what is listed above and commit again.
 - Rules go in `PRODUCT.md`. A decision goes in `DECISIONS.md` as `## 1. Loan length: **21 days**`, then a date.
 - `§1` means decision 1. Cite it with the reason: `LOAN_DAYS = 21  # §1: two weeks is too short`. On a Mac, Option+6 types `§` (US or ABC layout).
 - Most code cites nothing. Cite only what someone might undo by mistake.
-- The command never goes online and collects nothing. The same files give the same answer.
+- The command never goes online and collects nothing. For `check`, the same files always give the same answer.
 
 [Thinking in precedent](docs/thinking-in-precedent.md)
 

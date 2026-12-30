@@ -1,6 +1,6 @@
-//! Open work in `impact` (RFC 0008): when `bd` is run, what it sees, when it is refused, and one
-//! trial against the real `bd` when this machine has it. Every literal section sign is written as
-//! an escape so `precedent check` reads only the real citations in comments.
+//! Open work in `impact` (RFC 0008, §7, §9, §11, §14, §27): when `bd` is run, what it sees, when
+//! it is refused, and one trial against the real `bd` when this machine has it. Every fixture
+//! section sign is written as an escape so `precedent check` reads only the real citations here.
 
 mod common;
 
@@ -313,7 +313,7 @@ fn added_gone_with_dotted_citation_two_decisions_second_list_and_single_decision
     let w = repo("shapes");
     add_store(&w);
     // Decision 1 stays as it is (and src/a.py changes so decision 1 goes in the second list).
-    // Decision 2 is removed (cited only via a dotted §2.1 in a bead), and decision 3 is added.
+    // Decision 2 is removed (cited only via a dotted 2.1 citation in a bead), and decision 3 is added.
     w.write(
         "DECISIONS.md",
         log(&[
@@ -1130,7 +1130,7 @@ fn real_bd_reads_only_this_repo_and_never_connects_or_follows_another_store() {
     };
     let git_path = Path::new("git");
 
-    // Set up another project's real beads store with a secret bead citing §2.
+    // Set up another project's real beads store with a secret bead citing decision 2.
     run_tool(&other, git_path, &["init", "-q", "-b", "main"]);
     run_tool(
         &other,

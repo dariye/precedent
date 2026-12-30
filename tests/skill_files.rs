@@ -1190,8 +1190,18 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "SKILL.md",
-        "With beads, read what open ones cite, ranges too: `bd list --limit 0 --json | grep -E '\"(id|title)\"|\u{a7}' | grep -B2 \u{a7}`. Say which no longer hold. Ask before changing one.",
-        "changing a decision checks open beads and asks before changing one",
+        "With beads, read each open bead under `open work`. Say which no longer hold. Ask before changing one.",
+        "changing a decision checks open beads under open work and asks before changing one",
+    ),
+    (
+        "SKILL.md",
+        "If it wasn't read, search as `references/setup.md` says.",
+        "when open work wasn't read the agent falls back to the search in setup.md",
+    ),
+    (
+        "references/setup.md",
+        "`bd list --limit 0 --json | grep -E '\"(id|title)\"|\u{a7}' | grep -B2 \u{a7}`",
+        "setup.md keeps the fallback search command for open beads",
     ),
     (
         "SKILL.md",
