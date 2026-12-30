@@ -193,7 +193,6 @@ When a repo has a beads database, `impact` and `impact 1` also list open beads t
 - `impact` looks for `.beads` beside `precedent.toml`, then at the repo root, then at the main checkout root if you are in a worktree (without git, only beside `precedent.toml`), skipping any folder with no database. A worktree moved by hand needs `git worktree repair` first.
 - Because beads live on this machine and often aren't in git, `impact` can differ between two machines or between your laptop and CI. `check` never reads beads, so it gives the same answer everywhere.
 - When `bd` is missing, fails, takes longer than 10 seconds or prints something that isn't a list, or when beads are kept elsewhere, can't be read safely or have a symlink in the way, `impact` prints `Open work wasn't read: ...` with the reason, prints the rest of the list and still exits with 0.
-- Stopping `impact` with Ctrl-C while `bd` runs can leave two private (`0700`) `precedent-bd-*` folders in your temporary directory, one holding `bd`'s output so far and a link to the database.
 
 ## coverage
 
