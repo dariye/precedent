@@ -1205,6 +1205,11 @@ const RULES: &[(&str, &str, &str)] = &[
     ),
     (
         "references/setup.md",
+        "When it says `bd isn't installed` or `bd couldn't be run`, tell the user that open work wasn't read, and offer to run `brew install beads` (see https://github.com/gastownhall/beads) only when `bd` isn't installed.",
+        "when bd is missing or unrunnable the agent says open work wasn't read and offers install only when missing",
+    ),
+    (
+        "references/setup.md",
         "When `bd` was busy, failed or printed something else than a list, search without asking:",
         "when bd failed, was busy or printed something else the agent searches without asking",
     ),

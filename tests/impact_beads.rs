@@ -1019,7 +1019,10 @@ fn settings_pointing_elsewhere_are_refused_and_benign_embedded_settings_are_read
         ".beads/config.yaml",
         "\u{feff}# db: /other\n# dolt.shared-server: true\ndb: \"\" # empty\ndolt.shared-server: off # comment\ndolt.auto-start: no\ndolt.host: 127.0.0.1\ndolt.port: 3307\ndolt.data-dir: /tmp/other\ndolt.user: bob\ndolt.socket: /tmp/s.sock\ndolt.tls: true\ndolt.team-server: true\ndolt.server-host: 10.0.0.1\ndolt.shared_server: true\nvalidation.metadata.mode: strict\ndolt:\n  mode: embedded\n  port: 3307\n  host: 127.0.0.1\n",
     );
-    w.write(".beads/config.local.yaml", "dolt.shared-server: no\n");
+    w.write(
+        ".beads/config.local.yaml",
+        "dolt.shared-server: no\ndolt.mode: proxied-server\n",
+    );
     w.write(
         ".beads/.env",
         "# BEADS_DIR=/other\nBEADS_DIR=\"\" # comment\nBEADS_DOLT_SERVER_MODE=false\nexport BEADS_DOLT_SHARED_SERVER=0\n",
