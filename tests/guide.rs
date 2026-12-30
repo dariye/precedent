@@ -298,6 +298,31 @@ fn enter_yes_c_n_and_eof_follow_every_choice() {
     let (code, out, _) = run_guide(&w, "c\ny\nn\ny\n", true);
     assert_eq!(code, 0);
     assert!(!out.contains("precedent.yml"), "{out}");
+
+    // `c` choosing beads and CI names `--ci` in the pre-bd stop step (with and without the skill).
+    for (tag, answer, expected_cmd) in [
+        (
+            "c-beads-ci-skill",
+            "c\ny\ny\ny\n",
+            "precedent init --tracker beads --ci and precedent skill install.",
+        ),
+        (
+            "c-beads-ci-noskill",
+            "c\ny\ny\nn\n",
+            "precedent init --tracker beads --ci.",
+        ),
+    ] {
+        let w = new_repo(tag);
+        stub_bd(&w, "mkdir .beads");
+        let (code, out, err) = run_guide(&w, answer, true);
+        assert_eq!((code, err.as_str()), (0, ""), "{tag}: {out}");
+        assert!(
+            out.contains(&format!(
+                "Setting up beads, which takes a few seconds. If you stop it, delete .beads, then run {expected_cmd}"
+            )),
+            "{tag}: {out}"
+        );
+    }
 }
 
 #[test]
@@ -1020,6 +1045,110 @@ fn step_failures_follow_the_plan_and_exit_code_table() {
             out_text.contains("  2. Run precedent skill install.\n"),
             with_skill,
             "{tag}: {out_text}"
+        );
+    }
+
+    // 3e. Hook or workflow failed AND `bd` failed too -> exit 2, Next includes the beads retry
+    // step after `precedent init` (or `precedent init --ci`) and any skill step, and running those
+    // steps after fixing the folder and `bd` restores everything.
+    for (tag, with_skill, unfinished, fail_workflow) in [
+        ("fail-hook-bd-noskill", false, false, false),
+        ("fail-hook-bd-skill", true, false, false),
+        ("fail-hook-bd-unfinished", true, true, false),
+        ("fail-ci-bd-skill", true, false, true),
+    ] {
+        let w = new_repo(tag);
+        let bd_body = if unfinished {
+            "mkdir .beads\necho 'Error: disk full' >&2\nexit 1"
+        } else {
+            "echo 'Error: corrupt store' >&2\nexit 1"
+        };
+        stub_bd(&w, bd_body);
+        if !with_skill {
+            fs::remove_dir_all(w.root.join("home/.claude")).unwrap();
+        }
+        let locked = if fail_workflow {
+            let gh = w.repo().join(".github");
+            fs::create_dir_all(&gh).unwrap();
+            fs::set_permissions(&gh, fs::Permissions::from_mode(0o555)).unwrap();
+            gh
+        } else {
+            let hooks = w.repo().join(".git/hooks");
+            fs::create_dir_all(&hooks).unwrap();
+            fs::write(hooks.join("pre-commit"), "#!/bin/sh\n").unwrap();
+            fs::set_permissions(&hooks, fs::Permissions::from_mode(0o555)).unwrap();
+            hooks
+        };
+        let input = if fail_workflow { "c\ny\ny\ny\n" } else { "\n" };
+        let (code, out_text, err_text) = run_guide(&w, input, true);
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(code, 2, "{tag}: {out_text}\n{err_text}");
+        assert!(
+            err_text.contains("Beads wasn't set up."),
+            "{tag}: {err_text}"
+        );
+        assert!(
+            !err_text.contains("Everything else was."),
+            "{tag}: {err_text}"
+        );
+        assert!(
+            !out_text.contains("precedent is set up"),
+            "{tag}: {out_text}"
+        );
+        let expected_init = if fail_workflow {
+            "precedent init --ci"
+        } else {
+            "precedent init"
+        };
+        let expected_bd = if unfinished {
+            "Delete .beads, then run precedent init --tracker beads."
+        } else {
+            "Run precedent init --tracker beads to try again."
+        };
+        let expected_next = if with_skill {
+            format!(
+                "\nNext\n  1. Fix that, then run {expected_init}. It adds what is missing.\n  2. Run precedent skill install.\n  3. {expected_bd}\n"
+            )
+        } else {
+            format!(
+                "\nNext\n  1. Fix that, then run {expected_init}. It adds what is missing.\n  2. {expected_bd}\n"
+            )
+        };
+        assert!(
+            out_text.contains(&expected_next),
+            "{tag} missing expected Next:\n{expected_next}\nin:\n{out_text}"
+        );
+
+        // Following the printed steps restores the hook/workflow, the skill and beads.
+        stub_bd(&w, "mkdir .beads");
+        if unfinished {
+            fs::remove_dir_all(w.repo().join(".beads")).unwrap();
+        }
+        let init_args: &[&str] = if fail_workflow {
+            &["init", "--ci"]
+        } else {
+            &["init"]
+        };
+        let ran = w.precedent_in(&w.repo(), init_args);
+        assert_eq!(ran.code, 0, "{tag}: {}", ran.both());
+        if with_skill {
+            let ran = w.precedent_in(&w.repo(), &["skill", "install"]);
+            assert_eq!(ran.code, 0, "{tag}: {}", ran.both());
+        }
+        let ran = w.precedent_in(&w.repo(), &["init", "--tracker", "beads"]);
+        assert_eq!(ran.code, 0, "{tag}: {}", ran.both());
+        assert!(w.has(".git/hooks/pre-commit") && w.has(".beads"), "{tag}");
+        assert_eq!(
+            w.has(".github/workflows/precedent.yml"),
+            fail_workflow,
+            "{tag}"
+        );
+        assert_eq!(
+            w.root
+                .join("home/.claude/skills/precedent/SKILL.md")
+                .is_file(),
+            with_skill,
+            "{tag}"
         );
     }
 

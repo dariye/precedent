@@ -338,6 +338,7 @@ pub(crate) fn say_beads(said: &mut Said, beads: Option<&Beads>, asked: bool, wro
                 format!("{why}\nBeads wasn't set up.{rest}")
             };
             said.fail(1, message);
+            said.bd_failed = true;
             said.bd_unfinished = *unfinished;
             if *unfinished {
                 said.fail(

@@ -246,7 +246,7 @@ With the skill, you can name a guide for one goal. Before that goal counts as re
 | `2` | Setup couldn't write, the repo or skill changed while waiting, three answers weren't understood or skill install failed. |
 | `2` | No terminal (`TERM=dumb`, `CI` set or piped), repo is already set up or you aren't at a git repo root. |
 
-Ctrl-C during `precedent`'s questions or while `brew` runs ends the process by signal (shown as 130 in a shell).
+Ctrl-C during `precedent`'s questions or while `bd` or `brew` runs ends the process by signal (shown as 130 in a shell).
 
 ### Other commands
 

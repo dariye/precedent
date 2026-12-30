@@ -27,6 +27,7 @@ pub struct Said {
     pub toml_written: bool,
     pub new_workflow: bool,
     pub decisions_path: String,
+    pub bd_failed: bool,
     pub bd_unfinished: bool,
     pub unchanged: bool,
     pub err: String,

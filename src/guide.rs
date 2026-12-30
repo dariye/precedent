@@ -369,15 +369,20 @@ fn non_terminal_footer() -> String {
     )
 }
 
-fn say_starting_bd(sink: &mut dyn Sink, also_skill: bool) {
+fn say_starting_bd(sink: &mut dyn Sink, also_ci: bool, also_skill: bool) {
+    let init = if also_ci {
+        "precedent init --tracker beads --ci"
+    } else {
+        "precedent init --tracker beads"
+    };
     let commands = if also_skill {
         format!(
             "{} and {}",
-            paint(COMMAND, "precedent init --tracker beads"),
+            paint(COMMAND, init),
             paint(COMMAND, "precedent skill install")
         )
     } else {
-        paint(COMMAND, "precedent init --tracker beads")
+        paint(COMMAND, init)
     };
     let _ = sink.out(&format!(
         "\nSetting up beads, which takes a few seconds. If you stop it, delete .beads, then run {commands}.\n"
@@ -712,7 +717,7 @@ fn guide(
 
     let mut said = Said::default();
     init::apply_with(root, second_plan, tracker, want_ci, &mut said, &mut || {
-        say_starting_bd(sink, want_skill);
+        say_starting_bd(sink, want_ci, want_skill);
     });
     if said.code == 2 {
         prepare_guide_report(&mut said);
@@ -744,6 +749,8 @@ fn guide(
             }
             if want_brew {
                 steps.push(brew_fix());
+            } else if said.bd_failed {
+                steps.push(bd_fix(said.bd_unfinished));
             }
             let _ = sink.out(&render_next_only(&steps));
         }
@@ -881,7 +888,7 @@ fn guide(
             Outcome::Code(said.code)
         }
         BeadsLook::Ready { bd } => {
-            say_starting_bd(sink, false);
+            say_starting_bd(sink, false, false);
             let outcome = beads::run(root, &bd);
             let mut after = Said::default();
             init::say_beads(&mut after, Some(&outcome), true, true);

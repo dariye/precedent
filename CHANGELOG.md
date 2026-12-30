@@ -2,7 +2,7 @@
 
 ## 0.3.0
 
-Released 2026-12-30.
+Released 2026-12-31.
 
 - On a repo's first setup, `precedent init` now sets up beads by default when `bd` is installed, so `precedent impact` can list open work right away. `--tracker none` leaves beads out, `--tracker beads` (or `--beads`) asks for it and a later `precedent init` with no flag changes nothing more. `bd` is stopped after 30 seconds; if it fails on a plain `precedent init`, a note says so and the exit code stays 0.
 - Plain `precedent` in a terminal at the top of a git repo with no `precedent.toml` now shows what setup will add and offers guided setup (`Enter` to set up, `c` to choose, `n` to cancel). It runs `precedent init` and, when `~/.claude` exists with no precedent skill yet, `precedent skill install`. Without a terminal it prints the plan and direct commands, writes nothing and exits with 2.
