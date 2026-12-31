@@ -452,8 +452,9 @@ fn the_crate_is_built_apart_from_the_token_that_publishes_it() {
     );
 }
 
-// Only `publish` runs in the `release` environment, which GitHub limits to `main` and crates.io
-// checks on the identity token. `verify` compiles dependencies and gets no environment.
+// Only `publish` runs in the `release` environment, which GitHub limits to `main`, and which
+// crates.io checks on the identity token once its trusted publisher names `release` too. `verify`
+// compiles dependencies and gets no environment.
 #[test]
 fn only_the_publish_job_uses_the_release_environment() {
     let workflow = repo_file(".github/workflows/publish-crates.yml");
@@ -511,9 +512,8 @@ fn the_two_check_workflows_have_distinct_job_names() {
             l.starts_with("    ")
                 && !l.starts_with("     ")
                 && !l.trim_start().starts_with('#')
-                && l.trim_start()
-                    .trim_start_matches(['"', '\''])
-                    .starts_with("name:")
+                && l.split_once(':')
+                    .is_some_and(|(key, _)| key.trim().trim_matches(['"', '\'']) == "name")
         });
         assert!(!overrides_name, "{file} overrides its job name:\n{body}");
     }
