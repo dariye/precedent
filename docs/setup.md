@@ -284,7 +284,7 @@ jobs:
           fetch-depth: 0
       - name: Install precedent
         run: |
-          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.3.0/precedent-installer.sh | sh
+          curl --proto '=https' --tlsv1.2 -LsSf https://github.com/dariye/precedent/releases/download/v0.3.1/precedent-installer.sh | sh
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: List what to reread
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -333,4 +333,4 @@ To undo setup, delete `precedent.toml` and remove the block marked `precedent` f
 
 ## Pin the version
 
-With [mise](https://mise.jdx.dev), run `mise use github:dariye/precedent@0.3.0` to pin the version in `mise.toml`. Keep mise active in the shell where you commit so the hook finds `precedent`.
+With [mise](https://mise.jdx.dev), run `mise use github:dariye/precedent@0.3.1` to pin the version in `mise.toml`. Keep mise active in the shell where you commit so the hook finds `precedent`.
