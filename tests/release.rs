@@ -451,3 +451,70 @@ fn the_crate_is_built_apart_from_the_token_that_publishes_it() {
         "{publish}"
     );
 }
+
+// Only `publish` runs in the `release` environment, which GitHub limits to `main`, and which
+// crates.io checks on the identity token once its trusted publisher names `release` too. `verify`
+// compiles dependencies and gets no environment.
+#[test]
+fn only_the_publish_job_uses_the_release_environment() {
+    let workflow = repo_file(".github/workflows/publish-crates.yml");
+    let has_env_key = |line: &str| {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('#') {
+            return false;
+        }
+        let Some((key, _)) = trimmed.split_once(':') else {
+            return false;
+        };
+        key.trim().trim_matches(['"', '\'']) == "environment"
+    };
+    let before_jobs = workflow.split("\njobs:\n").next().unwrap();
+    assert!(
+        !before_jobs.lines().any(has_env_key),
+        "workflow header must name no environment:\n{before_jobs}"
+    );
+
+    let found = jobs(&workflow);
+    let names: Vec<&str> = found.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["verify", "publish"]);
+
+    let (_, verify) = &found[0];
+    assert!(
+        !verify.lines().any(has_env_key),
+        "verify must name no environment:\n{verify}"
+    );
+
+    let (_, publish) = &found[1];
+    let env_lines: Vec<&str> = publish.lines().filter(|l| has_env_key(l)).collect();
+    assert_eq!(env_lines, ["    environment: release"], "{publish}");
+    let after_env = publish
+        .lines()
+        .skip_while(|l| *l != "    environment: release")
+        .nth(1)
+        .unwrap_or("");
+    assert!(
+        !after_env.starts_with("     "),
+        "environment must be a plain name:\n{publish}"
+    );
+}
+
+// Branch rules tell the two check workflows apart by their job names, and `precedent.yml` uses
+// the name `init --ci` writes (§23).
+#[test]
+fn the_two_check_workflows_have_distinct_job_names() {
+    for (file, expected) in [("ci.yml", "ci"), ("precedent.yml", "precedent")] {
+        let text = repo_file(&format!(".github/workflows/{file}"));
+        let found = jobs(&text);
+        let names: Vec<&str> = found.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, [expected], "{file}");
+        let (_, body) = &found[0];
+        let overrides_name = body.lines().any(|l| {
+            l.starts_with("    ")
+                && !l.starts_with("     ")
+                && !l.trim_start().starts_with('#')
+                && l.split_once(':')
+                    .is_some_and(|(key, _)| key.trim().trim_matches(['"', '\'']) == "name")
+        });
+        assert!(!overrides_name, "{file} overrides its job name:\n{body}");
+    }
+}
