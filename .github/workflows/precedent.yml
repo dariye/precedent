@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  precedent:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
