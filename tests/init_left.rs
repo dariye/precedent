@@ -612,3 +612,71 @@ fn a_subfolder_with_no_hook_says_how_to_make_one() {
     );
     assert!(!w.has(".git/hooks/pre-commit"), "{}", ran.both());
 }
+
+#[test]
+fn a_subfolders_block_stops_failing_commits_and_keeps_later_lines_at_the_repo_top() {
+    for (i, folder) in ["sub", "tool's \"own\" $HOME folder"]
+        .into_iter()
+        .enumerate()
+    {
+        let w = World::new(&format!("sub-cwd-{i}"));
+        w.git_init();
+        w.write(&format!("{folder}/DECISIONS.md"), DECISIONS);
+        w.write(&format!("{folder}/src/a.py"), "x = 1\n");
+        let hook = w.repo().join(".git/hooks/pre-commit");
+        write_hook(&hook, "#!/bin/sh -eu\npwd >> hook-cwd\n");
+        let cwd = w.repo().join(folder);
+        let ran = w.precedent_in(&cwd, &["init"]);
+        assert_eq!(ran.code, 0, "{}", ran.both());
+        let block = pasted(&ran);
+        assert!(
+            block.contains("&& precedent check) >/dev/null 2>&1; then\n"),
+            "{block}"
+        );
+        write_hook(&hook, format!("#!/bin/sh -eu\n{block}pwd >> hook-cwd\n"));
+
+        let commit = || {
+            w.git(&["add", "-A"]);
+            w.run_in(
+                &w.repo(),
+                "git",
+                &["commit", "-q", "--allow-empty", "-m", "change"],
+            )
+        };
+
+        // A passing check leaves the shell in the repo's top folder for later lines in the hook.
+        let clean = commit();
+        assert_eq!(clean.code, 0, "{}", clean.both());
+        assert!(!w.has(&format!("{folder}/hook-cwd")));
+        assert_eq!(
+            w.read("hook-cwd").trim_end(),
+            w.repo().display().to_string()
+        );
+
+        // A failing check in the subfolder stops the commit, prints the stopped line, and runs
+        // nothing after the block.
+        w.write(&format!("{folder}/src/bad.py"), format!("# See §{}\n", 99));
+        let stopped = commit();
+        assert_ne!(stopped.code, 0, "{}", stopped.both());
+        assert!(
+            stopped.err.contains("src/bad.py:1: error:"),
+            "{}",
+            stopped.both()
+        );
+        assert!(
+            stopped.err.contains("precedent: the commit was stopped."),
+            "{}",
+            stopped.both()
+        );
+        assert_eq!(
+            w.git(&["rev-list", "--count", "HEAD"]).out.trim(),
+            "1",
+            "failing subfolder check must not create a commit"
+        );
+        assert_eq!(
+            w.read("hook-cwd").lines().count(),
+            1,
+            "later hook lines must not run when the subfolder check fails"
+        );
+    }
+}

@@ -76,6 +76,7 @@ _The rules for precedent. A line marked **Proposed** isn't a rule yet: it waits 
 - A hooks folder that ends in `.husky/_` is husky's, even when husky's files are gone. When a repo has a `.husky` folder that git doesn't take its hooks from yet, `init` says the hook it added to will stop running once husky is set up (§23).
 - A hook that isn't executable gets the block and keeps its mode, and `init` says git won't run it (§23).
 - `init` says a hook already runs `precedent check` only when the whole block is there and nothing but comments, blank lines and other precedent blocks comes before it. Otherwise it says the block may not run (§23).
+- A hook that holds the earlier block `init` wrote, for the top of a repo or for a folder inside one, counts as having the block and is left alone (§23).
 - When `precedent.toml` is already there, `init` detects no layout and writes no decisions file (§23).
 - `init` runs `bd` only in the main checkout of a git repo, with usage reporting off, stops it when it takes longer than 30 seconds, and never changes the user's own `bd` settings (§14, §23).
 - Inside git's own folder or a bare repo, `init` writes nothing. In a worktree of a bare repo, `init --tracker beads` says there is no main checkout and leaves beads alone (§23).

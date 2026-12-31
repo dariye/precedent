@@ -4,7 +4,7 @@ use crate::config::Listed;
 use crate::records;
 use crate::repo::{self, Repo, RfcFolder};
 use crate::report::{self, count};
-use crate::style::{BAD, COMMAND, GOOD, HEADING, WARNING, WIDEST, paint, visible};
+use crate::style::{BAD, COMMAND, GOOD, HEADING, PLAIN, WARNING, WIDEST, numbers, paint, visible};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -145,9 +145,8 @@ fn table(rfcs: &[Rfc]) -> Vec<String> {
     rows.iter()
         .map(|[number, status, decisions, title, built]| {
             let [a, b, c, d] = widths;
-            format!("{number:a$}  {status:b$}  {decisions:c$}  {title:d$}  {built}")
-                .trim_end()
-                .to_string()
+            let row = format!("{number:a$}  {status:b$}  {decisions:c$}  {title:d$}  {built}");
+            numbers(PLAIN, row.trim_end())
         })
         .collect()
 }

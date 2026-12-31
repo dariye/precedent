@@ -3,7 +3,7 @@
 use crate::citations::Cited;
 use crate::repo::Kind;
 use crate::report::{self, Numbered};
-use crate::style::{HEADING, WIDEST, paint, visible};
+use crate::style::{HEADING, PLAIN, WIDEST, numbers, paint, visible};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -26,7 +26,8 @@ fn section(out: &mut Vec<String>, width: usize, heading: &str, lines: Vec<(&str,
     }
     out.push(paint(HEADING, heading));
     for (number, text) in lines {
-        out.push(format!("  §{number:width$}  {}", visible(&text)));
+        let row = format!("  §{number:width$}  {}", visible(&text));
+        out.push(numbers(PLAIN, &row));
     }
 }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- In a terminal, `§` numbers now have a colour of their own across `check`, `impact`, `entries`, `coverage` and `status`, and a commit stopped by the `pre-commit` hook `precedent init` writes shows the same colours as `precedent check`. Hooks with the block from earlier releases are recognised and left alone.
+
 ## 0.3.0
 
 Released 2026-12-31.
