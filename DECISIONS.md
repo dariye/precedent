@@ -18,10 +18,7 @@ Decided 2026-12-23. Reasoning: precedent-3j6. It has to work on the user's own r
 
 ## 4. Scope: **all of it, one decision at a time**
 
-Decided 2026-12-23, and changed by the user 2026-12-28. Reasoning: precedent-996.
-
-- The whole first plan gets built, and later work follows the goal in `PRODUCT.md` (§20). An agent removed `docs/build-plan.md` from the repo on 2026-12-26 from an outline shown to the user, and the user kept that the same day; git keeps the file.
-- The user, or someone they asked to decide (§26; approved 2026-12-28; An agent added the reason: §26 already lets a guide settle questions), settles each open decision one at a time and in order, and the work runs through Paseo.
+Decided 2026-12-23, and changed by the user 2026-12-28. Reasoning: precedent-996. The whole first plan gets built, and later work follows the goal in `PRODUCT.md` (§20). An agent removed `docs/build-plan.md` on 2026-12-26 from an outline shown to the user, and the user kept that the same day. Git still keeps the file. The user settles each open decision one at a time and in order, and the work runs through Paseo. Approved 2026-12-28: someone they asked to decide may settle one too (§26). An agent added the reason: §26 already lets a guide settle questions.
 
 ## 5. Name: **precedent**
 
@@ -308,13 +305,9 @@ Decided 2026-12-23, and changed by the user 2026-12-30 (RFC 0008, RFC 0009). Rea
 
 ## 15. GitHub remote: **private until the first release, then public**
 
-Decided 2026-12-23. Reasoning: precedent-6vi.10.
+Decided 2026-12-23. Reasoning: precedent-6vi.10. The repo stayed private before 0.1.0 because draft PRs and CI need a remote while nobody else needs to see an unfinished tool. It went public with 0.1.0 on 2026-12-26 as a new repo taking the original name, with every commit in a cleaned copy, while the first repo was renamed and kept private. The user settled that on 2026-12-26 because old commits held a personal email address and private project names. Commits here use a GitHub no-reply address, because a public repo shows the author's email in every commit.
 
-- The repo stayed private until 0.1.0 because draft PRs and CI need a remote while nobody else needs to see an unfinished tool.
-- It went public with 0.1.0 on 2026-12-26 as a new repo taking the original name, with every commit in a cleaned copy, while the first repo was renamed and kept private (settled 2026-12-26), because old commits held a personal email address and private project names.
-- Commits here use a GitHub no-reply address, because a public repo shows the author's email in every commit.
-
-**Refused:** public from the start; staying local; opening the first repo as it is; starting the public one from a single commit, which would lose the trail (§20).
+**Refused:** public from the start, staying local, opening the first repo as it is, and starting the public one from a single commit, which would lose the trail (§20).
 
 ## 16. Where it fits: **it checks a product constitution**
 
@@ -323,12 +316,23 @@ Decided 2026-12-23. Reasoning: precedent-6vi.11. A product constitution is the r
 
 ## 17. Sharing: **MIT or Apache-2.0, released with `dist`**
 
-Decided 2026-12-23, and changed by the user 2026-12-27 (who wants only precedent's own name here). Reasoning: precedent-6vi.12, precedent-7xe.
+Decided 2026-12-23, and changed by the user 2026-12-27, who wants only precedent's own name here. Reasoning: precedent-6vi.12, precedent-7xe.
 
-- **Releases and installs:** `dist` covers easy installs with the least to maintain: it builds Mac and Linux binaries, the install script and the Homebrew formula (with the Homebrew tap created for the first public release), and mise installs from the same GitHub release. Each release also goes to crates.io for Rust users. The skill is called `precedent`, with no short aliases.
-- **Naming exception:** The install address and links to precedent's own pages are the only places precedent names a user, because an install address must hold the GitHub owner's name and is hard to change once people install from it. An agent wrote down the install-address exception on 2026-12-26 after the user merged the addresses, and the user kept it the same day. On 2026-12-28 the user approved the plan for 0.1.5 where `init` prints full addresses of precedent's own pages; An agent added the detail: the exception was widened to cover those links to fit the plan. An agent added the reason: the links lead to the same repo as the install address, which already holds the name.
+**Releases and installs**
+- `dist` covers easy installs with the least to maintain. It builds Mac and Linux binaries, the install script and the Homebrew formula (with the Homebrew tap created for the first public release), and mise installs from the same GitHub release.
+- Each release also goes to crates.io, for people who already use Rust.
+- The skill is called `precedent`, with no short aliases.
 
-**Refused:** a release workflow written by hand; crates.io as the only way to install; short aliases for the skill. An agent added the detail: the agent also passed over moving the repo to an organisation to keep the name out.
+**Naming exception**
+- The install address and links to precedent's own pages are the only places precedent names a user. An install address must hold the GitHub owner's name, and it is hard to change once people have installed from it.
+- An agent wrote down the install-address exception on 2026-12-26 after the user had merged the addresses, and the user kept it the same day.
+- Approved with the plan for 0.1.5 on 2026-12-28: `init` prints full addresses of precedent's own pages. An agent added the detail: the exception was widened to cover those links to fit the plan. An agent added the reason: the links lead to the same repo as the install address, which already holds the name.
+
+**Refused**
+- A release workflow written by hand.
+- crates.io as the only way to install.
+- Short aliases for the skill.
+- An agent added the detail: the agent also passed over moving the repo to an organisation to keep the name out.
 
 ## 18. Finding text: **says where it is and how to fix it**
 
@@ -343,8 +347,14 @@ Decided 2026-12-23. Reasoning: precedent-mup. The problem is the one big organis
 
 Decided 2026-12-23, and the current goal chosen by the user 2026-12-28. Reasoning: precedent-mup, precedent-atf.
 
-- **Current goal:** precedent is easy to live with every day: agents record decisions as they work, and real use shows it. The `Done when:` line in `PRODUCT.md` says what shows the goal is reached. CI is in neither the goal nor `Done when:` (approved 2026-12-28), because it is optional and some projects run only locally. (The first goal was 0.1, a first public release a stranger can trust, shipped 2026-12-26.)
-- **Decision trail and examples:** How we got here matters as much as getting here, so every decision records what was chosen, why and what was refused. The skill asks for the trail, and `check` stays quiet when it's missing (§6). Every rule `check` enforces has an example that fails without its check (agreed 2026-12-26: required only for rules `check` enforces, because human-process rules have no command to check them).
+**Current goal**
+- precedent is easy to live with every day: agents record decisions as they work, and real use shows it. The `Done when:` line in `PRODUCT.md` says what shows the goal is reached.
+- Approved 2026-12-28: CI is in neither the goal nor `Done when:`, because it is optional and some projects run only locally.
+- The first goal was 0.1, a first public release a stranger can trust, shipped 2026-12-26.
+
+**Decision trail and examples**
+- How we got here matters as much as getting here, so every decision records what was chosen, why and what was refused. The skill asks for the trail, and `check` stays quiet when it's missing (§6).
+- Agreed 2026-12-26: every rule `check` enforces has an example that fails without its check. Examples are required only for those rules, because human-process rules have no command to check them.
 
 **Refused:** a `check` warning for a decision with no reason.
 
@@ -356,12 +366,28 @@ Decided 2026-12-23 by the user: "the devx needs to be plain, simple and human." 
 
 Decided 2026-12-23 by an agent the user asked to decide overnight, kept by the user 2026-12-26, and changed by the user 2026-12-30 (RFC 0007). Reasoning: RFC 0001, RFC 0007.
 
-- **Reporting without gating:** Failing on `check`'s errors in another command would create a second gate, so `status`, `impact` and `coverage` only report how many errors exist and note that their list may be incomplete. They stop when the decisions file can't be read or has an unfinished merge, because an empty list would read as nothing to do.
-- **`entries` (RFC 0007, 2026-12-30):** Lists the decisions by reading only `precedent.toml` and the decisions file, so it stays fast in big repos. It neither looks for nor counts `check`'s errors, and stops only when the decisions file can't be read or has an unfinished merge.
-- **JSON output:** `status --json` serves the skill (§21). `entries --json` serves external tools so they don't have to parse markdown themselves. Fields are only added to `entries --json`. Its `date` field is the first date in the entry, as `check` reads it (approved with the plan 2026-12-30: many entries hold several dates, and tools wanting the last change have the text and git).
-- **`check` path counts:** `check` counts citations under each path so an existing wrong folder doesn't pass with no sign that nothing was read.
+**Reporting without gating**
+- Failing on `check`'s errors in another command would create a second gate. `status`, `impact` and `coverage` only report how many errors exist and note that their list may be incomplete.
+- They do stop when the decisions file can't be read or has an unfinished merge, because an empty list would read as nothing to do.
 
-**Refused:** failing on `check`'s errors, which would make a second gate; `--json` on `impact` and `coverage`; a version number in the JSON; the decisions inside `status --json`, because `status` reads every file and the skill would read every entry at each job; a warning for a folder with no citations, which would fail a new repo under `--strict`.
+**`entries` (2026-12-30, RFC 0007)**
+- `entries` lists the decisions by reading only `precedent.toml` and the decisions file, so it stays fast in a big repo.
+- It neither looks for nor counts `check`'s errors, and stops only when the decisions file can't be read or has an unfinished merge.
+
+**JSON output**
+- `status --json` serves the skill (§21).
+- `entries --json` serves external tools, which otherwise have to parse the markdown themselves and get right what counts as an entry. Fields are only added to `entries --json`.
+- Approved with the plan 2026-12-30: `date` in `entries --json` is the first date in the entry, as `check` reads it. Many entries hold several dates, and a tool wanting the last change has the text and git.
+
+**`check` path counts**
+- `check` counts the citations under each path. Otherwise an existing wrong folder would pass with no sign that nothing was read.
+
+**Refused**
+- Failing on `check`'s errors, which would make a second gate.
+- `--json` on `impact` and `coverage`.
+- A version number in the JSON.
+- Putting the decisions inside `status --json`, because `status` reads every file and the skill would read every entry at each job.
+- A warning for a folder with no citations, which would fail a new repo under `--strict`.
 
 ## 23. What `init` writes: **only what is missing, from a guess it prints**
 
@@ -537,23 +563,61 @@ Decided 2026-12-25 by the user: "it is important that we let the code carry curr
 
 Decided 2026-12-25 by the user (RFC 0005, leaving releases to each project's own docs, §24), and changed by the user 2026-12-28.
 
-- **Guide and goal:** The rules file names the goal and the guide, so agents can build a system towards a goal (such as v0) without waiting for the user at every question or losing what was decided. A guide's entry says `by the guide`, written only for a choice someone could reasonably have made the other way. A guide may hand over to a builder while the only open questions wait for the user, provided the hand-over page lists them and says the product isn't fully ready (agreed 2026-12-26, because otherwise work stops whenever the user is away).
-- **Four things always for the user:** Changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo. Exception: something public, such as a release, that the project's own docs let agents do (§24). A builder stops for these four things and asks the user (approved with the plan 2026-12-28; An agent added the reason: they always go to the user, whoever finds them). A builder also stops for an uncovered choice the user would want a say in, asking the guide or the user when there is none.
-- **Agents asked to decide (settled 2026-12-28):** Being asked to decide isn't being the guide: the agent settles open questions and marks each entry `by an agent the user asked to decide`. When the user's words cover a whole goal, it offers the guide line once and writes it only on a yes (An agent added the reason: the old wording, never name yourself, forbade what the user may ask for, since they may name the agent). An asked agent may also accept an RFC it didn't draft, unless it touches one of the four things that always go to the user, recording who accepted it in the RFC's Status (An agent added the reason: these agents already settle single decisions on the same terms, and such an RFC wasn't shown to the user).
-- **User look before the goal counts as reached:** A guide's or asked agent's decision holds as soon as it is written (cost: work may be built on a decision the user then changes), and the user looks through all of them before the goal counts as reached. That look covers (settled and approved with the plan 2026-12-28): every unkept entry saying `by the guide` or `by an agent the user asked to decide` (An agent added the reason: otherwise decisions made in the user's place go unseen when they pass on the guide line); every unkept RFC accepted by the guide or an asked agent (An agent added the reason: the look needs to know what was kept); and every unkept `An agent added the reason:` (§24) or `An agent added the detail:` (An agent added the detail). Once kept, an entry or RFC says `kept by the user` and the date and counts as the user's; a kept reason reads `An agent added the reason, kept by the user <date>:` and a kept detail reads `An agent added the detail, kept by the user <date>:` (An agent added the detail).
+**Guide and goal**
+- The rules file names the goal and the guide. Agents can then build a whole system towards a goal, such as v0, without waiting for the user at every question or losing what was decided.
+- A guide's entry says `by the guide`. It writes one only for a choice someone could reasonably have made the other way.
+- Agreed 2026-12-26: a guide may hand over to a builder while the only open questions wait for the user, as long as the hand-over page lists them and says the product isn't fully ready. Otherwise work stops whenever the user is away.
 
-**Refused:** an agent recording itself as guide without a yes; a guide with no limits or no end; holding work until the user confirms each decision; a roadmap file; a check in the CLI for who decided.
+**Four things always for the user**
+- Always the user's: changing the goal, reversing a decision the user made, changing who may decide, and anything public, costly or hard to undo.
+- Exception: something public, such as a release, that the project's own docs let agents do (§24).
+- Approved with the plan 2026-12-28: a builder stops for these four things and asks the user. An agent added the reason: they always go to the user, whoever finds them.
+- A builder also stops for a choice the user would want a say in that nothing covers, and asks the guide, or the user when there is none.
+
+**Agents asked to decide (settled 2026-12-28)**
+- Being asked to decide isn't being the guide. The agent settles the open questions and marks each entry `by an agent the user asked to decide`.
+- When the user's words cover a whole goal, it offers the guide line once and writes it only on a yes. An agent added the reason: the old wording, never name yourself, forbade what the user may ask for, since they may name the agent.
+- An agent asked to decide may also accept an RFC it didn't draft, unless it touches one of the four things that always go to the user. The RFC's Status says who accepted it. An agent added the reason: these agents already settle single decisions on the same terms, and such an RFC wasn't shown to the user.
+
+**User look before the goal counts as reached**
+- A guide's or asked agent's decision holds as soon as it is written, and the user looks through all of them before the goal counts as reached. Cost: work may be built on a decision the user then changes.
+- Settled 2026-12-28: the look covers every unkept entry saying `by the guide` or `by an agent the user asked to decide`. An agent added the reason: otherwise something decided in the user's place goes unseen when they pass on the guide line.
+- Approved with the plan 2026-12-28: the look also covers every unkept RFC accepted by the guide or an asked agent. Once kept, an entry or RFC says `kept by the user` and the date, and counts as theirs. An agent added the reason: the look needs to know what was kept.
+- Settled and approved with the plan 2026-12-28: an agent's reason may stand in a user entry when marked `An agent added the reason:`, and the look lists each one until kept (§24). A kept reason reads `An agent added the reason, kept by the user <date>:`.
+- An agent added the detail: the look lists each `An agent added the detail:` too, and a kept one reads `An agent added the detail, kept by the user <date>:`.
+
+**Refused**
+- An agent recording itself as guide without a yes.
+- A guide with no limits or no end.
+- Holding work until the user confirms each decision.
+- A roadmap file.
+- A check in the CLI for who decided.
+
 **No test:** it is about who may decide, and the CLI can't tell. `tests/skill_files.rs` keeps the skill's sentences on it.
 
 ## 27. How the CLI looks: **one layout, colour only in a terminal, and questions only in plain `precedent`**
 
 Decided 2026-12-26 by the user, who asked for "a nice dx like homebrew or claude or antigravity" and chose this from three options, and changed by the user 2026-12-30. Reasoning: RFC 0007, RFC 0008, RFC 0009.
 
-- **Layout and colour:** Sits under §21 and adds no flags. Output has short headings, one thing per line, and what to do next at the end. Words and layout are the same in a terminal, a pipe and CI (except where plain `precedent` offers setup), so a person and an agent read the same thing. Colour is used only in a terminal and never carries meaning on its own, because it is gone in a pipe and some people can't tell colours apart. `status --json` and `entries --json` (RFC 0007, 2026-12-30) are never coloured.
-- **Safe text display:** Text from the repo (approved with the plan 2026-12-27) and from beads and `bd` (RFC 0008, 2026-12-30) is shown as text, with control characters escaped and no CI workflow commands, while JSON stays unchanged, because a name or title could otherwise drive a terminal or a build log.
-- **Terminal questions (RFC 0009, 2026-12-30):** Plain `precedent` asks questions, and only in a terminal (§23). There, the question replaces the command list, and output and exit code follow the answer; the rest is the same everywhere. Cost: an agent with a terminal counts as a person and waits at the question until its own time limit.
+**Layout and colour**
+- This sits under §21 and adds no flags. Output has short headings, one thing per line, and what to do next at the end.
+- Words and layout are the same in a terminal, a pipe and CI, except where plain `precedent` offers setup, so a person and an agent read the same thing.
+- Colour appears only in a terminal and never carries meaning on its own, because it is gone in a pipe and some people can't tell colours apart.
+- Accepted in RFC 0007 (2026-12-30): `entries --json` is never coloured, as `status --json` isn't.
 
-**Refused:** colour on the old text, which stays dense; a separate layout for terminals, which is two versions to keep right; questions in any other command; an arrow-key menu, which needs a library and a special terminal mode for three questions.
+**Safe text display**
+- Approved with the plan 2026-12-27: text from the repo is shown as text, with control characters as escapes and no CI workflow commands, while JSON stays unchanged. Otherwise a name or title could drive a terminal or a build log.
+- Accepted in RFC 0008 (2026-12-30): text from beads and from `bd` is shown the same way.
+
+**Terminal questions (2026-12-30, RFC 0009)**
+- Plain `precedent` asks questions, and only in a terminal (§23). There, the question takes the place of a list of commands, and output and exit code follow the answer; the rest is the same everywhere.
+- Cost: an agent with a terminal counts as a person and waits at the question until its own time limit.
+
+**Refused**
+- Colour on the old text, which stays dense.
+- A separate layout for terminals, which is two versions to keep right.
+- Questions in any other command.
+- An arrow-key menu, which needs a library and a special terminal mode for three questions.
 
 ## 28. Examples: **the skill asks for them and points builders at them, and a person compares**
 
