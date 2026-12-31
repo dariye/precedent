@@ -507,6 +507,71 @@ fn section_numbers_have_their_own_colour_across_every_command() {
 }
 
 #[test]
+fn open_work_bead_titles_paint_section_numbers_in_a_terminal_and_keep_pipe_words() {
+    let t = Temp::new("num-open-work");
+    let repo_dir = t.path().join("repo");
+    let stub_dir = t.path().join("stub");
+    fs::create_dir_all(&repo_dir).unwrap();
+    fs::create_dir_all(&stub_dir).unwrap();
+
+    t.write(
+        "repo/precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    t.write("repo/DECISIONS.md", DECISIONS);
+    t.write("repo/src/reminders.py", "REMINDER_DAYS = 2  # \u{a7}1\n");
+    t.write(
+        "repo/.beads/embeddeddolt/library/.dolt/noms/manifest",
+        "m\n",
+    );
+    t.write(
+        "repo/.beads/metadata.json",
+        "{\"database\":\"dolt\",\"backend\":\"dolt\",\"dolt_mode\":\"embedded\",\"dolt_database\":\"library\",\"project_id\":\"proj-123\"}\n",
+    );
+
+    let bd = stub_dir.join("bd");
+    fs::write(
+        &bd,
+        "#!/bin/sh\nprintf '[{\"id\":\"lib-4f2\",\"title\":\"Align \\u001b[31mreminders with \\u00a71, \\u00a72 and \\u00a7 5\"}]\\n'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let tools = pinned_tools();
+    let path = std::env::join_paths([stub_dir.as_path(), tools.path()]).unwrap();
+
+    let mut tty_cmd = script_command(&["impact", "1"]);
+    clean(&mut tty_cmd, &repo_dir, tools.path(), &[]);
+    tty_cmd.env("PATH", &path);
+    let tty_ran = ran(tty_cmd.output().unwrap());
+    let shown = clean_pty_text(&tty_ran.out);
+    assert_eq!(tty_ran.code, Some(0), "{shown}");
+
+    let mut pipe_cmd = Command::new(BIN);
+    pipe_cmd.args(["impact", "1"]);
+    clean(&mut pipe_cmd, &repo_dir, tools.path(), &[]);
+    pipe_cmd.env("PATH", &path);
+    let same = ran(pipe_cmd.output().unwrap());
+    assert_eq!(same.code, Some(0), "{}{}", same.out, same.err);
+    assert_eq!(same.err, "");
+    assert!(!same.out.contains('\u{1b}'), "{:?}", same.out);
+
+    let n1 = painted_number("\u{a7}1");
+    let n2 = painted_number("\u{a7}2");
+    assert!(
+        !shown.contains("\u{1b}[31m"),
+        "raw escape from bead title leaked:\n{shown:?}"
+    );
+    assert!(
+        shown.contains(&format!(
+            "    lib-4f2  Align \\u{{1b}}[31mreminders with {n1}, {n2} and \u{a7} 5\n"
+        )),
+        "missing NUMBER in open work bead title:\n{shown:?}"
+    );
+    assert_eq!(plain(&shown), same.out);
+}
+
+#[test]
 fn coloured_numbers_keep_column_widths_in_coverage_and_status() {
     let n1 = painted_number("\u{a7}1");
     let n2 = painted_number("\u{a7}2");

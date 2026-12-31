@@ -68,11 +68,13 @@ fn listed(places: &BTreeSet<Place>, beads: &[Bead]) -> Vec<String> {
     }
     if !beads.is_empty() {
         out.push(paint(QUIET, "  open work"));
-        out.extend(
-            beads
-                .iter()
-                .map(|b| format!("    {}  {}", visible(&b.id), visible(&b.title))),
-        );
+        out.extend(beads.iter().map(|b| {
+            format!(
+                "    {}  {}",
+                visible(&b.id),
+                style::numbers(PLAIN, &visible(&b.title))
+            )
+        }));
     }
     out
 }
