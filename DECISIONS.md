@@ -200,8 +200,8 @@ Decided 2026-12-23, 2026-12-25 for what changed code cites, and 2026-12-30 for o
 - A code or test file counts whole, and a record counts by its changed lines. A changed file that cites nothing is normal and never named.
 - An agent added the detail: the decisions file isn't read for this second list, as RFC 0004 says.
 
-**Summary lines (approved by the user with the plan 2026-12-28)**
-- `impact` names its decision numbers at the start and again just before the last line that counts decisions, with one labelled line for those changed and one for those to reread.
+**Summary lines**
+- Approved by the user with the plan 2026-12-28: `impact` names its decision numbers at the start and again just before the last line that counts decisions, with one labelled line for those changed and one for those to reread.
 - An agent added the reason: a reader who takes only the first or last lines of a long list still sees every number.
 - An agent added the detail: the words of the two lines, where they sit when there is only one list, and that the first reads `Added:` when every decision in it is new.
 
@@ -461,7 +461,7 @@ Decided 2026-12-23 by an agent the user asked to decide overnight, kept by the u
 - Writing `code = ["."]` for the user.
 - A list of file endings to find code at the top, which needs one for every language.
 - Checking a copy of what is staged. It was built and dropped because it was slow and could stop good commits, such as with Git LFS or mise.
-- An agent also refused holding 0.1 back until the CI job is built, and the user kept that 2026-12-26, because a job that installs precedent can't be tried until there is a release to install.
+- An agent also refused holding 0.1 back until the CI job is built, because a job that installs precedent can't be tried until there is a release to install. The user kept that 2026-12-26.
 
 ## 24. The skill: **nine jobs, with one place for `skill install` and `npx skills add` for every other agent**
 
