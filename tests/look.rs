@@ -530,12 +530,28 @@ fn open_work_bead_titles_paint_section_numbers_in_a_terminal_and_keep_pipe_words
     );
 
     let bd = stub_dir.join("bd");
+    let expected_json = "[{\"id\":\"lib-4f2\",\"title\":\"Align \\u001b[31mreminders with \\u00a71, \\u00a72 and \\u00a7 5\"}]\n";
     fs::write(
         &bd,
-        "#!/bin/sh\nprintf '[{\"id\":\"lib-4f2\",\"title\":\"Align \\u001b[31mreminders with \\u00a71, \\u00a72 and \\u00a7 5\"}]\\n'\n",
+        "#!/bin/sh\nprintf '%s\\n' '[{\"id\":\"lib-4f2\",\"title\":\"Align \\u001b[31mreminders with \\u00a71, \\u00a72 and \\u00a7 5\"}]'\n",
     )
     .unwrap();
     fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let host_path = std::env::var_os("PATH").expect("PATH is set");
+    for shell in ["sh", "bash", "zsh", "ksh", "dash"] {
+        if let Some(bin) = std::env::split_paths(&host_path)
+            .map(|dir| dir.join(shell))
+            .find(|p| p.is_file())
+        {
+            let out = Command::new(bin).arg(&bd).output().unwrap();
+            assert!(out.status.success(), "{shell}");
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(text, expected_json, "{shell}");
+            let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(parsed[0]["id"], "lib-4f2", "{shell}");
+        }
+    }
 
     let tools = pinned_tools();
     let path = std::env::join_paths([stub_dir.as_path(), tools.path()]).unwrap();
