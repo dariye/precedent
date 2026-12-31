@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
-- In a terminal, `§` numbers now have a colour of their own across `check`, `impact`, `entries`, `coverage` and `status`, and a commit stopped by the `pre-commit` hook `precedent init` writes shows the same colours as `precedent check`. Hooks with the block from earlier releases keep working without colour, and `init` leaves them alone. To get the colours, delete the block, marks included, and run `precedent init` again.
+Released 2026-12-31.
+
+- In a terminal, `§` numbers now have a colour of their own across `check`, `impact`, `entries`, `coverage` and `status`, and a commit stopped by the `pre-commit` hook `precedent init` writes shows the same colours as `precedent check`. Hooks with the block from earlier releases keep working without colour, and `init` leaves them alone. To get the colours, delete the block, marks included, and run `precedent init` again. If someone still on 0.3.0 runs `precedent init` on a hook with the new block, `init` leaves it alone and says it has the precedent marks, but not the lines `precedent` writes between them; updating `precedent` fixes it.
 
 ## 0.3.0
 
