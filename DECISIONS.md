@@ -602,6 +602,7 @@ Decided 2026-12-26 by the user, who asked for "a nice dx like homebrew or claude
 - Words and layout are the same in a terminal, a pipe and CI, except where plain `precedent` offers setup, so a person and an agent read the same thing.
 - Colour appears only in a terminal and never carries meaning on its own, because it is gone in a pipe and some people can't tell colours apart.
 - Accepted by the user in RFC 0007 (2026-12-30): `entries --json` is never coloured, as `status --json` isn't.
+- Approved by the user with the plan 2026-12-31: `§` numbers have a colour of their own, because the user wanted the checks and numbers to show. A commit stopped by the hook block `init` writes now shows the same colours as `precedent check`. Cost: `check` runs a second time when it fails.
 
 **Safe text display**
 - Approved by the user with the plan 2026-12-27: text from the repo is shown as text, with control characters as escapes and no CI workflow commands, while JSON stays unchanged. Otherwise a name or title could drive a terminal or a build log.

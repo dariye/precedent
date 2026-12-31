@@ -6,8 +6,8 @@ if [ ! -e precedent.toml ] && [ ! -L precedent.toml ]; then
   echo "precedent: no precedent.toml on this branch, so nothing was checked." >&2
 elif ! command -v precedent >/dev/null 2>&1; then
   echo "precedent: not installed, so nothing was checked." >&2
-elif ! precedent_out=$(precedent check 2>&1); then
-  printf '%s\n' "$precedent_out" >&2
+elif ! precedent check >/dev/null 2>&1; then
+  precedent check >&2 || true
   echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
   exit 1
 else

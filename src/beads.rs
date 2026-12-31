@@ -1193,7 +1193,8 @@ mod tests {
             let _reset = Reset;
             TEST_LIMIT.with(|c| c.set(Some(limit)));
             TEST_HARNESS.with(|h| *h.borrow_mut() = Some((bd, self.dir.join("tmp"))));
-            crate::impact(&self.dir.join("repo"), Some("2")).unwrap()
+            let raw = crate::impact(&self.dir.join("repo"), Some("2")).unwrap();
+            anstream::adapter::strip_str(&raw).to_string()
         }
 
         fn assert_cleaned_and_intact(&self) {

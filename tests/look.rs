@@ -236,6 +236,13 @@ fn plain(text: &str) -> String {
     anstream::adapter::strip_str(text).to_string()
 }
 
+fn painted_number(number: &str) -> String {
+    let style = anstyle::AnsiColor::Magenta.on_default().bold();
+    let out = format!("{style}{number}{style:#}");
+    assert!(out.contains("35") && !out.contains("95"), "{out:?}");
+    out
+}
+
 const DECISIONS: &str = "# Decisions\n\n## 1. Loan length: **21 days**\n\nDecided 2026-03-04.\n\n## 2. Renewals: **one**\n\nDecided 2026-03-04.\n";
 
 /// A repo whose code cites decision `cited`.
@@ -334,6 +341,447 @@ fn json_is_never_coloured() {
         assert!(!shown.contains('\u{1b}'), "{command}: {shown:?}");
         assert_eq!(shown, piped(t.path(), &[command, "--json"], &[]).out);
     }
+}
+
+#[test]
+fn section_numbers_have_their_own_colour_across_every_command() {
+    let n1 = painted_number("\u{a7}1");
+    let n2 = painted_number("\u{a7}2");
+    let n4 = painted_number("\u{a7}4");
+    let n9 = painted_number("\u{a7}9");
+
+    // 1. `check` with a broken citation paints section numbers in problem and fix, and keeps spaced `\u{a7} 5` plain.
+    let check_repo = Temp::new("num-check");
+    check_repo.write(
+        "precedent.toml",
+        "decisions = \"\u{a7}9.md\"\ncode = [\"src\"]\n",
+    );
+    check_repo.write("\u{a7}9.md", DECISIONS);
+    check_repo.write("src/reminders.py", "REMINDER_DAYS = 2  # \u{a7}4\n");
+    let (code, shown) = terminal(check_repo.path(), &["check"], &[]);
+    assert_eq!(code, Some(1), "{shown}");
+    assert!(
+        shown.contains(&format!("{n4} is cited")),
+        "missing NUMBER on problem citation:\n{shown:?}"
+    );
+    assert!(
+        shown.contains(&format!("add entry 4 to {n9}.md.")),
+        "missing NUMBER on fix citation:\n{shown:?}"
+    );
+    assert_eq!(plain(&shown), piped(check_repo.path(), &["check"], &[]).out);
+
+    let empty_decisions = Temp::new("num-check-law");
+    empty_decisions.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    empty_decisions.write("DECISIONS.md", "# Decisions\n");
+    empty_decisions.write("src/reminders.py", "REMINDER_DAYS = 2  # \u{a7}4\n");
+    let (_, law_shown) = terminal(empty_decisions.path(), &["check"], &[]);
+    assert!(
+        law_shown.contains("as in \u{a7} 5."),
+        "spaced \u{a7} 5 must stay plain:\n{law_shown:?}"
+    );
+
+    // 2. `impact 1`.
+    let one = repo("num-impact-one", 1);
+    let (code, shown) = terminal(one.path(), &["impact", "1"], &[]);
+    assert_eq!(code, Some(0), "{shown}");
+    assert!(
+        shown.contains(&n1),
+        "missing NUMBER in impact 1:\n{shown:?}"
+    );
+    assert_eq!(plain(&shown), piped(one.path(), &["impact", "1"], &[]).out);
+
+    // 3. `impact` on a branch: headings and both `Changed:` and `To reread:` lists.
+    let branch = Temp::new("num-impact-branch");
+    let run_git = |args: &[&str]| {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(branch.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_AUTHOR_NAME", "Tester")
+            .env("GIT_AUTHOR_EMAIL", "tester")
+            .env("GIT_COMMITTER_NAME", "Tester")
+            .env("GIT_COMMITTER_EMAIL", "tester")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    run_git(&["init", "-qb", "main"]);
+    branch.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    branch.write("DECISIONS.md", DECISIONS);
+    branch.write("src/loans.py", "LOAN_DAYS = 21  # \u{a7}1\n");
+    branch.write("src/renewals.py", "MAX_RENEWALS = 1  # \u{a7}2\n");
+    run_git(&["add", "-A"]);
+    run_git(&["commit", "-qm", "start"]);
+    run_git(&["checkout", "-qb", "work"]);
+    branch.write(
+        "DECISIONS.md",
+        "# Decisions\n\n## 1. Loan length: **28 days**\n\nDecided 2026-03-04.\n\n## 2. Renewals: **one**\n\nDecided 2026-03-04.\n",
+    );
+    branch.write("src/renewals.py", "MAX_RENEWALS = 2  # \u{a7}2\n");
+    let (code, shown) = terminal(branch.path(), &["impact"], &[]);
+    assert_eq!(code, Some(0), "{shown}");
+    assert!(
+        shown.contains(&format!("Changed: {n1}\n")),
+        "missing NUMBER in Changed list:\n{shown:?}"
+    );
+    assert!(
+        shown.contains(&format!("To reread: {n2}\n")),
+        "missing NUMBER in To reread list:\n{shown:?}"
+    );
+    let changed_heading = shown
+        .lines()
+        .find(|l| plain(l) == "\u{a7}1 changed: Loan length")
+        .unwrap_or_else(|| panic!("no changed heading in:\n{shown}"));
+    assert!(
+        changed_heading.contains(&n1),
+        "missing NUMBER in changed heading: {changed_heading:?}"
+    );
+    let reread_heading = shown
+        .lines()
+        .find(|l| plain(l) == "\u{a7}2: Renewals: one")
+        .unwrap_or_else(|| panic!("no reread heading in:\n{shown}"));
+    assert!(
+        reread_heading.contains(&n2),
+        "missing NUMBER in reread heading: {reread_heading:?}"
+    );
+    assert_eq!(plain(&shown), piped(branch.path(), &["impact"], &[]).out);
+
+    // 4. `entries`.
+    let entries_repo = repo("num-entries", 1);
+    let (code, shown) = terminal(entries_repo.path(), &["entries"], &[]);
+    assert_eq!(code, Some(0), "{shown}");
+    assert!(
+        shown.contains(&format!("{n1}: Loan length: 21 days\n")),
+        "missing NUMBER in entries:\n{shown:?}"
+    );
+    assert!(
+        shown.contains(&format!("{n2}: Renewals: one\n")),
+        "missing NUMBER in entries:\n{shown:?}"
+    );
+    assert_eq!(
+        plain(&shown),
+        piped(entries_repo.path(), &["entries"], &[]).out
+    );
+
+    // 5. `coverage`.
+    let cov_repo = repo("num-coverage", 1);
+    let (code, shown) = terminal(cov_repo.path(), &["coverage"], &[]);
+    assert_eq!(code, Some(0), "{shown}");
+    assert!(
+        shown.contains(&n1) && shown.contains(&n2),
+        "missing NUMBER in coverage:\n{shown:?}"
+    );
+    assert_eq!(
+        plain(&shown),
+        piped(cov_repo.path(), &["coverage"], &[]).out
+    );
+
+    // 6. `status` with an RFC that cites a decision.
+    let status_repo = repo("num-status", 1);
+    status_repo.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    status_repo.write(
+        "rfcs/0001-loans.md",
+        "# RFC 0001: Loans\n\n- Status: Accepted\n- Decision: \u{a7}1\n- Built: 2026-03-05\n",
+    );
+    status_repo.write(
+        "rfcs/README.md",
+        "| # | Title | Status | Decision |\n|---|---|---|---|\n| 0001 | Loans | Accepted | \u{a7}1 |\n",
+    );
+    let (code, shown) = terminal(status_repo.path(), &["status"], &[]);
+    assert_eq!(code, Some(0), "{shown}");
+    assert!(shown.contains(&n1), "missing NUMBER in status:\n{shown:?}");
+    assert_eq!(
+        plain(&shown),
+        piped(status_repo.path(), &["status"], &[]).out
+    );
+}
+
+#[test]
+fn open_work_bead_titles_paint_section_numbers_in_a_terminal_and_keep_pipe_words() {
+    let t = Temp::new("num-open-work");
+    let repo_dir = t.path().join("repo");
+    let stub_dir = t.path().join("stub");
+    fs::create_dir_all(&repo_dir).unwrap();
+    fs::create_dir_all(&stub_dir).unwrap();
+
+    t.write(
+        "repo/precedent.toml",
+        "decisions = \"DECISIONS.md\"\ncode = [\"src\"]\n",
+    );
+    t.write("repo/DECISIONS.md", DECISIONS);
+    t.write("repo/src/reminders.py", "REMINDER_DAYS = 2  # \u{a7}1\n");
+    t.write(
+        "repo/.beads/embeddeddolt/library/.dolt/noms/manifest",
+        "m\n",
+    );
+    t.write(
+        "repo/.beads/metadata.json",
+        "{\"database\":\"dolt\",\"backend\":\"dolt\",\"dolt_mode\":\"embedded\",\"dolt_database\":\"library\",\"project_id\":\"proj-123\"}\n",
+    );
+
+    let bd = stub_dir.join("bd");
+    let expected_json = "[{\"id\":\"lib-4f2\",\"title\":\"Align \\u001b[31mreminders with \\u00a71, \\u00a72 and \\u00a7 5\"}]\n";
+    fs::write(
+        &bd,
+        "#!/bin/sh\nprintf '%s\\n' '[{\"id\":\"lib-4f2\",\"title\":\"Align \\u001b[31mreminders with \\u00a71, \\u00a72 and \\u00a7 5\"}]'\n",
+    )
+    .unwrap();
+    fs::set_permissions(&bd, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let host_path = std::env::var_os("PATH").expect("PATH is set");
+    for shell in ["sh", "bash", "zsh", "ksh", "dash"] {
+        if let Some(bin) = std::env::split_paths(&host_path)
+            .map(|dir| dir.join(shell))
+            .find(|p| p.is_file())
+        {
+            let out = Command::new(bin).arg(&bd).output().unwrap();
+            assert!(out.status.success(), "{shell}");
+            let text = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(text, expected_json, "{shell}");
+            let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(parsed[0]["id"], "lib-4f2", "{shell}");
+        }
+    }
+
+    let tools = pinned_tools();
+    let path = std::env::join_paths([stub_dir.as_path(), tools.path()]).unwrap();
+
+    let mut tty_cmd = script_command(&["impact", "1"]);
+    clean(&mut tty_cmd, &repo_dir, tools.path(), &[]);
+    tty_cmd.env("PATH", &path);
+    let tty_ran = ran(tty_cmd.output().unwrap());
+    let shown = clean_pty_text(&tty_ran.out);
+    assert_eq!(tty_ran.code, Some(0), "{shown}");
+
+    let mut pipe_cmd = Command::new(BIN);
+    pipe_cmd.args(["impact", "1"]);
+    clean(&mut pipe_cmd, &repo_dir, tools.path(), &[]);
+    pipe_cmd.env("PATH", &path);
+    let same = ran(pipe_cmd.output().unwrap());
+    assert_eq!(same.code, Some(0), "{}{}", same.out, same.err);
+    assert_eq!(same.err, "");
+    assert!(!same.out.contains('\u{1b}'), "{:?}", same.out);
+
+    let n1 = painted_number("\u{a7}1");
+    let n2 = painted_number("\u{a7}2");
+    assert!(
+        !shown.contains("\u{1b}[31m"),
+        "raw escape from bead title leaked:\n{shown:?}"
+    );
+    assert!(
+        shown.contains(&format!(
+            "    lib-4f2  Align \\u{{1b}}[31mreminders with {n1}, {n2} and \u{a7} 5\n"
+        )),
+        "missing NUMBER in open work bead title:\n{shown:?}"
+    );
+    assert_eq!(plain(&shown), same.out);
+}
+
+#[test]
+fn coloured_numbers_keep_column_widths_in_coverage_and_status() {
+    let n1 = painted_number("\u{a7}1");
+    let n2 = painted_number("\u{a7}2");
+    let n10 = painted_number("\u{a7}10");
+
+    // `coverage` with 1-digit and 2-digit numbers.
+    let cov = Temp::new("pad-coverage");
+    cov.write("precedent.toml", "decisions = \"DECISIONS.md\"\n");
+    cov.write(
+        "DECISIONS.md",
+        "# Decisions\n\n## 1. Loan length: **21 days**\n\nDecided 2026-03-04.\n\n## 10. Late notice: **email**\n\nDecided 2026-03-04.\n**No test:** checked by hand.\n",
+    );
+    let (code, shown) = terminal(cov.path(), &["coverage"], &[]);
+    let same = piped(cov.path(), &["coverage"], &[]);
+    assert_eq!(code, Some(0), "{shown}");
+    assert!(
+        shown.contains(&n1) && shown.contains(&n10),
+        "missing NUMBER in coverage:\n{shown:?}"
+    );
+    assert_eq!(plain(&shown), same.out);
+    assert!(
+        same.out.contains("  \u{a7}1   Loan length\n"),
+        "expected padded row in:\n{}",
+        same.out
+    );
+    assert!(
+        same.out
+            .contains("  \u{a7}10  Late notice: checked by hand.\n"),
+        "expected two-digit row in:\n{}",
+        same.out
+    );
+
+    // `status` with one decision, two decisions and `-`.
+    let st = repo("pad-status", 1);
+    st.write(
+        "precedent.toml",
+        "decisions = \"DECISIONS.md\"\nrfcs = \"rfcs\"\ncode = [\"src\"]\n",
+    );
+    st.write(
+        "rfcs/0001-loans.md",
+        "# RFC 0001: Loans\n\n- Status: Accepted\n- Decision: \u{a7}1\n- Built: 2026-03-05\n",
+    );
+    st.write(
+        "rfcs/0002-both.md",
+        "# RFC 0002: Both\n\n- Status: Accepted\n- Decision: \u{a7}1, \u{a7}2\n",
+    );
+    st.write(
+        "rfcs/0003-holds.md",
+        "# RFC 0003: Holds\n\n- Status: Draft\n",
+    );
+    st.write(
+        "rfcs/README.md",
+        "| # | Title | Status | Decision |\n|---|---|---|---|\n| 0001 | Loans | Accepted | \u{a7}1 |\n| 0002 | Both | Accepted | \u{a7}1, \u{a7}2 |\n| 0003 | Holds | Draft | - |\n",
+    );
+    let (code, shown) = terminal(st.path(), &["status"], &[]);
+    let same = piped(st.path(), &["status"], &[]);
+    assert_eq!(code, Some(0), "{shown}");
+    assert!(
+        shown.contains(&n1) && shown.contains(&n2),
+        "missing NUMBER in status:\n{shown:?}"
+    );
+    assert_eq!(plain(&shown), same.out);
+    assert!(
+        same.out
+            .contains("  RFC 0001  Accepted  \u{a7}1      Loans  built 2026-03-05\n"),
+        "misaligned one-decision row in:\n{}",
+        same.out
+    );
+    assert!(
+        same.out
+            .contains("  RFC 0002  Accepted  \u{a7}1, \u{a7}2  Both   not marked built\n"),
+        "misaligned two-decision row in:\n{}",
+        same.out
+    );
+    assert!(
+        same.out.contains("  RFC 0003  Draft     -       Holds\n"),
+        "misaligned - row in:\n{}",
+        same.out
+    );
+}
+
+#[test]
+fn a_stopped_commit_shows_colour_only_in_a_real_terminal_and_makes_no_commit() {
+    let t = Temp::new("commit-colour");
+    let repo_dir = t.path().join("repo");
+    let bin_dir = t.path().join("bin");
+    fs::create_dir_all(&repo_dir).unwrap();
+    fs::create_dir_all(&bin_dir).unwrap();
+    std::os::unix::fs::symlink(BIN, bin_dir.join("precedent")).unwrap();
+
+    let git = find_tool("git");
+    let git_str = git.to_str().unwrap();
+    let run_git_setup = |args: &[&str]| {
+        let status = Command::new(&git)
+            .args(args)
+            .current_dir(&repo_dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("HOME", repo_dir.join(".home"))
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    run_git_setup(&["init", "-qb", "main"]);
+    t.write("repo/DECISIONS.md", DECISIONS);
+    t.write("repo/src/bad.py", "REMINDER_DAYS = 2  # \u{a7}4\n");
+
+    let init_ran = piped(&repo_dir, &["init", "--tracker", "none"], &[]);
+    assert_eq!(init_ran.code, Some(0), "{}{}", init_ran.out, init_ran.err);
+    run_git_setup(&["add", "-A"]);
+
+    let commit_env = [
+        ("GIT_AUTHOR_NAME", "Tester"),
+        ("GIT_AUTHOR_EMAIL", "tester"),
+        ("GIT_COMMITTER_NAME", "Tester"),
+        ("GIT_COMMITTER_EMAIL", "tester"),
+    ];
+    let no_head = || {
+        let out = Command::new(&git)
+            .args(["rev-parse", "--verify", "HEAD"])
+            .current_dir(&repo_dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "a commit was made when check failed");
+    };
+
+    let commit_tty = |extra_env: &[(&str, &str)]| -> (Option<i32>, String) {
+        let tools = pinned_tools();
+        let path = std::env::join_paths([bin_dir.as_path(), tools.path()]).unwrap();
+        let mut command = script_command_for(git_str, &["commit", "-m", "broken"]);
+        clean(&mut command, &repo_dir, tools.path(), &commit_env);
+        command.env("PATH", path).envs(extra_env.iter().copied());
+        let out = ran(command.output().unwrap());
+        (out.code, clean_pty_text(&out.out))
+    };
+
+    // 1. Terminal gets colour (including BAD on error and NUMBER on the number), and makes no commit.
+    let (tty_code, tty_shown) = commit_tty(&[]);
+    assert_ne!(tty_code, Some(0), "{tty_shown}");
+    no_head();
+    let n4 = painted_number("\u{a7}4");
+    let bad_style = anstyle::AnsiColor::Red.on_default().bold();
+    let painted_err = format!("{bad_style}error:{bad_style:#}");
+    assert!(
+        tty_shown.contains(&n4),
+        "missing NUMBER in terminal commit failure:\n{tty_shown:?}"
+    );
+    assert!(
+        tty_shown.contains(&painted_err),
+        "missing error colour in terminal commit failure:\n{tty_shown:?}"
+    );
+    let words = plain(&tty_shown);
+    assert!(
+        words.contains("src/bad.py:1: error: \u{a7}4 is cited but DECISIONS.md has no entry 4.\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains(
+            "precedent: the commit was stopped. Fix what is listed above and commit again.\n"
+        ),
+        "{words}"
+    );
+
+    // 2. Pipe gets no colour, same words, no commit.
+    let pipe_ran = {
+        let tools = pinned_tools();
+        let path = std::env::join_paths([bin_dir.as_path(), tools.path()]).unwrap();
+        let mut command = Command::new(&git);
+        command.args(["commit", "-m", "broken"]);
+        clean(&mut command, &repo_dir, tools.path(), &commit_env);
+        command.env("PATH", path);
+        ran(command.output().unwrap())
+    };
+    assert_ne!(pipe_ran.code, Some(0), "{}{}", pipe_ran.out, pipe_ran.err);
+    no_head();
+    let pipe_both = pipe_ran.out + &pipe_ran.err;
+    assert!(!pipe_both.contains('\u{1b}'), "{pipe_both:?}");
+    assert_eq!(pipe_both, words);
+
+    // 3. NO_COLOR in a terminal gets no colour, same words, no commit.
+    let (nc_code, nc_shown) = commit_tty(&[("NO_COLOR", "1")]);
+    assert_ne!(nc_code, Some(0), "{nc_shown}");
+    no_head();
+    assert!(!nc_shown.contains('\u{1b}'), "{nc_shown:?}");
+    assert_eq!(nc_shown, words);
+
+    // 4. TERM=dumb in a terminal gets no colour, same words, no commit.
+    let (dumb_code, dumb_shown) = commit_tty(&[("TERM", "dumb")]);
+    assert_ne!(dumb_code, Some(0), "{dumb_shown}");
+    no_head();
+    assert!(!dumb_shown.contains('\u{1b}'), "{dumb_shown:?}");
+    assert_eq!(dumb_shown, words);
 }
 
 /// The command names clap lists in a help text, apart from `help` itself.

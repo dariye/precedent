@@ -9,7 +9,7 @@ use crate::git::{self, Then};
 use crate::records::{self, Decision};
 use crate::repo::{self, Decoded, Kind, Repo, RfcFolder};
 use crate::report::{self, Numbered};
-use crate::style::{COMMAND, HEADING, QUIET, paint, visible};
+use crate::style::{self, COMMAND, HEADING, PLAIN, QUIET, paint, visible};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -68,11 +68,13 @@ fn listed(places: &BTreeSet<Place>, beads: &[Bead]) -> Vec<String> {
     }
     if !beads.is_empty() {
         out.push(paint(QUIET, "  open work"));
-        out.extend(
-            beads
-                .iter()
-                .map(|b| format!("    {}  {}", visible(&b.id), visible(&b.title))),
-        );
+        out.extend(beads.iter().map(|b| {
+            format!(
+                "    {}  {}",
+                visible(&b.id),
+                style::numbers(PLAIN, &visible(&b.title))
+            )
+        }));
     }
     out
 }
@@ -106,7 +108,7 @@ fn one(root: &Path, repo: &Repo, entries: &[Numbered], asked: &str) -> Result<Ve
         .get(number)
         .map_or(&[][..], Vec::as_slice);
     let heading = format!("§{number}: {}", visible(decision.title));
-    let mut out = vec![paint(HEADING, heading)];
+    let mut out = vec![style::numbers(HEADING, &heading)];
     if places.is_empty() && beads.is_empty() {
         out.push("  Nothing cites it yet.".to_string());
     }
@@ -377,7 +379,7 @@ fn reread<'a>(
         let choice = choice.map_or_else(String::new, |c| format!(": {}", visible(c)));
         let title = visible(decision.title);
         let heading = format!("§{}: {title}{choice}", decision.number);
-        out.push(paint(HEADING, heading));
+        out.push(style::numbers(HEADING, &heading));
         out.extend(listed(places, &[]));
     }
     out.push(String::new());
@@ -397,7 +399,8 @@ fn reread<'a>(
 fn numbers(changes: &[(Change, &Numbered)], reread: &[&str]) -> Vec<String> {
     let line = |label: &str, numbers: Vec<&str>| {
         let numbers: Vec<String> = numbers.iter().map(|n| format!("§{n}")).collect();
-        (!numbers.is_empty()).then(|| format!("{label}: {}", numbers.join(", ")))
+        (!numbers.is_empty())
+            .then(|| style::numbers(PLAIN, &format!("{label}: {}", numbers.join(", "))))
     };
     let changed = changes.iter().map(|(_, d)| d.number).collect();
     let label = if verb(changes) == "added" {
@@ -495,7 +498,7 @@ fn branch(root: &Path, repo: &Repo, entries: &[Numbered]) -> Result<Vec<String>,
         };
         out.push(String::new());
         let heading = format!("§{number}{what} {}", visible(decision.title));
-        out.push(paint(HEADING, heading));
+        out.push(style::numbers(HEADING, &heading));
         let places = places(repo, number, entries);
         let beads = open_work
             .by_decision

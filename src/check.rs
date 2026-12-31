@@ -4,7 +4,9 @@ use crate::citations::Cited;
 use crate::records::{Decision, Status};
 use crate::repo::{Kind, Repo, Rfc, RfcFolder};
 use crate::report::count;
-use crate::style::{BAD, COMMAND, GOOD, HEADING, QUIET, WARNING, WIDEST, paint, visible};
+use crate::style::{
+    BAD, COMMAND, GOOD, HEADING, PLAIN, QUIET, WARNING, WIDEST, numbers, paint, visible,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -66,9 +68,9 @@ impl Report {
                 "{} {} {}\n  {}  {}\n",
                 paint(HEADING, visible(&at)),
                 paint(style, level),
-                visible(&f.problem),
+                numbers(PLAIN, &visible(&f.problem)),
                 paint(COMMAND, "fix"),
-                visible(&f.fix)
+                numbers(PLAIN, &visible(&f.fix))
             ));
         }
         if !self.findings.is_empty() {

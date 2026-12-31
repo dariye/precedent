@@ -9,6 +9,7 @@ use std::ffi::OsStr;
 use std::fmt::Display;
 use std::io::{self, Write};
 
+pub(crate) const PLAIN: Style = Style::new();
 pub(crate) const HEADING: Style = Style::new().bold();
 pub(crate) const QUIET: Style = Style::new().dimmed();
 pub(crate) const GOOD: Style = AnsiColor::Green.on_default();
@@ -16,9 +17,43 @@ pub(crate) const BAD: Style = AnsiColor::Red.on_default().bold();
 pub(crate) const WARNING: Style = AnsiColor::Yellow.on_default().bold();
 /// A command to type.
 pub(crate) const COMMAND: Style = AnsiColor::Cyan.on_default();
+/// A decision number: a section sign followed by digits.
+pub(crate) const NUMBER: Style = AnsiColor::Magenta.on_default().bold();
 
 pub(crate) fn paint(style: Style, text: impl Display) -> String {
     format!("{style}{text}{style:#}")
+}
+
+/// Paints each `§` followed by ASCII digits in [`NUMBER`], in text that has already been through
+/// [`visible`], and gives everything else `around`.
+pub(crate) fn numbers(around: Style, text: &str) -> String {
+    let push_around = |out: &mut String, part: &str| {
+        if !part.is_empty() {
+            if around == PLAIN {
+                out.push_str(part);
+            } else {
+                out.push_str(&paint(around, part));
+            }
+        }
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut plain_from = 0;
+    let mut cursor = 0;
+    while let Some(rel) = text[cursor..].find('§') {
+        let at = cursor + rel;
+        let after = at + '§'.len_utf8();
+        let digits = text[after..].bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 {
+            cursor = after;
+            continue;
+        }
+        push_around(&mut out, &text[plain_from..at]);
+        out.push_str(&paint(NUMBER, &text[at..after + digits]));
+        plain_from = after + digits;
+        cursor = plain_from;
+    }
+    push_around(&mut out, &text[plain_from..]);
+    out
 }
 
 /// Text from the repo, such as a name or a title, as it is shown (§27). Characters that drive a
@@ -89,7 +124,7 @@ pub fn write<S: RawStream + AsLockedWrite>(stream: S, text: &str) -> io::Result<
 
 #[cfg(test)]
 mod tests {
-    use super::colours;
+    use super::{HEADING, NUMBER, Style, colours, numbers, paint, visible};
     use std::ffi::OsStr;
 
     #[test]
@@ -102,5 +137,61 @@ mod tests {
         assert!(!colours(true, Some(OsStr::new("1")), xterm));
         assert!(!colours(true, Some(OsStr::new("0")), xterm));
         assert!(!colours(true, None, Some(OsStr::new("dumb"))));
+    }
+
+    #[test]
+    fn numbers_paints_only_ascii_digits_after_the_sign_and_restores_the_style() {
+        let plain = Style::new();
+        let law = "For a law or a standard, write \u{a7} 5, not \u{a7}N or a trailing \u{a7}";
+        assert_eq!(numbers(plain, law), law);
+        assert_eq!(numbers(HEADING, law), paint(HEADING, law));
+
+        assert_eq!(
+            numbers(plain, "Changed: \u{a7}1, \u{a7}10 and \u{a7}\u{a7}12"),
+            format!(
+                "Changed: {}, {} and \u{a7}{}",
+                paint(NUMBER, "\u{a7}1"),
+                paint(NUMBER, "\u{a7}10"),
+                paint(NUMBER, "\u{a7}12"),
+            )
+        );
+        assert_eq!(
+            numbers(HEADING, "\u{a7}1: cites \u{a7}2 and \u{a7}3 in its title"),
+            format!(
+                "{}{}{}{}{}{}",
+                paint(NUMBER, "\u{a7}1"),
+                paint(HEADING, ": cites "),
+                paint(NUMBER, "\u{a7}2"),
+                paint(HEADING, " and "),
+                paint(NUMBER, "\u{a7}3"),
+                paint(HEADING, " in its title"),
+            )
+        );
+
+        let trailing = numbers(HEADING, "Loan length, see \u{a7}1");
+        assert_eq!(
+            trailing,
+            format!(
+                "{}{}",
+                paint(HEADING, "Loan length, see "),
+                paint(NUMBER, "\u{a7}1")
+            )
+        );
+        assert!(trailing.ends_with("\u{1b}[0m"), "{trailing:?}");
+
+        let title = visible("Loan \u{1b}[31mlength (\u{a7}2)");
+        let got = numbers(HEADING, &format!("\u{a7}1: {title}"));
+        assert!(!got.contains("\u{1b}[31m"), "{got:?}");
+        assert!(got.contains("\\u{1b}[31m"), "{got:?}");
+        assert_eq!(
+            got,
+            format!(
+                "{}{}{}{}",
+                paint(NUMBER, "\u{a7}1"),
+                paint(HEADING, ": Loan \\u{1b}[31mlength ("),
+                paint(NUMBER, "\u{a7}2"),
+                paint(HEADING, ")"),
+            )
+        );
     }
 }

@@ -10,11 +10,12 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-/// The block's two marks and what sits between them.
+/// The block's two marks and what sits between them, now and in earlier releases (§23).
 struct Block {
     begin: String,
     end: String,
     text: String,
+    older: String,
 }
 
 /// The block, for the top of a repo or, printed only, for a folder inside one.
@@ -31,6 +32,9 @@ fn block(folder: Option<&str>) -> Block {
     let toml = folder.map_or("precedent.toml".to_string(), |f| {
         format!("{}/precedent.toml", quoted(f))
     });
+    let run = folder.map_or("precedent check".to_string(), |f| {
+        format!("(cd ./{} && precedent check)", quoted(f))
+    });
     let enter = folder.map_or(String::new(), |f| format!("cd ./{} && ", quoted(f)));
     let none = match folder {
         None => "echo \"precedent: no precedent.toml on this branch, so nothing was checked.\""
@@ -42,15 +46,15 @@ fn block(folder: Option<&str>) -> Block {
             ))
         ),
     };
-    let text = format!(
-        r#"{begin}
+    let frame = |check_lines: &str| {
+        format!(
+            r#"{begin}
 # Added by precedent init. Checks the decisions{checks} and what cites them before each commit.
 if [ ! -e {toml} ] && [ ! -L {toml} ]; then
   {none} >&2
 elif ! command -v precedent >/dev/null 2>&1; then
   echo "precedent: not installed, so nothing was checked." >&2
-elif ! precedent_out=$({enter}precedent check 2>&1); then
-  printf '%s\n' "$precedent_out" >&2
+{check_lines}
   echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
   exit 1
 else
@@ -58,8 +62,20 @@ else
 fi
 {end}
 "#
-    );
-    Block { begin, end, text }
+        )
+    };
+    let text = frame(&format!(
+        "elif ! {run} >/dev/null 2>&1; then\n  {run} >&2 || true"
+    ));
+    let older = frame(&format!(
+        "elif ! precedent_out=$({enter}precedent check 2>&1); then\n  printf '%s\\n' \"$precedent_out\" >&2"
+    ));
+    Block {
+        begin,
+        end,
+        text,
+        older,
+    }
 }
 
 /// A word the shell reads back as `text`, whatever it holds.
@@ -137,12 +153,13 @@ fn unindented(content: &[u8]) -> Vec<&[u8]> {
         .collect()
 }
 
-/// Whether what sits between the marks is what `init` writes.
+/// Whether what sits between the marks is what `init` writes, now or in earlier releases (§23).
 fn as_written(content: &[u8], block: &Block) -> bool {
-    let ours = unindented(block.text.trim_end().as_bytes());
-    unindented(content)
-        .windows(ours.len())
-        .any(|window| window == ours)
+    let lines = unindented(content);
+    [&block.text, &block.older].into_iter().any(|known| {
+        let ours = unindented(known.trim_end().as_bytes());
+        lines.windows(ours.len()).any(|window| window == ours)
+    })
 }
 
 /// Whether nothing that runs comes before the block, other folders' blocks aside.

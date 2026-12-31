@@ -2,7 +2,7 @@
 
 use crate::records::Decision;
 use crate::report::{self, count};
-use crate::style::{HEADING, QUIET, paint, visible};
+use crate::style::{PLAIN, QUIET, numbers, paint, visible};
 use serde::Serialize;
 use std::path::Path;
 
@@ -42,12 +42,12 @@ fn render(file: &str, decisions: &[Decision]) -> String {
     let mut lines: Vec<String> = decisions
         .iter()
         .map(|d| {
-            let number = paint(HEADING, format!("§{}", d.number));
             let title = visible(&d.title);
-            match &d.choice {
-                Some(choice) => format!("{number}: {title}: {}", visible(choice)),
-                None => format!("{number}: {title}"),
-            }
+            let line = match &d.choice {
+                Some(choice) => format!("§{}: {title}: {}", d.number, visible(choice)),
+                None => format!("§{}: {title}", d.number),
+            };
+            numbers(PLAIN, &line)
         })
         .collect();
     lines.push(String::new());

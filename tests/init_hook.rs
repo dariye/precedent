@@ -15,6 +15,22 @@ if [ ! -e precedent.toml ] && [ ! -L precedent.toml ]; then
   echo "precedent: no precedent.toml on this branch, so nothing was checked." >&2
 elif ! command -v precedent >/dev/null 2>&1; then
   echo "precedent: not installed, so nothing was checked." >&2
+elif ! precedent check >/dev/null 2>&1; then
+  precedent check >&2 || true
+  echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
+  exit 1
+else
+  git diff-files --quiet --ignore-submodules || echo "precedent: some changes aren't staged, and it checked your files as they are on disk." >&2
+fi
+# <<< precedent
+"#;
+
+const OLD_BLOCK: &str = r#"# >>> precedent
+# Added by precedent init. Checks the decisions and what cites them before each commit.
+if [ ! -e precedent.toml ] && [ ! -L precedent.toml ]; then
+  echo "precedent: no precedent.toml on this branch, so nothing was checked." >&2
+elif ! command -v precedent >/dev/null 2>&1; then
+  echo "precedent: not installed, so nothing was checked." >&2
 elif ! precedent_out=$(precedent check 2>&1); then
   printf '%s\n' "$precedent_out" >&2
   echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
@@ -342,6 +358,11 @@ fn a_config_that_cannot_be_used_stops_the_commit() {
         "{}",
         ran.both()
     );
+    assert!(
+        ran.err.contains("precedent: the commit was stopped."),
+        "{}",
+        ran.both()
+    );
 
     // A folder of that name is not a branch without one.
     fs::remove_file(w.repo().join("precedent.toml")).unwrap();
@@ -349,6 +370,11 @@ fn a_config_that_cannot_be_used_stops_the_commit() {
     let ran = commit(&w);
     assert_ne!(ran.code, 0, "{}", ran.both());
     assert!(!ran.err.contains("nothing was checked"), "{}", ran.both());
+    assert!(
+        ran.err.contains("precedent: the commit was stopped."),
+        "{}",
+        ran.both()
+    );
 }
 
 #[test]
@@ -407,8 +433,27 @@ fn the_block_works_in_every_shell_it_is_added_to() {
                 "{shell}: {}",
                 stopped.both()
             );
+            assert!(
+                stopped.err.contains("precedent: the commit was stopped."),
+                "{shell} {flags:?}: {}",
+                stopped.both()
+            );
             fs::remove_file(w.repo().join("src/bad.py")).unwrap();
             fs::rename(w.repo().join("precedent.toml"), w.repo().join("aside")).unwrap();
+            w.write("precedent.toml", "decisions = \n");
+            let unusable = run();
+            assert_eq!(unusable.code, 1, "{shell} {flags:?}: {}", unusable.both());
+            assert!(
+                unusable.err.contains("precedent.toml can't be used"),
+                "{shell} {flags:?}: {}",
+                unusable.both()
+            );
+            assert!(
+                unusable.err.contains("precedent: the commit was stopped."),
+                "{shell} {flags:?}: {}",
+                unusable.both()
+            );
+            fs::remove_file(w.repo().join("precedent.toml")).unwrap();
             let none = run();
             assert_eq!(none.code, 0, "{shell} {flags:?}: {}", none.both());
             assert!(
@@ -742,4 +787,190 @@ fn this_repos_hook_runs_the_leak_check_and_then_precedent() {
     let leaked = commit(&w);
     assert_ne!(leaked.code, 0, "{}", leaked.both());
     assert_eq!(leaked.both(), "leak-check --staged\n");
+}
+
+fn old_subfolder_block(folder: &str) -> String {
+    let quoted = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let q = quoted(folder);
+    let msg = quoted(&format!(
+        "precedent: no {folder}/precedent.toml on this branch, so nothing was checked."
+    ));
+    format!(
+        r#"# >>> precedent in {folder}
+# Added by precedent init. Checks the decisions in {folder} and what cites them before each commit.
+if [ ! -e {q}/precedent.toml ] && [ ! -L {q}/precedent.toml ]; then
+  printf '%s\n' {msg} >&2
+elif ! command -v precedent >/dev/null 2>&1; then
+  echo "precedent: not installed, so nothing was checked." >&2
+elif ! precedent_out=$(cd ./{q} && precedent check 2>&1); then
+  printf '%s\n' "$precedent_out" >&2
+  echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
+  exit 1
+else
+  git diff-files --quiet --ignore-submodules || echo "precedent: some changes aren't staged, and it checked your files as they are on disk." >&2
+fi
+# <<< precedent in {folder}
+"#
+    )
+}
+
+#[test]
+fn an_older_hook_block_is_recognised_at_the_top_and_in_a_folder_and_left_alone() {
+    // 1. Top of a repo: plain `precedent` shows it as already running, and `init` leaves it alone.
+    let w = repo("old-top");
+    let old_hook = format!("#!/bin/sh\n{OLD_BLOCK}");
+    write_hook(&hook(&w), &old_hook, 0o755);
+    let before_hook = fs::read(hook(&w)).unwrap();
+
+    let bare = w.precedent_in(&w.repo(), &[]);
+    assert_eq!(bare.code, 2, "{}", bare.both());
+    assert!(
+        bare.err
+            .contains("- .git/hooks/pre-commit  already runs precedent check\n"),
+        "{}",
+        bare.both()
+    );
+    assert_eq!(fs::read(hook(&w)).unwrap(), before_hook);
+
+    let first = init(&w);
+    assert!(
+        first
+            .out
+            .contains(".git/hooks/pre-commit already runs precedent check.\n"),
+        "{}",
+        first.both()
+    );
+    assert!(
+        !first.out.contains("not the lines precedent writes"),
+        "{}",
+        first.both()
+    );
+    assert_eq!(fs::read(hook(&w)).unwrap(), before_hook);
+    let second = again_changes_nothing(&w);
+    assert!(
+        second
+            .out
+            .contains(".git/hooks/pre-commit already runs precedent check.\n"),
+        "{}",
+        second.both()
+    );
+    hook_checks_commits(&w, &w.repo());
+
+    // 2. Folder inside a repo (plain and with quotes/spaces/variables, indented as pasted).
+    for (i, folder) in ["sub", "tool's \"own\" $HOME folder"]
+        .into_iter()
+        .enumerate()
+    {
+        let w = World::new(&format!("old-sub-{i}"));
+        w.git_init();
+        w.write(&format!("{folder}/DECISIONS.md"), DECISIONS);
+        w.write(&format!("{folder}/src/a.py"), "x = 1\n");
+        let old_sub = old_subfolder_block(folder);
+        let indented: String = if i == 1 {
+            old_sub.lines().map(|l| format!("  {l}\n")).collect()
+        } else {
+            old_sub
+        };
+        write_hook(
+            &hook(&w),
+            format!("#!/bin/sh\n{indented}echo old >> ran\n"),
+            0o755,
+        );
+        let before_hook = fs::read(hook(&w)).unwrap();
+        let cwd = w.repo().join(folder);
+        let first = w.precedent_in(&cwd, &["init"]);
+        assert_eq!(first.code, 0, "{}", first.both());
+        assert!(
+            first.out.contains("already runs precedent check.\n"),
+            "{}",
+            first.both()
+        );
+        assert!(
+            !first.out.contains("not the lines precedent writes"),
+            "{}",
+            first.both()
+        );
+        assert_eq!(fs::read(hook(&w)).unwrap(), before_hook);
+
+        let snap = w.snapshot();
+        let second = w.precedent_in(&cwd, &["init"]);
+        assert_eq!(second.code, 0, "{}", second.both());
+        assert_eq!(snap, w.snapshot(), "{}", second.both());
+        assert!(
+            second.out.contains("already runs precedent check.\n"),
+            "{}",
+            second.both()
+        );
+        assert!(
+            second.out.ends_with("Nothing changed.\n"),
+            "{}",
+            second.both()
+        );
+    }
+
+    // 3. An old block after `exit 0` still gets the message about its place (top and subfolder).
+    let w = repo("old-late-top");
+    write_hook(&hook(&w), format!("#!/bin/sh\nexit 0\n{OLD_BLOCK}"), 0o755);
+    let before_hook = fs::read(hook(&w)).unwrap();
+    let ran = init(&w);
+    assert!(
+        ran.out.contains(
+            "has the precedent block, but not right after the first line, so it may never run. Move it there.\n"
+        ),
+        "{}",
+        ran.both()
+    );
+    assert!(!ran.out.contains("already runs"), "{}", ran.both());
+    assert_eq!(fs::read(hook(&w)).unwrap(), before_hook);
+
+    let w = World::new("old-late-sub");
+    w.git_init();
+    w.write("sub/DECISIONS.md", DECISIONS);
+    write_hook(
+        &hook(&w),
+        format!("#!/bin/sh\nexit 0\n{}", old_subfolder_block("sub")),
+        0o755,
+    );
+    let ran = w.precedent_in(&w.repo().join("sub"), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.out.contains(
+            "has the precedent block, but not right after the first line, so it may never run. Move it there.\n"
+        ),
+        "{}",
+        ran.both()
+    );
+    assert!(!ran.out.contains("already runs"), "{}", ran.both());
+
+    // 4. One changed character in the old block still gets the message about its lines.
+    let w = repo("old-edited-top");
+    let edited_top = OLD_BLOCK.replacen("exit 1", "exit 0", 1);
+    write_hook(&hook(&w), format!("#!/bin/sh\n{edited_top}"), 0o755);
+    let before_hook = fs::read(hook(&w)).unwrap();
+    let ran = init(&w);
+    assert!(
+        ran.out.contains(
+            "has the precedent marks, but not the lines precedent writes between them, so it may not run. Delete them, marks included, then run precedent init again.\n"
+        ),
+        "{}",
+        ran.both()
+    );
+    assert!(!ran.out.contains("already runs"), "{}", ran.both());
+    assert_eq!(fs::read(hook(&w)).unwrap(), before_hook);
+
+    let w = World::new("old-edited-sub");
+    w.git_init();
+    w.write("sub/DECISIONS.md", DECISIONS);
+    let edited_sub = old_subfolder_block("sub").replacen("2>&1", "2>&2", 1);
+    write_hook(&hook(&w), format!("#!/bin/sh\n{edited_sub}"), 0o755);
+    let ran = w.precedent_in(&w.repo().join("sub"), &["init"]);
+    assert_eq!(ran.code, 0, "{}", ran.both());
+    assert!(
+        ran.out.contains(
+            "has the precedent marks, but not the lines precedent writes between them, so it may not run. Delete them, marks included, then run precedent init again.\n"
+        ),
+        "{}",
+        ran.both()
+    );
+    assert!(!ran.out.contains("already runs"), "{}", ran.both());
 }
