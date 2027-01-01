@@ -13,21 +13,23 @@ precedent links your code to the decisions behind it. You use it to write down p
 
 You can think about it as a product constitution: the rules your product keeps to, and why. It's a small command-line tool written in Rust, with a skill for coding agents. It's still pre-1.0, so things may change.
 
-## What it looks like
+## See it
 
-Say a town library lends books for 21 days, and then moves to 28. The code and its test still say 21, so the tests keep passing, and `precedent impact` shows you every place you need to check:
+Say a town library changes its loan length from 21 to 28 days. The code, test and rules still say 21 days. `precedent impact` shows where each one cites the decision.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/cli-dark.svg">
-  <img src="assets/cli-light.svg" alt="precedent impact output showing §1 Loan length cited in src/loans.py:1, tests/test_loans.py:5 and PRODUCT.md:3">
+  <source media="(prefers-reduced-motion: reduce)" srcset="assets/demo.png">
+  <img src="assets/demo.gif" alt="A library cites its 21-day loan decision in code. An agent asks before shortening the loan. After the decision changes to 28 days, precedent impact lists the code, test and rules that cite it. The pre-commit hook stops a commit that deletes a reminder decision still in use.">
 </picture>
 
-If you delete a decision that code still cites, the pre-commit hook stops your commit:
+The demo also shows what happens when you delete the reminder decision while the rules and code still cite it. The pre-commit hook stops the commit.
 
 ```console
-$ git commit
-src/reminders.py:1: error: §4 is cited but DECISIONS.md has no entry 4.
-  fix  Cite an existing decision, or add entry 4 to DECISIONS.md.
+$ git commit -am 'Drop the reminder decision'
+PRODUCT.md:4: error: §2 is cited but DECISIONS.md has no entry 2.
+  fix  Cite an existing decision, or add entry 2 to DECISIONS.md.
+src/reminders.py:1: error: §2 is cited but DECISIONS.md has no entry 2.
+  fix  Cite an existing decision, or add entry 2 to DECISIONS.md.
 ...
 precedent: the commit was stopped. Fix what is listed above and commit again.
 ```
